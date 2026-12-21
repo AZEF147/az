@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ar-EG" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سبورة</title>
+<meta name="claude:search" content="سبورة تطبيق عربي مصري للطلاب والمدرسين من AZ Future Studio. الطالب يلاقي مهام ومؤقت تركيز وكروت مراجعة وحاسبة درجات، والمدرس يلاقي كشف حضور ودفتر درجات واختيار طالب عشوائي ومؤقت حصة. شكله سبورة مدرسية خضراء بطباشير وحركات وأنيميشن. شبيه بتطبيقات الإنتاجية والمذاكرة.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Reem+Kufi:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--board:#0f2e28;--board2:#16413a;--chalk:#f5f2e8;--dim:#b4c7be;--yellow:#f4c542;--coral:#ff7b5c;--sky:#78c8f0;--mint:#7be0b0;--line:rgba(245,242,232,.18);--display:'Reem Kufi','Cairo','Segoe UI',Tahoma,sans-serif;--body:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif}
+/* layout: chalkboard shell, sticky tab pills, one panel at a time */
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background-color:var(--board);color:var(--chalk);font-family:var(--body);color-scheme:dark;line-height:1.6}
+body{background-image:radial-gradient(1200px 600px at 80% -10%,#1d5248 0,transparent 60%)}
+h1,h2,h3{font-family:var(--display);font-weight:700;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="config.js"></script>
+<script src="social.js"></script>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<style>
+#bg,#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#bg{z-index:0}#fx{z-index:50}
+.app{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 70px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0 10px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand b{font-family:var(--display);font-size:1.6rem;display:block;line-height:1}
+.brand small{color:var(--dim);font-size:.75rem}
+.logo{width:48px;height:48px;display:grid;place-items:center;border:2.5px solid var(--yellow);border-radius:58% 42% 55% 45%/48% 58% 42% 52%;font:700 1.8rem var(--display);color:var(--yellow);animation:wob 6s ease-in-out infinite}
+@keyframes wob{50%{border-radius:42% 58% 45% 55%/55% 42% 58% 48%;transform:rotate(-4deg)}}
+.role{display:flex;background:rgba(255,255,255,.07);border:1.5px solid var(--line);border-radius:999px;padding:4px}
+.role button{border:0;background:none;padding:6px 20px;border-radius:999px;cursor:pointer;transition:background .3s,color .3s}
+.role button.on{background:var(--yellow);color:#14302a;font-weight:600}
+</style>
+<div class="app">
+<header class="top">
+  <div class="brand"><span class="logo">س</span><div><b>سبورة</b><small>AZ Future Studio</small></div></div>
+  <div class="role" role="group" aria-label="أنا"><button data-role="student">طالب</button><button data-role="teacher">مدرس</button></div>
+</header>
+
+<style>
+.hero{padding:14px 0 6px}
+.hero h1{font-size:clamp(2rem,6.5vw,3.5rem);line-height:1.25}
+.hero h1 .w{display:inline-block;animation:wr .6s cubic-bezier(.2,.9,.3,1.2) backwards}
+@keyframes wr{from{opacity:0;transform:translateY(16px) rotate(-4deg)}}
+.uline{display:block;width:min(300px,70%);height:14px;margin:2px 0 8px}
+.uline path{fill:none;stroke:var(--yellow);stroke-width:3;stroke-linecap:round;stroke-dasharray:1;animation:draw 1.2s .5s ease-out backwards}
+@keyframes draw{from{stroke-dashoffset:1}}
+.meta{gap:12px}
+.meta input{width:160px;padding:6px 12px;border-radius:99px}
+.quote{margin:8px 0 0;color:var(--dim);min-height:1.7em;transition:opacity .4s}
+</style>
+<section class="hero">
+  <h1 id="greet"></h1>
+  <svg class="uline" viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 9C60 2 110 14 160 7S260 4 296 9"/></svg>
+  <div class="row meta"><span id="date" class="muted"></span><input id="nm" placeholder="اكتب اسمك" aria-label="اسمك" maxlength="20"></div>
+  <p id="quote" class="quote"></p>
+</section>
+
+<style>
+#tabs{display:flex;gap:8px;overflow-x:auto;padding:8px 2px 12px;position:sticky;top:0;z-index:5;background:linear-gradient(var(--board) 75%,transparent);scrollbar-width:none}
+#tabs button{flex:none;border:1.5px solid var(--line);background:rgba(255,255,255,.04);padding:8px 16px;border-radius:14px 10px 16px 10px;cursor:pointer;transition:transform .2s,background .2s,color .2s}
+#tabs button:hover{transform:translateY(-2px)}
+#tabs button.on{background:var(--chalk);color:#14302a;border-color:var(--chalk);font-weight:600}
+</style>
+<nav id="tabs" aria-label="الأقسام"></nav>
+
+<style>
+.panel{display:none}
+.panel.on{display:block;animation:rise .45s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.card{background:linear-gradient(160deg,var(--board2),#133a34);border:2px solid var(--line);border-radius:22px 14px 24px 14px;padding:18px}
+.card h3{font-size:1.3rem;margin-bottom:10px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.stack{display:grid;gap:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row.between{justify-content:space-between}
+.muted{color:var(--dim)}
+.note{margin:0;font-size:.9rem}
+.btn{border:0;background:var(--yellow);color:#14302a;font-weight:600;padding:10px 20px;border-radius:14px 10px 16px 10px;cursor:pointer;transition:transform .15s,box-shadow .2s}
+.btn:hover{transform:translateY(-2px) rotate(-1deg);box-shadow:0 6px 0 rgba(0,0,0,.25)}
+.btn:active{transform:translateY(1px);box-shadow:none}
+.btn.ghost{background:transparent;color:var(--chalk);border:1.5px solid var(--line)}
+.btn.good{background:var(--mint)}.btn.warn{background:var(--coral)}
+.btn.big{font-size:1.3rem;padding:14px 34px}
+input,select,textarea{background:rgba(255,255,255,.07);border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;min-width:0}
+input[type=number]{width:96px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--yellow);vertical-align:middle;margin-inline-end:6px}
+label{display:inline-flex;align-items:center;gap:8px}
+.x{border:0;background:none;color:var(--dim);cursor:pointer;font-size:1.4rem;line-height:1;padding:4px 8px;transition:color .2s,transform .2s}
+.x:hover{color:var(--coral);transform:scale(1.2)}
+.ring{display:block}.arc{transition:stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)}
+.ringbox{position:relative;display:grid;place-items:center}
+.ringbox .lbl{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font:700 1.5rem var(--display)}
+.ringbox.big .lbl{font-size:3.2rem}
+.stat{display:grid;justify-items:center;text-align:center;gap:8px}
+.stat h3{margin:0}.stat p{margin:0}
+.big{font:700 3rem var(--display);color:var(--yellow);line-height:1.1}
+.big.s{font-size:1.5rem;color:var(--chalk)}
+.week{display:flex;gap:8px}.week span{display:grid;justify-items:center;font-size:.7rem;color:var(--dim)}
+.week i{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);margin-bottom:2px;transition:background .4s}
+.week .on i{background:var(--yellow);border-color:var(--yellow)}
+.bar{height:10px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:9px;background:var(--sky);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+</style>
+<main>
+  <section class="panel" id="p-home"></section>
+  <section class="panel" id="p-tasks"></section>
+  <section class="panel" id="p-focus">
+    <div class="stack"><div class="card"><div id="th-focus"></div></div>
+    <p class="muted" id="fmin" style="text-align:center;margin:0"></p></div>
+  </section>
+  <section class="panel" id="p-cards"></section>
+  <section class="panel" id="p-calc"></section>
+  <section class="panel" id="p-roster"></section>
+  <section class="panel" id="p-grades"></section>
+  <section class="panel" id="p-pick"></section>
+  <section class="panel" id="p-clock"><div class="card"><div id="th-clock"></div></div></section>
+</main>
+
+<style>
+.tasks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tasks li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1.5px solid var(--line);border-radius:14px;background:rgba(255,255,255,.04);animation:rise .35s backwards}
+.chk{width:36px;height:36px;flex:none;border:2px solid var(--chalk);border-radius:10px 6px 11px 7px;background:none;cursor:pointer;display:grid;place-items:center;transition:transform .2s}
+.chk:hover{transform:rotate(-6deg) scale(1.08)}
+.chk svg{width:24px;height:24px}
+.chk path{stroke:var(--mint);stroke-width:3.5;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .35s}
+.tasks .done .chk path{stroke-dashoffset:0}
+.tx{flex:1;min-width:0;overflow-wrap:anywhere}
+.done .tx{color:var(--dim);text-decoration:line-through;text-decoration-color:var(--coral);text-decoration-thickness:2px}
+.chip{font-size:.75rem;padding:2px 10px;border-radius:99px;background:rgba(120,200,240,.16);color:var(--sky);white-space:nowrap}
+.empty{padding:16px;text-align:center}
+</style>
+<style>
+.deck{perspective:1200px}
+.flip{position:relative;height:240px;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,.8,.2,1);cursor:pointer}
+.flip.f{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-content:center;text-align:center;padding:22px;border-radius:22px 14px 24px 14px;border:2px solid var(--line)}
+.face.fr{background:var(--chalk);color:#14302a}
+.face.bk{background:var(--yellow);color:#14302a;transform:rotateY(180deg)}
+.face small{opacity:.65}
+.face p{font:700 1.7rem var(--display);margin:6px 0 0;overflow-wrap:anywhere}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) 92px 92px 36px;gap:8px;align-items:center;margin-bottom:8px}
+.crow input{width:100%}
+.res{gap:24px}
+</style>
+<style>
+.ar,.exr{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1.5px solid var(--line);border-radius:14px;background:rgba(255,255,255,.04)}
+.nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.seg{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:none;padding:6px 12px;cursor:pointer;transition:background .2s}
+.seg button.on[data-v=p]{background:var(--mint);color:#14302a}
+.seg button.on[data-v=l]{background:var(--yellow);color:#14302a}
+.seg button.on[data-v=a]{background:var(--coral);color:#14302a}
+.exr .bar{width:34%}.exr input{width:84px}
+.stage{min-height:200px;display:grid;place-items:center;border:2.5px dashed var(--yellow);border-radius:26px;background:rgba(0,0,0,.18)}
+.pname{font:700 clamp(2rem,9vw,3.8rem) var(--display);text-align:center;padding:14px}
+.pname.win{color:var(--yellow);animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.6) rotate(-6deg);opacity:.2}}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips span{padding:4px 12px;border-radius:99px;background:rgba(244,197,66,.15);color:var(--yellow)}
+.timerwrap{display:grid;justify-items:center;gap:18px}
+.tcol{display:grid;gap:0}.tm{font:700 3.2rem var(--display);line-height:1.1}
+.presets{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.presets button{border:1.5px solid var(--line);background:none;padding:6px 16px;border-radius:99px;cursor:pointer;transition:background .2s,color .2s}
+.presets button.on{background:var(--chalk);color:#14302a}
+#toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,30px);background:var(--chalk);color:#14302a;padding:10px 22px;border-radius:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;z-index:60;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.foot{margin-top:34px;padding-top:16px;border-top:1.5px dashed var(--line);color:var(--dim);font-size:.85rem;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.foot b{color:var(--yellow)}
+</style>
+<footer class="foot"><span>صُنع في مصر بحب من <b>AZ Future Studio</b> · وليد زيادة</span><span>بياناتك محفوظة في المتصفح ده بس</span></footer>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(()=>{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const nf=new Intl.NumberFormat('ar-EG',{maximumFractionDigits:1});
+const fmt=n=>nf.format(n);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const dayKey=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const today=()=>dayKey();
+const KEY='az-sabbora-v1';
+const SUB=['عربي','رياضيات','إنجليزي','علوم','دراسات','مادة تانية'];
+
+/* ---------- state ---------- */
+const seed=()=>({role:'student',name:'',tab:{student:'home',teacher:'home'},seeded:true,
+  tasks:[{id:uid(),t:'حل مسائل الرياضيات ص ٤٢',sub:'رياضيات',done:false},{id:uid(),t:'مراجعة درس الفاعل والمفعول',sub:'عربي',done:false},{id:uid(),t:'تلخيص الباب الأول',sub:'علوم',done:false}],
+  cards:[{id:uid(),q:'عاصمة مصر؟',a:'القاهرة',k:0},{id:uid(),q:'ناتج ٧ × ٨؟',a:'٥٦',k:0},{id:uid(),q:'جمع كلمة «كتاب»؟',a:'كُتُب',k:0},{id:uid(),q:'الماء بيغلي عند كام؟',a:'١٠٠ درجة مئوية',k:0}],cardIdx:0,
+  focus:{},days:[],
+  grades:[{id:uid(),n:'عربي',s:'85',m:100},{id:uid(),n:'رياضيات',s:'72',m:100},{id:uid(),n:'إنجليزي',s:'90',m:100},{id:uid(),n:'علوم',s:'64',m:100}],
+  roster:[],att:{},exam:{name:'اختبار الشهر',max:20,scores:{}},picked:[]});
+let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.tasks)S=seed();
+S.tasks=S.tasks.filter(t=>!t.done||t.doneDay===today());
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const mark=()=>{const t=today();if(!S.days.includes(t))S.days=S.days.concat(t).slice(-400);save()};
+const streak=()=>{let n=0;const d=new Date();if(!S.days.includes(dayKey(d)))d.setDate(d.getDate()-1);while(S.days.includes(dayKey(d))){n++;d.setDate(d.getDate()-1)}return n};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2400)};
+
+/* ---------- motion helpers ---------- */
+function countTo(el,to){const from=+el.dataset.v||0;el.dataset.v=to;if(RM||from===to){el.textContent=fmt(to);return}const t0=performance.now(),D=700;(function f(t){const p=Math.min(1,(t-t0)/D),e=1-Math.pow(1-p,3);el.textContent=fmt(from+(to-from)*e);if(p<1)requestAnimationFrame(f)})(t0)}
+const C=2*Math.PI*52;
+const ring=(color,p,size)=>{size=size||130;return `<svg class="ring" viewBox="0 0 120 120" width="${size}" height="${size}" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" style="stroke:rgba(245,242,232,.12)" stroke-width="9"/><circle class="arc" data-p="${p}" cx="60" cy="60" r="52" fill="none" style="stroke:${color}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 60 60)"/></svg>`};
+const kick=root=>setTimeout(()=>$$('.arc[data-p]',root).forEach(a=>{a.style.strokeDashoffset=C*(1-Math.min(1,Math.max(0,+a.dataset.p||0)))}),40);
+const fx=$('#fx'),fc=fx.getContext('2d');let PT=[],fr=0;
+const COL=['#f4c542','#ff7b5c','#78c8f0','#7be0b0','#f5f2e8'];
+function burstAt(el,n){n=n||50;if(RM||!el)return;const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;for(let i=0;i<n;i++)PT.push({x,y,vx:(Math.random()-.5)*10,vy:-Math.random()*10-2,w:5+Math.random()*6,h:3+Math.random()*4,c:COL[i%5],a:1,r:Math.random()*6,vr:(Math.random()-.5)*.4});if(!fr)fr=requestAnimationFrame(loop)}
+function loop(){fc.clearRect(0,0,fx.width,fx.height);PT=PT.filter(p=>p.a>0&&p.y<fx.height+20);for(const p of PT){p.vy+=.3;p.x+=p.vx;p.y+=p.vy;p.vx*=.99;p.r+=p.vr;p.a-=.012;fc.save();fc.globalAlpha=Math.max(0,p.a);fc.translate(p.x,p.y);fc.rotate(p.r);fc.fillStyle=p.c;fc.fillRect(-p.w/2,-p.h/2,p.w,p.h);fc.restore()}fr=PT.length?requestAnimationFrame(loop):0}
+const bg=$('#bg'),bc=bg.getContext('2d');const G=['π','Σ','√','x²','∞','÷','أ','ب','٧','=','+','%','∫','٣'];let gl=[],W=0,H=0;
+function bgInit(){W=bg.width=innerWidth;H=bg.height=innerHeight;fx.width=W;fx.height=H;gl=Array.from({length:Math.round(W*H/38000)+4},()=>({x:Math.random()*W,y:Math.random()*H,s:18+Math.random()*34,g:G[Math.random()*G.length|0],vy:.1+Math.random()*.25,r:Math.random()*6.28,vr:(Math.random()-.5)*.004,a:.05+Math.random()*.07}));if(RM)bgDraw()}
+function bgDraw(){bc.clearRect(0,0,W,H);for(const o of gl){o.y-=o.vy;o.r+=o.vr;if(o.y<-50){o.y=H+50;o.x=Math.random()*W}bc.save();bc.translate(o.x,o.y);bc.rotate(o.r);bc.globalAlpha=o.a;bc.fillStyle='#f5f2e8';bc.font=o.s+'px "Reem Kufi",serif';bc.fillText(o.g,0,0);bc.restore()}if(!RM)requestAnimationFrame(bgDraw)}
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(bgInit,200)});
+bgInit();if(!RM)bgDraw();
+
+/* ---------- timer ---------- */
+function beep(c){try{const o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.25,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.9);o.start();o.stop(c.currentTime+.95)}catch(e){}}
+function makeTimer(host,presets,def,done){
+  let cur=presets[def],total=cur.m*60000,left=total,run=false,end=0,iv=0,ctx=null;
+  host.innerHTML=`<div class="timerwrap"><div class="ringbox big">${ring('var(--yellow)',1,240)}<div class="lbl"><div class="tcol"><div class="tm">٠٠:٠٠</div><small class="tl muted"></small></div></div></div><div class="presets">${presets.map((p,i)=>`<button data-i="${i}">${p.l}</button>`).join('')}</div><div class="row"><button class="btn go">ابدأ</button><button class="btn ghost rs">من الأول</button></div><div class="row"><label class="muted">وقت تاني بالدقايق <input class="cm" type="number" min="1" max="180" placeholder="٣٠" aria-label="دقايق"></label><button class="btn ghost sc">اضبط</button></div></div>`;
+  const arc=$('.arc',host);
+  const draw=()=>{const s=Math.ceil(left/1000),m=Math.floor(s/60),ss=s%60,pad=n=>n.toLocaleString('ar-EG',{minimumIntegerDigits:2,useGrouping:false});$('.tm',host).textContent=pad(m)+':'+pad(ss);arc.style.strokeDashoffset=C*(1-left/total);$('.go',host).textContent=run?'وقّف':'ابدأ';$$('.presets button',host).forEach((b,i)=>b.classList.toggle('on',presets[i]===cur))};
+  const stop=()=>{if(run){left=Math.max(0,end-Date.now());run=false;clearInterval(iv)}};
+  const setM=(m,p)=>{stop();cur=p||{m,l:'',rest:false};total=m*60000;left=total;$('.tl',host).textContent='';draw()};
+  const finish=()=>{stop();left=0;draw();beep(ctx);burstAt($('.ringbox',host),70);$('.tl',host).textContent='خلص الوقت';done(cur.m,cur.rest)};
+  const tick=()=>{left=end-Date.now();if(left<=0)finish();else draw()};
+  const go=()=>{if(run){stop();draw();return}if(left<=0)left=total;try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume&&ctx.resume()}catch(e){}end=Date.now()+left;run=true;iv=setInterval(tick,250);$('.tl',host).textContent=cur.rest?'ريّح شوية':'ركّز';draw()};
+  host.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.i!==undefined){const p=presets[+b.dataset.i];setM(p.m,p)}else if(b.classList.contains('go'))go();else if(b.classList.contains('rs'))setM(cur.m,cur);else if(b.classList.contains('sc')){const v=+$('.cm',host).value;if(v>=1&&v<=180)setM(v);else toast('اكتب رقم من ١ لـ ١٨٠')}});
+  draw();
+}
+
+/* ---------- panels ---------- */
+const T={student:[['home','الرئيسية'],['tasks','مهامي'],['focus','تركيز'],['cards','كروت المراجعة'],['calc','حاسبة الدرجات']],teacher:[['home','الرئيسية'],['roster','الحضور'],['grades','الدرجات'],['pick','اختار طالب'],['clock','مؤقت الحصة']]};
+const P=id=>document.getElementById('p-'+id);
+const R={};
+const QS={student:['خطوة صغيرة كل يوم أحسن من حلم كبير بتأجله لبكرة.','ركّز ٢٥ دقيقة بس، والباقي هيمشي لوحده.','الغلطة اللي بتتعلم منها مش غلطة، دي درس.','راجع النهارده، تفرح بكرة.','مش لازم تبقى الأول، المهم تبقى أحسن من إمبارح.'],teacher:['حصة حلوة بتبدأ بابتسامة وسؤال كويس.','كل طالب عنده طريقته، وانت اللي بتفتحله الباب.','كلمة تشجيع واحدة ممكن تغيّر أسبوع كامل.','الشرح البسيط أصعب من الشرح المعقد، وانت قدّه.','نظّم وقتك، وسيب لنفسك وقت تتنفس.']};
+const emptyRoster=()=>`<div class="card"><h3>لسه مفيش طلاب</h3><p class="muted">ضيف أسماء طلابك من تبويب الحضور، أو جرّب بأسماء تجريبية.</p><div class="row"><button class="btn" data-go="roster">روح للحضور</button><button class="btn ghost" data-act="sample">أسماء تجريبية</button></div></div>`;
+
+function examStats(){const m=+S.exam.max||1;const a=S.roster.filter(s=>{const v=S.exam.scores[s.id];return v!==undefined&&v!==''&&!isNaN(+v)}).map(s=>({s,v:+S.exam.scores[s.id]}));if(!a.length)return{n:0,avg:0};return{n:a.length,avg:a.reduce((x,y)=>x+y.v,0)/a.length/m*100,hi:a.reduce((p,c)=>c.v>p.v?c:p),lo:a.reduce((p,c)=>c.v<p.v?c:p),pass:a.filter(x=>x.v/m>=.5).length/a.length*100}}
+
+R.home=()=>{
+  const root=P('home');
+  if(S.role==='student'){
+    const td=S.tasks.length,dn=S.tasks.filter(t=>t.done).length,fm=S.focus[today()]||0,st=streak();
+    const week=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));return{on:S.days.includes(dayKey(d)),l:d.toLocaleDateString('ar-EG',{weekday:'short'})}});
+    root.innerHTML=`<div class="grid">
+      <div class="card stat"><h3>مهام النهارده</h3><div class="ringbox">${ring('var(--mint)',td?dn/td:0)}<div class="lbl"><span><span class="cu" data-to="${dn}">٠</span><small class="muted">/${fmt(td)}</small></span></div></div><p class="muted">${td?(dn===td?'خلّصت كل حاجة، عاش!':'فاضل '+fmt(td-dn)+' وتخلص'):'ضيف أول مهمة'}</p></div>
+      <div class="card stat"><h3>تركيز النهارده</h3><div class="ringbox">${ring('var(--yellow)',fm/60)}<div class="lbl"><span><span class="cu" data-to="${fm}">٠</span><small class="muted"> د</small></span></div></div><p class="muted">الهدف ٦٠ دقيقة</p></div>
+      <div class="card stat"><h3>أيام متتالية</h3><div class="big"><span class="cu" data-to="${st}">٠</span></div><div class="week">${week.map(w=>`<span class="${w.on?'on':''}"><i></i>${w.l}</span>`).join('')}</div></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>ابدأ من هنا</h3><div class="row"><button class="btn" data-go="focus">ابدأ جلسة تركيز</button><button class="btn ghost" data-go="tasks">ضيف مهمة</button><button class="btn ghost" data-go="cards">راجع الكروت</button></div></div>`;
+  }else{
+    const n=S.roster.length,a=S.att[today()]||{},pr=S.roster.filter(s=>a[s.id]==='p'||a[s.id]==='l').length,st=examStats();
+    root.innerHTML=`<div class="grid">
+      <div class="card stat"><h3>عدد الطلاب</h3><div class="big"><span class="cu" data-to="${n}">٠</span></div><p class="muted">${n?'في كشفك':'لسه مفيش طلاب'}</p></div>
+      <div class="card stat"><h3>حضور النهارده</h3><div class="ringbox">${ring('var(--mint)',n?pr/n:0)}<div class="lbl"><span><span class="cu" data-to="${pr}">٠</span><small class="muted">/${fmt(n)}</small></span></div></div></div>
+      <div class="card stat"><h3>متوسط الدرجات</h3><div class="ringbox">${ring('var(--sky)',st.avg/100)}<div class="lbl"><span><span class="cu" data-to="${Math.round(st.avg*10)/10}">٠</span><small class="muted">٪</small></span></div></div><p class="muted">${esc(S.exam.name)}</p></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>ابدأ من هنا</h3><div class="row"><button class="btn" data-go="roster">خد الحضور</button><button class="btn ghost" data-go="pick">اختار طالب</button><button class="btn ghost" data-go="clock">شغّل مؤقت الحصة</button>${n?'':'<button class="btn ghost" data-act="sample">أسماء تجريبية</button>'}</div></div>`;
+  }
+  $$('.cu',root).forEach(e=>countTo(e,+e.dataset.to));kick(root);
+};
+
+const taskLi=(t,i)=>`<li class="${t.done?'done':''}" data-id="${t.id}" style="animation-delay:${Math.min(i,8)*40}ms"><button class="chk" data-act="tg" aria-pressed="${!!t.done}" aria-label="علّم المهمة كمخلصة"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 13l5 5L20 6"/></svg></button><span class="tx">${esc(t.t)}</span><span class="chip">${esc(t.sub)}</span><button class="x" data-act="td" aria-label="امسح المهمة">×</button></li>`;
+R.tasks=()=>{P('tasks').innerHTML=`<div class="stack"><form class="card row" id="tform"><input id="tin" placeholder="هتذاكر إيه النهارده؟" required maxlength="90" style="flex:1;min-width:180px" aria-label="المهمة"><select id="tsub" aria-label="المادة">${SUB.map(s=>`<option>${s}</option>`).join('')}</select><button class="btn">ضيف</button></form>${S.seeded?'<p class="muted note">دي مهام أمثلة، امسحها وضيف بتاعتك.</p>':''}<ul class="tasks" id="tlist">${S.tasks.map(taskLi).join('')||'<li class="muted empty">مفيش مهام. اكتب أول واحدة فوق.</li>'}</ul></div>`};
+
+R.focus=()=>{$('#fmin').textContent='تركيزك النهارده: '+fmt(S.focus[today()]||0)+' دقيقة. الدقايق بتتحسب لما الجلسة تخلص.'};
+
+function cardFill(imm){const c=S.cards[S.cardIdx];const f=$('#flip');if(!f||!c)return;const was=f.classList.contains('f');f.classList.remove('f');const fill=()=>{$('#cq').textContent=c.q;$('#ca').textContent=c.a;$('#cc').textContent=fmt(S.cardIdx+1)+' / '+fmt(S.cards.length);const k=S.cards.filter(x=>x.k).length;$('#cm').textContent='عرفت '+fmt(k)+' من '+fmt(S.cards.length);$('#cb').style.width=(k/S.cards.length*100)+'%'};if(was&&!imm&&!RM)setTimeout(fill,300);else fill()}
+R.cards=()=>{const n=S.cards.length;P('cards').innerHTML=`<div class="stack">${n?`<div class="deck"><div class="flip" id="flip" role="button" tabindex="0" aria-label="اقلب الكارت"><div class="face fr"><small>السؤال</small><p id="cq"></p></div><div class="face bk"><small>الإجابة</small><p id="ca"></p></div></div></div>
+  <div class="row" style="justify-content:center"><button class="btn ghost" data-act="pv">السابق</button><b id="cc"></b><button class="btn ghost" data-act="nx">التالي</button></div>
+  <div class="row" style="justify-content:center"><button class="btn good" data-act="kn">عرفتها</button><button class="btn warn" data-act="un">محتاجة مراجعة</button></div>
+  <div class="card"><div class="row between"><span id="cm"></span><span class="row"><button class="btn ghost" data-act="sh">اخلط</button><button class="btn ghost" data-act="dc">امسح الكارت</button></span></div><div class="bar" style="margin-top:10px"><i id="cb"></i></div></div>`:'<div class="card muted">مفيش كروت. ضيف أول كارت تحت.</div>'}
+  <form id="cform" class="card row"><input id="cqi" placeholder="السؤال" required maxlength="120" style="flex:1;min-width:150px" aria-label="السؤال"><input id="cai" placeholder="الإجابة" required maxlength="120" style="flex:1;min-width:150px" aria-label="الإجابة"><button class="btn">ضيف كارت</button></form></div>`;
+  if(n){S.cardIdx=Math.min(S.cardIdx,n-1);cardFill(true);requestAnimationFrame(()=>{const b=$('#cb');if(b){const k=S.cards.filter(x=>x.k).length;b.style.width=(k/n*100)+'%'}})}};
+
+const gRow=g=>`<div class="crow" data-id="${g.id}"><input data-k="gn" value="${esc(g.n)}" placeholder="المادة" aria-label="اسم المادة"><input data-k="gs" type="number" inputmode="decimal" min="0" value="${esc(g.s)}" placeholder="درجتك" aria-label="درجتك"><input data-k="gm" type="number" inputmode="decimal" min="1" value="${esc(g.m)}" placeholder="من" aria-label="الدرجة النهائية"><button class="x" data-act="rd" aria-label="امسح المادة">×</button></div>`;
+function updCalc(){const gp=$('#gp');if(!gp)return;let s=0,m=0;S.grades.forEach(g=>{if(g.s!==''&&!isNaN(+g.s)){s+=+g.s;m+=+g.m||0}});const p=m?s/m*100:0;countTo(gp,Math.round(p*10)/10);const a=$('#p-calc .arc');void a.getBoundingClientRect();a.style.strokeDashoffset=C*(1-Math.min(1,p/100));$('#gr').textContent=!m?'اكتب درجاتك':p>=85?'ممتاز':p>=75?'جيد جدًا':p>=65?'جيد':p>=50?'مقبول':'محتاج مجهود أكتر';$('#gt').textContent=m?'المجموع '+fmt(s)+' من '+fmt(m):''}
+R.calc=()=>{P('calc').innerHTML=`<div class="stack"><div class="card"><h3>حاسبة الدرجات</h3><p class="muted note" style="margin-bottom:12px">الأرقام دي أمثلة، غيّرها بدرجاتك.</p><div id="grows">${S.grades.map(gRow).join('')}</div><button class="btn ghost" data-act="ra">ضيف مادة</button></div><div class="card row res"><div class="ringbox">${ring('var(--sky)',0,150)}<div class="lbl"><span><span id="gp">٠</span><small>٪</small></span></div></div><div><h3 id="gr">—</h3><p class="muted" id="gt" style="margin:0"></p><p class="muted note">التقدير تقريبي ومش بديل لنظام مدرستك.</p></div></div></div>`;updCalc()};
+
+const AT=[['p','حاضر'],['l','متأخر'],['a','غايب']];
+R.roster=()=>{const a=S.att[today()]||{},n=S.roster.length,c=v=>S.roster.filter(s=>a[s.id]===v).length,pr=c('p')+c('l');
+  const rows=S.roster.map(s=>`<div class="ar" data-id="${s.id}"><span class="nm">${esc(s.name)}</span><div class="seg" role="group" aria-label="حضور ${esc(s.name)}">${AT.map(([v,l])=>`<button data-act="at" data-v="${v}" class="${a[s.id]===v?'on':''}" aria-pressed="${a[s.id]===v}">${l}</button>`).join('')}</div><button class="x" data-act="rm" aria-label="شيل الطالب">×</button></div>`).join('');
+  P('roster').innerHTML=`<div class="stack"><div class="card"><h3>ضيف طلابك</h3><textarea id="rb" rows="3" style="width:100%" placeholder="اكتب اسم كل طالب في سطر، أو الصق القائمة كلها" aria-label="أسماء الطلاب"></textarea><div class="row" style="margin-top:10px"><button class="btn" data-act="ab">ضيف الأسماء</button><button class="btn ghost" data-act="sample">جرّب بأسماء تجريبية</button></div></div>
+  ${n?`<div class="card"><div class="row between"><h3>حضور ${new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})}</h3><button class="btn ghost" data-act="ap">الكل حاضر</button></div><div class="row" style="margin-bottom:12px"><div class="ringbox">${ring('var(--mint)',pr/n,96)}<div class="lbl" style="font-size:1.1rem">${fmt(Math.round(pr/n*100))}٪</div></div><p style="margin:0">حاضر <b>${fmt(c('p'))}</b> · متأخر <b>${fmt(c('l'))}</b> · غايب <b>${fmt(c('a'))}</b> · لسه <b>${fmt(n-c('p')-c('l')-c('a'))}</b></p></div><div class="stack">${rows}</div></div>`:'<p class="muted">لسه ماضفتش طلاب.</p>'}</div>`;kick(P('roster'))};
+
+function updExam(){const box=$('#exsum');if(!box)return;const m=+S.exam.max||1;$$('.exr').forEach(r=>{const v=S.exam.scores[r.dataset.id],i=$('.bar i',r),ok=v!==undefined&&v!==''&&!isNaN(+v),p=ok?Math.max(0,Math.min(100,+v/m*100)):0;void i.offsetWidth;i.style.width=p+'%';i.style.background=p>=50?'var(--sky)':'var(--coral)'});
+  const st=examStats();box.innerHTML=`<div class="card stat"><h3>المتوسط</h3><div class="big">${st.n?fmt(Math.round(st.avg*10)/10)+'٪':'—'}</div></div><div class="card stat"><h3>الأعلى</h3><div class="big s">${st.n?esc(st.hi.s.name):'—'}</div><p class="muted">${st.n?fmt(st.hi.v)+' من '+fmt(m):''}</p></div><div class="card stat"><h3>الأقل</h3><div class="big s">${st.n?esc(st.lo.s.name):'—'}</div><p class="muted">${st.n?fmt(st.lo.v)+' من '+fmt(m):''}</p></div><div class="card stat"><h3>نسبة النجاح</h3><div class="big">${st.n?fmt(Math.round(st.pass))+'٪':'—'}</div></div>`}
+R.grades=()=>{if(!S.roster.length){P('grades').innerHTML=emptyRoster();return}
+  P('grades').innerHTML=`<div class="stack"><div class="card row"><label>اسم الاختبار <input id="exn" value="${esc(S.exam.name)}"></label><label>الدرجة النهائية <input id="exm" type="number" min="1" value="${esc(S.exam.max)}"></label></div><div class="grid" id="exsum"></div><div class="card"><div class="stack">${S.roster.map(s=>`<div class="exr" data-id="${s.id}"><span class="nm">${esc(s.name)}</span><input data-k="sc" type="number" inputmode="decimal" min="0" value="${esc(S.exam.scores[s.id]===undefined?'':S.exam.scores[s.id])}" aria-label="درجة ${esc(s.name)}" placeholder="الدرجة"><div class="bar"><i></i></div></div>`).join('')}</div></div></div>`;updExam()};
+
+let picking=false;
+function renderPH(){const h=$('#ph');if(!h)return;h.innerHTML=S.picked.map(id=>S.roster.find(s=>s.id===id)).filter(Boolean).map(s=>`<span>${esc(s.name)}</span>`).join('')||'<span class="muted" style="background:none">لسه محدش اتختار</span>'}
+R.pick=()=>{if(!S.roster.length){P('pick').innerHTML=emptyRoster();return}
+  P('pick').innerHTML=`<div class="stack"><div class="stage"><div class="pname" id="pn">جاهز؟</div></div><div class="row" style="justify-content:center"><button class="btn big" data-act="pg">اختار طالب</button></div><div class="card row"><label><input type="checkbox" id="pon">من الحاضرين بس</label><label><input type="checkbox" id="pnr" checked>من غير تكرار</label><button class="btn ghost" data-act="pclr" style="margin-inline-start:auto">امسح السجل</button></div><div class="card"><h3>اللي اتختاروا</h3><div class="chips" id="ph"></div></div></div>`;renderPH()};
+function pickGo(){if(picking)return;let pool=S.roster.slice();
+  if($('#pon').checked){const a=S.att[today()]||{};pool=pool.filter(s=>a[s.id]==='p'||a[s.id]==='l');if(!pool.length){toast('مفيش حاضرين متسجلين النهارده');return}}
+  if($('#pnr').checked){let p2=pool.filter(s=>!S.picked.includes(s.id));if(!p2.length){S.picked=[];toast('الكل اتختار، بدأنا من الأول');p2=pool}pool=p2}
+  const win=pool[Math.random()*pool.length|0],el=$('#pn'),steps=RM?0:24;let i=0;picking=true;el.classList.remove('win');
+  (function step(){if(i>=steps){el.textContent=win.name;el.classList.add('win');S.picked=S.picked.filter(x=>x!==win.id).concat(win.id);save();renderPH();picking=false;burstAt(el,70);return}el.textContent=S.roster[Math.random()*S.roster.length|0].name;i++;setTimeout(step,45+Math.round(i*i*.5))})()}
+
+R.clock=()=>{};
+
+/* ---------- navigation ---------- */
+function renderTabs(){$('#tabs').innerHTML=T[S.role].map(([id,l])=>`<button data-tab="${id}" class="${S.tab[S.role]===id?'on':''}">${l}</button>`).join('')}
+function show(tab){S.tab[S.role]=tab;save();renderTabs();$$('.panel').forEach(p=>p.classList.remove('on'));const el=P(tab);void el.offsetWidth;el.classList.add('on');R[tab]&&R[tab]();window.scrollTo({top:0,behavior:RM?'auto':'smooth'})}
+function renderGreet(){const h=new Date().getHours(),g=h<5?'لسه صاحي؟':h<12?'صباح الخير':h<18?'نهارك سعيد':'مساء الخير';const who=S.role==='teacher'?(S.name?'يا أستاذ '+S.name:'يا أستاذ'):('يا '+(S.name||'بطل'));
+  $('#greet').innerHTML=(g+' '+who).split(' ').map((w,i)=>`<span class="w" style="animation-delay:${i*120}ms">${esc(w)}</span>`).join(' ');
+  $('#date').textContent=new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})}
+let qi=0;function setQuote(){const q=$('#quote'),L=QS[S.role];q.style.opacity=0;setTimeout(()=>{q.textContent=L[qi%L.length];q.style.opacity=1;qi++},RM?0:400)}
+function boot(){$$('.role button').forEach(b=>b.classList.toggle('on',b.dataset.role===S.role));$('#nm').value=S.name;renderGreet();setQuote();const ok=T[S.role].some(x=>x[0]===S.tab[S.role]);show(ok?S.tab[S.role]:'home')}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const fl=e.target.closest('.flip');if(fl){fl.classList.toggle('f');return}
+  const b=e.target.closest('[data-role],[data-tab],[data-go],[data-act]');if(!b)return;const d=b.dataset;
+  if(d.role){S.role=d.role;save();boot();return}
+  if(d.tab||d.go){show(d.tab||d.go);return}
+  const li=b.closest('[data-id]'),id=li&&li.dataset.id;
+  switch(d.act){
+    case 'tg':{const t=S.tasks.find(x=>x.id===id);t.done=!t.done;t.doneDay=t.done?today():null;li.classList.toggle('done',t.done);b.setAttribute('aria-pressed',t.done);if(t.done){mark();burstAt(b,24);if(S.tasks.every(x=>x.done)){toast('كله خلص، عاش يا بطل!');burstAt(b,90)}}save();break}
+    case 'td':{S.tasks=S.tasks.filter(x=>x.id!==id);S.seeded=false;save();li.remove();if(!S.tasks.length)R.tasks();break}
+    case 'kn':case 'un':{const c=S.cards[S.cardIdx];if(!c)break;c.k=d.act==='kn'?1:0;if(c.k)burstAt(b,18);mark();S.cardIdx=(S.cardIdx+1)%S.cards.length;save();cardFill();break}
+    case 'nx':case 'pv':{const n=S.cards.length;S.cardIdx=(S.cardIdx+(d.act==='nx'?1:n-1))%n;save();cardFill();break}
+    case 'sh':{for(let i=S.cards.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[S.cards[i],S.cards[j]]=[S.cards[j],S.cards[i]]}S.cardIdx=0;save();cardFill();toast('اتخلطت');break}
+    case 'dc':{S.cards.splice(S.cardIdx,1);S.cardIdx=0;save();R.cards();break}
+    case 'ra':{S.grades.push({id:uid(),n:'',s:'',m:100});save();R.calc();const r=$$('#grows [data-k=gn]');r[r.length-1].focus();break}
+    case 'rd':{S.grades=S.grades.filter(x=>x.id!==id);save();R.calc();break}
+    case 'ab':{const names=$('#rb').value.split(/\n+/).map(x=>x.trim()).filter(Boolean);const have=new Set(S.roster.map(s=>s.name));let c=0;names.forEach(n=>{if(!have.has(n)){S.roster.push({id:uid(),name:n.slice(0,40)});have.add(n);c++}});save();R.roster();toast(c?'اتضاف '+fmt(c)+' طالب':'اكتب أسماء الأول');break}
+    case 'sample':{const have=new Set(S.roster.map(s=>s.name));['أحمد محمود','منة الله علي','يوسف إبراهيم','فاطمة حسن','عمر خالد','نور الدين سامي','مريم عادل','كريم سعيد'].forEach(n=>{if(!have.has(n))S.roster.push({id:uid(),name:n})});save();toast('اتضافت أسماء تجريبية، امسحها براحتك');show(S.tab.teacher);break}
+    case 'ap':{const a=S.att[today()]=S.att[today()]||{};S.roster.forEach(s=>a[s.id]='p');save();R.roster();burstAt(b,30);break}
+    case 'at':{const a=S.att[today()]=S.att[today()]||{};a[id]=a[id]===d.v?undefined:d.v;if(a[id]===undefined)delete a[id];save();R.roster();break}
+    case 'rm':{S.roster=S.roster.filter(s=>s.id!==id);Object.values(S.att).forEach(a=>delete a[id]);delete S.exam.scores[id];S.picked=S.picked.filter(x=>x!==id);save();R.roster();break}
+    case 'pg':pickGo();break;
+    case 'pclr':S.picked=[];save();renderPH();break;
+  }
+});
+document.addEventListener('keydown',e=>{const f=e.target.closest&&e.target.closest('.flip');if(f&&(e.key==='Enter'||e.key===' ')){e.preventDefault();f.classList.toggle('f')}});
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k,row=t.closest('[data-id]');
+  if(k&&row){const id=row.dataset.id;
+    if(k==='gn'||k==='gs'||k==='gm'){const g=S.grades.find(x=>x.id===id);g[{gn:'n',gs:'s',gm:'m'}[k]]=t.value;save();updCalc()}
+    else if(k==='sc'){S.exam.scores[id]=t.value;save();updExam()}
+  }else if(t.id==='exn'){S.exam.name=t.value;save()}
+  else if(t.id==='exm'){S.exam.max=t.value;save();updExam()}});
+document.addEventListener('change',e=>{if(e.target.id==='nm'){S.name=e.target.value.trim();save();renderGreet();if(S.tab[S.role]==='home')R.home()}});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
+  if(f.id==='tform'){const v=$('#tin').value.trim();if(!v)return;S.tasks.unshift({id:uid(),t:v,sub:$('#tsub').value,done:false});S.seeded=false;save();R.tasks();$('#tin').focus()}
+  else if(f.id==='cform'){const q=$('#cqi').value.trim(),a=$('#cai').value.trim();if(!q||!a)return;S.cards.push({id:uid(),q,a,k:0});S.cardIdx=S.cards.length-1;save();R.cards();toast('اتضاف كارت جديد')}});
+
+/* ---------- init ---------- */
+makeTimer($('#th-focus'),[{m:15,l:'١٥ دقيقة'},{m:25,l:'٢٥ دقيقة تركيز'},{m:45,l:'٤٥ دقيقة'},{m:5,l:'٥ دقايق راحة',rest:true}],1,(min,rest)=>{if(rest){toast('الراحة خلصت، يلا نكمل');return}S.focus[today()]=(S.focus[today()]||0)+Math.round(min);mark();R.focus();toast('جلسة تركيز خلصت، عاش!')});
+makeTimer($('#th-clock'),[{m:5,l:'٥ دقايق'},{m:10,l:'١٠ دقايق'},{m:20,l:'٢٠ دقيقة'},{m:45,l:'حصة ٤٥ دقيقة'}],1,()=>toast('الوقت خلص'));
+if(window.SABBORA_EXT)window.SABBORA_EXT({S,save,T,R,P,esc,fmt,toast,boot,show,$,$$});
+boot();
+setInterval(setQuote,9000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"name":"sabbora-api","private":true,"type":"module","scripts":{"test":"node --no-warnings test.mjs"}}
