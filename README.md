@@ -35,6 +35,9 @@ npx wrangler secret put SECRET        # أي نص عشوائي طويل
 npx wrangler deploy
 ```
 
+## نسخة الويب (PWA) بدون متجر
+بعد تفعيل Pages (Settings ← Pages ← Source: GitHub Actions) بيتنشر التطبيق على `https://azef147.github.io/az/`. افتحه من كروم على الموبايل واختار "إضافة إلى الشاشة الرئيسية".
+
 ## تفعيل رفع الفيديو (R2)
 فعّل R2 من لوحة Cloudflare، وبعدين: `npx wrangler r2 bucket create sabbora-files` وفك تعليق ربط `FILES` في `worker/wrangler.jsonc`.
 

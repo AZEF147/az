@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>سبورة</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f5a4f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="سبورة تطبيق عربي مصري للطلاب والمدرسين من AZ Future Studio. الطالب يلاقي مهام ومؤقت تركيز وكروت مراجعة وحاسبة درجات، والمدرس يلاقي كشف حضور ودفتر درجات واختيار طالب عشوائي ومؤقت حصة. شكله سبورة مدرسية خضراء بطباشير وحركات وأنيميشن. شبيه بتطبيقات الإنتاجية والمذاكرة.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -369,5 +373,6 @@ boot();
 setInterval(setQuote,9000);
 })();
 </script>
+<script>if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(function(){})</script>
 </body>
 </html>
