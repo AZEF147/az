@@ -95,4 +95,139 @@ await ok('POST', '/api/live', { title: 'بث المجموعة', url: 'https://zo
 const outsider = await ok('POST', '/api/register', { name: 'برا', email: 'o@x.com', password: 'secret3' });
 assert.equal((await ok('GET', '/api/live', null, outsider.token)).sessions.length, 1);
 assert.equal((await ok('GET', '/api/live', null, s.token)).sessions.length, 2);
+
+// ---------- v2: config, files, chat images/replies/forward ----------
+assert.deepEqual(await ok('GET', '/api/config'), { r2: false, google: '' });
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const img = await ok('POST', '/api/files', { name: 'a.png', mime: 'image/png', data: png }, s.token);
+assert.equal(img.storage, 'd1');
+const dat = await ok('GET', `/api/files/${img.key}/data`, null, s.token);
+assert.equal(dat.data, png); assert.equal(dat.mime, 'image/png');
+assert.equal((await call('GET', `/api/files/${img.key}/data`)).s, 401);
+assert.equal((await call('GET', `/api/files/${img.key}/data?t=${s.token}`)).s, 401); // long-lived token not accepted in the URL
+const ft = (await ok('GET', '/api/ftoken', null, s.token)).t;
+const rawImg = await worker.fetch(new Request(`https://x.test/api/files/${img.key}?t=${ft}`), env);
+assert.equal(rawImg.status, 200); assert.equal(rawImg.headers.get('content-type'), 'image/png');
+assert.equal(Buffer.from(await rawImg.arrayBuffer()).toString('base64'), png);
+assert.equal((await call('GET', `/api/me?t=${ft}`)).s, 200); // short token also identifies the user
+assert.equal((await call('POST', '/api/files', { name: 'v.mp4', mime: 'video/mp4', data: png }, s.token)).s, 400);
+assert.equal((await call('POST', '/api/files', { name: 'x.exe', mime: 'application/x-msdownload', data: png }, s.token)).s, 400);
+assert.equal((await call('POST', '/api/files', { name: 'a.png', mime: 'image/png', data: 'not base64!!' }, s.token)).s, 400);
+assert.equal((await call('POST', '/api/files', { name: 'big.png', mime: 'image/png', data: 'A'.repeat(1900000) }, s.token)).s, 400);
+const pdf = await ok('POST', '/api/files', { name: 'مذكرة.pdf', mime: 'application/pdf', data: png }, t.token);
+const rawNoR2 = await worker.fetch(new Request('https://x.test/api/files?name=v.mp4', { method: 'POST', headers: { 'content-type': 'video/mp4', 'content-length': '5', authorization: 'Bearer ' + t.token }, body: 'hello' }), env);
+assert.equal(rawNoR2.status, 501);
+
+// R2-enabled env: video upload and direct download
+const store = new Map();
+const env2 = { ...env, FILES: { async put(k, body) { store.set(k, Buffer.from(await new Response(body).arrayBuffer())); }, async get(k) { const b = store.get(k); return b ? { body: b, range: undefined } : null; } } };
+const rawOk = await worker.fetch(new Request('https://x.test/api/files?name=%D9%81%D9%8A%D8%AF%D9%8A%D9%88.mp4', { method: 'POST', headers: { 'content-type': 'video/mp4', 'content-length': '5', authorization: 'Bearer ' + t.token }, body: 'hello' }), env2);
+assert.equal(rawOk.status, 200);
+const vid = await rawOk.json(); assert.equal(vid.storage, 'r2');
+const dl = await worker.fetch(new Request(`https://x.test/api/files/${vid.key}?t=${ft}`), env2);
+assert.equal(dl.status, 200); assert.equal(await dl.text(), 'hello'); assert.equal(dl.headers.get('content-type'), 'video/mp4');
+assert.equal((await (await worker.fetch(new Request('https://x.test/api/config'), env2)).json()).r2, true);
+assert.equal((await worker.fetch(new Request('https://x.test/api/files?name=a.exe', { method: 'POST', headers: { 'content-type': 'application/x-msdownload', 'content-length': '5', authorization: 'Bearer ' + t.token }, body: 'hello' }), env2)).status, 400);
+
+// chat: image message, reply, forward
+const sImg = await ok('POST', '/api/files', { name: 'p.png', mime: 'image/png', data: png }, s.token);
+const im = await ok('POST', `/api/groups/${g.id}/messages`, { file_key: sImg.key }, s.token);
+assert.equal((await call('POST', `/api/groups/${g.id}/messages`, { file_key: pdf.key }, t.token)).s, 400);
+assert.equal((await call('POST', `/api/groups/${g.id}/messages`, { file_key: sImg.key }, t.token)).s, 400);
+const rp = await ok('POST', `/api/groups/${g.id}/messages`, { text: 'شكرا', reply_to: im.id }, t.token);
+ms = (await ok('GET', `/api/groups/${g.id}/messages`, null, s.token)).messages;
+const imgMsg = ms.find(x => x.id === im.id), repMsg = ms.find(x => x.id === rp.id);
+assert.equal(imgMsg.file.mime, 'image/png'); assert.equal(imgMsg.file.key, sImg.key);
+assert.equal(repMsg.reply.id, im.id); assert.equal(repMsg.reply.name, 'منة'); assert.equal(repMsg.reply.text, 'صورة');
+const g2 = await ok('POST', '/api/groups', { name: 'مجموعة تانية' }, t.token);
+await ok('POST', '/api/groups/join', { code: g2.code }, s.token);
+const fw = await ok('POST', `/api/groups/${g2.id}/messages`, { forward_of: m1.id }, s.token);
+const g2m = (await ok('GET', `/api/groups/${g2.id}/messages`, null, t.token)).messages;
+assert.equal(g2m[0].text, 'أهلا بالجميع'); assert.equal(g2m[0].fwd_from, 'أ. وليد'); assert.equal(g2m[0].user_id, s.user.id);
+const fw2 = await ok('POST', `/api/groups/${g2.id}/messages`, { forward_of: im.id }, s.token);
+assert.equal((await ok('GET', `/api/groups/${g2.id}/messages`, null, t.token)).messages[1].file.key, sImg.key);
+assert.equal((await call('POST', `/api/groups/${g2.id}/messages`, { forward_of: m1.id }, outsider.token)).s, 403);
+const g3 = await ok('POST', '/api/groups', { name: 'سرية' }, t.token);
+const secret = await ok('POST', `/api/groups/${g3.id}/messages`, { text: 'سر' }, t.token);
+assert.equal((await call('POST', `/api/groups/${g2.id}/messages`, { forward_of: secret.id }, s.token)).s, 404);
+
+// assignments
+assert.equal((await call('POST', `/api/groups/${g.id}/assignments`, { title: 'x', due_at: soon }, s.token)).s, 403);
+const asg = await ok('POST', `/api/groups/${g.id}/assignments`, { title: 'واجب ١', description: 'حل ص ١٠', due_at: Date.now() + 864e5 }, t.token);
+assert.equal((await call('POST', `/api/assignments/${asg.id}/submit`, { text: 'x' }, outsider.token)).s, 404);
+assert.equal((await call('POST', `/api/assignments/${asg.id}/submit`, {}, s.token)).s, 400);
+assert.equal((await ok('POST', `/api/assignments/${asg.id}/submit`, { text: 'الحل', file_key: pdf.key.length ? undefined : 1 }, s.token)).late, false);
+let al = await ok('GET', `/api/groups/${g.id}/assignments`, null, s.token);
+assert.equal(al.owner, false); assert.equal(al.assignments[0].my_text, 'الحل'); assert.equal(al.assignments[0].my_grade, null);
+assert.equal((await call('GET', `/api/assignments/${asg.id}/submissions`, null, s.token)).s, 403);
+const subs = (await ok('GET', `/api/assignments/${asg.id}/submissions`, null, t.token)).submissions;
+assert.equal(subs.length, 1); assert.equal(subs[0].name, 'منة');
+assert.equal((await call('POST', `/api/submissions/${subs[0].id}/grade`, { grade: 90 }, s.token)).s, 404);
+assert.equal((await call('POST', `/api/submissions/${subs[0].id}/grade`, { grade: 101 }, t.token)).s, 400);
+await ok('POST', `/api/submissions/${subs[0].id}/grade`, { grade: 90, feedback: 'ممتاز' }, t.token);
+al = await ok('GET', `/api/groups/${g.id}/assignments`, null, s.token);
+assert.equal(al.assignments[0].my_grade, 90); assert.equal(al.assignments[0].my_feedback, 'ممتاز');
+assert.equal((await ok('GET', `/api/groups/${g.id}/assignments`, null, t.token)).assignments[0].submitted, 1);
+
+// polls
+assert.equal((await call('POST', `/api/groups/${g.id}/polls`, { question: 'q', options: ['a', 'b'] }, s.token)).s, 403);
+assert.equal((await call('POST', `/api/groups/${g.id}/polls`, { question: 'q', options: ['a'] }, t.token)).s, 400);
+const pl = await ok('POST', `/api/groups/${g.id}/polls`, { question: 'ميعاد المراجعة؟', options: ['السبت', 'الأحد', 'الاتنين'] }, t.token);
+await ok('POST', `/api/polls/${pl.id}/vote`, { choice: 1 }, s.token);
+await ok('POST', `/api/polls/${pl.id}/vote`, { choice: 2 }, s.token);
+await ok('POST', `/api/polls/${pl.id}/vote`, { choice: 2 }, t.token);
+assert.equal((await call('POST', `/api/polls/${pl.id}/vote`, { choice: 5 }, s.token)).s, 400);
+assert.equal((await call('POST', `/api/polls/${pl.id}/vote`, { choice: 0 }, outsider.token)).s, 404);
+const pls = (await ok('GET', `/api/groups/${g.id}/polls`, null, s.token)).polls;
+assert.deepEqual(pls[0].counts, [0, 0, 2]); assert.equal(pls[0].my, 2);
+
+// lesson file + progress
+const lf = await ok('POST', `/api/courses/${paid.id}/lessons`, { title: 'ملف PDF', file_key: pdf.key }, t.token);
+assert.equal((await call('POST', `/api/courses/${paid.id}/lessons`, { title: 'x', file_key: sImg.key }, t.token)).s, 400);
+d = await ok('GET', `/api/courses/${paid.id}`, null, s.token);
+assert.equal(d.lessons.length, 2); assert.equal(d.lessons[1].file.mime, 'application/pdf');
+assert.equal((await call('POST', `/api/courses/${paid.id}/lessons/${lf.id}/done`, {}, outsider.token)).s, 403);
+await ok('POST', `/api/courses/${paid.id}/lessons/${lf.id}/done`, {}, s.token);
+d = await ok('GET', `/api/courses/${paid.id}`, null, s.token);
+assert.deepEqual(d.done, [lf.id]);
+assert.equal((await ok('GET', '/api/courses', null, s.token)).courses.find(c => c.id === paid.id).done, 1);
+await ok('POST', `/api/courses/${paid.id}/lessons/${lf.id}/done`, { done: false }, s.token);
+assert.deepEqual((await ok('GET', `/api/courses/${paid.id}`, null, s.token)).done, []);
+
+// library with uploaded file
+await ok('POST', '/api/library', { kind: 'book', title: 'كتاب مرفوع', file_key: pdf.key }, t.token);
+const lib = (await ok('GET', '/api/library?kind=book', null, s.token)).items;
+assert.equal(lib.find(x => x.title === 'كتاب مرفوع').file.name, 'مذكرة.pdf');
+assert.equal((await call('POST', '/api/library', { kind: 'book', title: 'x', file_key: pdf.key }, s.token)).s, 400);
+
+// profile
+const pr = await ok('POST', '/api/me', { name: 'منة علي', avatar_key: sImg.key }, s.token);
+assert.equal(pr.user.name, 'منة علي'); assert.equal(pr.user.avatar_key, sImg.key);
+assert.equal((await call('POST', '/api/me', { avatar_key: pdf.key }, s.token)).s, 400);
+assert.equal((await ok('GET', '/api/me', null, s.token)).user.avatar_key, sImg.key);
+
+// google sign-in
+assert.equal((await call('POST', '/api/google', { credential: 'x' })).s, 501);
+const genv = { ...env, GOOGLE_CLIENT_ID: 'cid.apps.googleusercontent.com' };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async u => { const q = new URL(u).searchParams.get('id_token'); const good = { aud: 'cid.apps.googleusercontent.com', email: 'Gu@gmail.com', email_verified: 'true', sub: 'g123', name: 'Google User' }; if (q === 'good') return new Response(JSON.stringify(good)); if (q === 'badaud') return new Response(JSON.stringify({ ...good, aud: 'other' })); if (q === 'unverified') return new Response(JSON.stringify({ ...good, email_verified: 'false' })); return new Response('{}', { status: 400 }); };
+const gcall = async (cred, role) => { const r = await worker.fetch(new Request('https://x.test/api/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: cred, role }) }), genv); return { s: r.status, j: await r.json() }; };
+const g1 = await gcall('good', 'teacher');
+assert.equal(g1.s, 200); assert.equal(g1.j.user.email, 'gu@gmail.com'); assert.equal(g1.j.user.role, 'teacher');
+const g1b = await gcall('good'); assert.equal(g1b.j.user.id, g1.j.user.id);
+assert.equal((await gcall('badaud')).s, 401); assert.equal((await gcall('unverified')).s, 401); assert.equal((await gcall('junk')).s, 401);
+assert.equal((await call('POST', '/api/login', { email: 'gu@gmail.com', password: 'anything1' })).s, 401);
+globalThis.fetch = realFetch;
+assert.equal((await ok('GET', '/api/me', null, g1.j.token)).user.name, 'Google User');
+
+// legacy hash format still verifies (v1 users had 100000-iteration hashes without a prefix)
+{
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('legacy12'), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 }, k, 256));
+  const tob64 = u => Buffer.from(u).toString('base64url');
+  db.prepare("INSERT INTO users(name,email,salt,hash,role,created_at) VALUES('قديم','old@x.com',?,?,'student',1)").run(tob64(salt), tob64(bits));
+  assert.equal((await call('POST', '/api/login', { email: 'old@x.com', password: 'legacy12' })).s, 200);
+}
+
 console.log('ALL TESTS PASSED');

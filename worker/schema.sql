@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS users(
   salt TEXT NOT NULL,
   hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN ('student','teacher')),
+  avatar_key TEXT NOT NULL DEFAULT '',
+  google_sub TEXT,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS study_groups(
@@ -24,9 +26,23 @@ CREATE TABLE IF NOT EXISTS messages(
   group_id INTEGER NOT NULL,
   user_id INTEGER NOT NULL,
   text TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  reply_to INTEGER,
+  file_key TEXT,
+  fwd_from TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_messages_group ON messages(group_id,id);
+CREATE TABLE IF NOT EXISTS files(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  storage TEXT NOT NULL CHECK(storage IN ('d1','r2')),
+  data TEXT,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS courses(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -41,7 +57,13 @@ CREATE TABLE IF NOT EXISTS lessons(
   course_id INTEGER NOT NULL,
   title TEXT NOT NULL,
   url TEXT NOT NULL,
-  pos INTEGER NOT NULL DEFAULT 0
+  pos INTEGER NOT NULL DEFAULT 0,
+  file_key TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS progress(
+  user_id INTEGER NOT NULL,
+  lesson_id INTEGER NOT NULL,
+  PRIMARY KEY(user_id,lesson_id)
 );
 CREATE TABLE IF NOT EXISTS enrollments(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -59,6 +81,7 @@ CREATE TABLE IF NOT EXISTS library(
   subject TEXT NOT NULL DEFAULT '',
   url TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
+  file_key TEXT NOT NULL DEFAULT '',
   user_id INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -70,4 +93,38 @@ CREATE TABLE IF NOT EXISTS live(
   group_id INTEGER,
   user_id INTEGER NOT NULL,
   created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assignments(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  group_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  due_at INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS submissions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  assignment_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  text TEXT NOT NULL DEFAULT '',
+  file_key TEXT NOT NULL DEFAULT '',
+  grade INTEGER,
+  feedback TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  UNIQUE(assignment_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS polls(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  group_id INTEGER NOT NULL,
+  question TEXT NOT NULL,
+  options TEXT NOT NULL,
+  user_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS poll_votes(
+  poll_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  choice INTEGER NOT NULL,
+  PRIMARY KEY(poll_id,user_id)
 );

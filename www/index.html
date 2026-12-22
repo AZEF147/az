@@ -13,7 +13,7 @@
 /* layout: chalkboard shell, sticky tab pills, one panel at a time */
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background-color:var(--board);color:var(--chalk);font-family:var(--body);color-scheme:dark;line-height:1.6}
-body{background-image:radial-gradient(1200px 600px at 80% -10%,#1d5248 0,transparent 60%)}
+body{background-image:radial-gradient(1200px 600px at 80% -10%,var(--glow,#1d5248) 0,transparent 60%)}
 h1,h2,h3{font-family:var(--display);font-weight:700;margin:0;text-wrap:balance}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
@@ -21,6 +21,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 </style>
 <script src="config.js"></script>
 <script src="social.js"></script>
+<script src="features.js"></script>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -76,7 +77,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .panel{display:none}
 .panel.on{display:block;animation:rise .45s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
-.card{background:linear-gradient(160deg,var(--board2),#133a34);border:2px solid var(--line);border-radius:22px 14px 24px 14px;padding:18px}
+.card{background:linear-gradient(160deg,var(--board2),var(--board3,#133a34));border:2px solid var(--line);border-radius:22px 14px 24px 14px;padding:18px}
 .card h3{font-size:1.3rem;margin-bottom:10px}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
 .stack{display:grid;gap:14px}
@@ -206,6 +207,7 @@ S.tasks=S.tasks.filter(t=>!t.done||t.doneDay===today());
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const mark=()=>{const t=today();if(!S.days.includes(t))S.days=S.days.concat(t).slice(-400);save()};
 const streak=()=>{let n=0;const d=new Date();if(!S.days.includes(dayKey(d)))d.setDate(d.getDate()-1);while(S.days.includes(dayKey(d))){n++;d.setDate(d.getDate()-1)}return n};
+const xp=(n,k,c)=>{try{window.SABXP&&window.SABXP.add(n,k,c)}catch(e){}};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2400)};
 
 /* ---------- motion helpers ---------- */
@@ -328,9 +330,9 @@ document.addEventListener('click',e=>{
   if(d.tab||d.go){show(d.tab||d.go);return}
   const li=b.closest('[data-id]'),id=li&&li.dataset.id;
   switch(d.act){
-    case 'tg':{const t=S.tasks.find(x=>x.id===id);t.done=!t.done;t.doneDay=t.done?today():null;li.classList.toggle('done',t.done);b.setAttribute('aria-pressed',t.done);if(t.done){mark();burstAt(b,24);if(S.tasks.every(x=>x.done)){toast('كله خلص، عاش يا بطل!');burstAt(b,90)}}save();break}
+    case 'tg':{const t=S.tasks.find(x=>x.id===id);t.done=!t.done;t.doneDay=t.done?today():null;li.classList.toggle('done',t.done);b.setAttribute('aria-pressed',t.done);if(t.done){mark();burstAt(b,24);xp(10,'tasks',1);if(S.tasks.every(x=>x.done)){toast('كله خلص، عاش يا بطل!');burstAt(b,90);xp(20)}}save();break}
     case 'td':{S.tasks=S.tasks.filter(x=>x.id!==id);S.seeded=false;save();li.remove();if(!S.tasks.length)R.tasks();break}
-    case 'kn':case 'un':{const c=S.cards[S.cardIdx];if(!c)break;c.k=d.act==='kn'?1:0;if(c.k)burstAt(b,18);mark();S.cardIdx=(S.cardIdx+1)%S.cards.length;save();cardFill();break}
+    case 'kn':case 'un':{const c=S.cards[S.cardIdx];if(!c)break;c.k=d.act==='kn'?1:0;if(c.k){burstAt(b,18);xp(3,'cards',1)}mark();S.cardIdx=(S.cardIdx+1)%S.cards.length;save();cardFill();break}
     case 'nx':case 'pv':{const n=S.cards.length;S.cardIdx=(S.cardIdx+(d.act==='nx'?1:n-1))%n;save();cardFill();break}
     case 'sh':{for(let i=S.cards.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[S.cards[i],S.cards[j]]=[S.cards[j],S.cards[i]]}S.cardIdx=0;save();cardFill();toast('اتخلطت');break}
     case 'dc':{S.cards.splice(S.cardIdx,1);S.cardIdx=0;save();R.cards();break}
@@ -358,9 +360,11 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
   else if(f.id==='cform'){const q=$('#cqi').value.trim(),a=$('#cai').value.trim();if(!q||!a)return;S.cards.push({id:uid(),q,a,k:0});S.cardIdx=S.cards.length-1;save();R.cards();toast('اتضاف كارت جديد')}});
 
 /* ---------- init ---------- */
-makeTimer($('#th-focus'),[{m:15,l:'١٥ دقيقة'},{m:25,l:'٢٥ دقيقة تركيز'},{m:45,l:'٤٥ دقيقة'},{m:5,l:'٥ دقايق راحة',rest:true}],1,(min,rest)=>{if(rest){toast('الراحة خلصت، يلا نكمل');return}S.focus[today()]=(S.focus[today()]||0)+Math.round(min);mark();R.focus();toast('جلسة تركيز خلصت، عاش!')});
+makeTimer($('#th-focus'),[{m:15,l:'١٥ دقيقة'},{m:25,l:'٢٥ دقيقة تركيز'},{m:45,l:'٤٥ دقيقة'},{m:5,l:'٥ دقايق راحة',rest:true}],1,(min,rest)=>{if(rest){toast('الراحة خلصت، يلا نكمل');return}S.focus[today()]=(S.focus[today()]||0)+Math.round(min);mark();xp(Math.round(min),'focus',Math.round(min));R.focus();toast('جلسة تركيز خلصت، عاش!')});
 makeTimer($('#th-clock'),[{m:5,l:'٥ دقايق'},{m:10,l:'١٠ دقايق'},{m:20,l:'٢٠ دقيقة'},{m:45,l:'حصة ٤٥ دقيقة'}],1,()=>toast('الوقت خلص'));
-if(window.SABBORA_EXT)window.SABBORA_EXT({S,save,T,R,P,esc,fmt,toast,boot,show,$,$$});
+const API={S,save,T,R,P,esc,fmt,toast,boot,show,$,$$,uid,dayKey,burstAt,countTo,ring,kick,today};
+if(window.SABBORA_EXT)window.SABBORA_EXT(API);
+if(window.SABBORA_EXT2)window.SABBORA_EXT2(API);
 boot();
 setInterval(setQuote,9000);
 })();
