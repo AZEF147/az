@@ -1,105 +1,57 @@
 name: AZ FOOTBALL 2027 - Build Android APK
-
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, az-football-stage1]
     paths:
       - "games/AZ-FOOTBALL-2027/**"
       - ".github/workflows/az-football-android.yml"
-
+  workflow_dispatch:
 permissions:
-  contents: read
-
+  contents: write
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.4.1
+    defaults:
+      run:
+        working-directory: games/AZ-FOOTBALL-2027
+    env:
+      V: "4.3"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Prepare Android export environment
-        working-directory: games/AZ-FOOTBALL-2027
-        shell: bash
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Godot + export templates
         run: |
-          set -euxo pipefail
-
-          apt-get update
-          apt-get install -y curl unzip
-
-          export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}"
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/lib/android-sdk}"
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/cmdline-tools/bin:$ANDROID_HOME/platform-tools:$PATH"
-
-          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/cmdline-tools/cmdline-tools/bin" >> "$GITHUB_PATH"
-
-          mkdir -p "$HOME/.config/godot"
-          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
-          [gd_resource type="EditorSettings" format=3]
-
-          [resource]
-          export/android/android_sdk_path = "$ANDROID_HOME"
-          export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/debug_keystore = "$HOME/.android/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          EOF
-
-          sdkmanager --licenses </dev/null || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
-
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
-          curl -fL --retry 3 -o /tmp/godot-templates.tpz https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
-          mkdir -p /tmp/godot-templates
-          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
-          cp -R /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
-          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip"
-          mkdir -p android/build
-          unzip -q "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip" -d android/build
-          touch android/.gdignore
-
-          mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
-              -storepass android -alias androiddebugkey -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-          fi
-
-          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
-          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip"
-          test -s "$HOME/.android/debug.keystore"
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
-          echo "----- Godot editor settings -----"
-          cat "$HOME/.config/godot/editor_settings-4.4.tres"
-          echo "----- Export preset -----"
-          cat export_presets.cfg
-          java -version
-          sdkmanager --list_installed
-
-      - name: Prepare project
-        working-directory: games/AZ-FOOTBALL-2027
+          base=https://github.com/godotengine/godot/releases/download/${V}-stable
+          wget -q $base/Godot_v${V}-stable_linux.x86_64.zip $base/Godot_v${V}-stable_export_templates.tpz
+          unzip -q Godot_v${V}-stable_linux.x86_64.zip -d $RUNNER_TEMP
+          mv $RUNNER_TEMP/Godot_v${V}-stable_linux.x86_64 $RUNNER_TEMP/godot
+          mkdir -p ~/.local/share/godot/export_templates/${V}.stable
+          unzip -q Godot_v${V}-stable_export_templates.tpz -d $RUNNER_TEMP/tpl
+          mv $RUNNER_TEMP/tpl/templates/* ~/.local/share/godot/export_templates/${V}.stable/
+          rm Godot_v${V}-stable_*
+      - name: Android settings
+        run: |
+          keytool -genkeypair -keystore $RUNNER_TEMP/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Az future studio"
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.3.tres
+      - name: Export APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p build
-          godot --headless --editor --path . --quit
-
-      - name: Export Android APK
-        working-directory: games/AZ-FOOTBALL-2027
-        run: |
-          godot --headless --verbose --path . --export-debug "Android" build/az-football-2027.apk
+          $RUNNER_TEMP/godot --headless --import || true
+          $RUNNER_TEMP/godot --headless --export-debug Android build/az-football-2027.apk
           test -s build/az-football-2027.apk
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: AZ-FOOTBALL-2027-APK
           path: games/AZ-FOOTBALL-2027/build/az-football-2027.apk
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 1"
