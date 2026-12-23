@@ -167,7 +167,7 @@ window.SABBORA_EXT = function (A) {
   }
   async function googleLogin(cred) {
     const sel = $('#g-role');
-    loginDone(await api('/google', { method: 'POST', body: { credential: cred, role: sel ? sel.value : 'student' } }));
+    loginDone(await api('/google', { method: 'POST', body: { credential: cred, role: sel ? sel.value : 'student', teacher_code: ($('#g-code') || {}).value } }));
   }
   let gisLoaded = null;
   function loadGis() {
@@ -182,9 +182,11 @@ window.SABBORA_EXT = function (A) {
       <input name="email" type="email" placeholder="الإيميل" required autocomplete="email" aria-label="الإيميل">
       <input name="password" type="password" placeholder="كلمة السر (٦ حروف على الأقل)" required minlength="6" autocomplete="${reg ? 'new-password' : 'current-password'}" aria-label="كلمة السر">
       ${reg ? '<select name="role" aria-label="أنا"><option value="student">طالب</option><option value="teacher">مدرس</option></select>' : ''}
+      ${reg && cfg.teacher_code ? '<input name="teacher_code" data-tcode placeholder="كود المدرس" maxlength="40" autocomplete="off" aria-label="كود المدرس" hidden>' : ''}
       <button class="btn">${reg ? 'اعمل الحساب' : 'ادخل'}</button></form>
       <div class="gsep" style="margin:14px 0">أو</div>
       <div id="gbox" class="fgrid"><label class="muted">لو حسابك جديد سجّل كـ <select id="g-role" aria-label="النوع"><option value="student">طالب</option><option value="teacher">مدرس</option></select></label>
+      ${cfg.google && cfg.teacher_code ? '<input id="g-code" data-gcode placeholder="كود المدرس" maxlength="40" autocomplete="off" aria-label="كود المدرس لجوجل" hidden>' : ''}
       ${cfg.google ? (nativeGoogle() ? '<button class="btn ghost" data-x="gnative">الدخول بجوجل</button>' : '<div id="gbtn" style="min-height:44px"></div>') : '<p class="muted" style="margin:0">الدخول بجوجل لسه مش متفعّل على السيرفر.</p>'}</div>
       <p class="muted" style="margin-bottom:0">${reg ? 'عندك حساب؟' : 'مفيش حساب؟'} <a href="#" data-x="${reg ? 'login' : 'reg'}" style="color:var(--yellow)">${reg ? 'ادخل' : 'اعمل حساب جديد'}</a></p>`);
     const i = $('input', o); if (i) i.focus();
@@ -195,6 +197,11 @@ window.SABBORA_EXT = function (A) {
       }).catch(() => { const b = $('#gbtn'); if (b) b.textContent = 'مش قادر أحمّل زر جوجل. اتأكد من النت.'; });
     }
   }
+
+  document.addEventListener('change', e => {
+    const n = e.target.matches('#f-auth [name=role]') ? '[data-tcode]' : e.target.id === 'g-role' ? '[data-gcode]' : '';
+    const i = n && $(n); if (i) i.hidden = e.target.value !== 'teacher';
+  });
 
   /* ---------- viewer ---------- */
   function ytId(u) {
@@ -247,7 +254,7 @@ window.SABBORA_EXT = function (A) {
       const done = new Set(d.done), total = d.lessons.length, nd = d.lessons.filter(l => done.has(l.id)).length;
       const lessons = d.lessons.map((l, i) => {
         const has = l.url || l.file;
-        return `<div class="lesson ${has ? '' : 'lock'} ${done.has(l.id) ? 'done' : ''}" data-id="${l.id}"><span class="badge">${fmt(i + 1)}</span><span class="nm">${esc(l.title)}</span>${has ? `<button class="btn" data-x="play" data-i="${i}">${l.file && !/^(video|audio)\//.test(l.file.mime) ? 'افتح' : 'شغّل'}</button>${d.mine ? '' : `<button class="ldone" data-x="ld" aria-pressed="${done.has(l.id)}" aria-label="علّم الدرس كمخلّص">${done.has(l.id) ? '✓' : ''}</button>`}` : '<span class="muted">مقفول</span>'}</div>`;
+        return `<div class="lesson ${has ? '' : 'lock'} ${done.has(l.id) ? 'done' : ''}" data-id="${l.id}"><span class="badge">${fmt(i + 1)}</span><span class="nm">${esc(l.title)}</span>${has ? `<button class="btn" data-x="play" data-i="${i}">${l.file && !/^(video|audio)\//.test(l.file.mime) ? 'افتح' : 'شغّل'}</button>${d.mine ? '<button class="btn ghost" data-x="lsdel">مسح</button>' : ''}${d.mine ? '' : `<button class="ldone" data-x="ld" aria-pressed="${done.has(l.id)}" aria-label="علّم الدرس كمخلّص">${done.has(l.id) ? '✓' : ''}</button>`}` : '<span class="muted">مقفول</span>'}</div>`;
       }).join('') || '<p class="muted">لسه مفيش دروس.</p>';
       const prog = d.access && !d.mine && total ? `<div class="stack"><div class="row between"><span>تقدمك: ${fmt(nd)} من ${fmt(total)}</span><span class="badge ${nd === total ? 'free' : ''}">${fmt(Math.round(nd / total * 100))}٪</span></div><div class="bar"><i style="width:${nd / total * 100}%"></i></div>${nd === total ? '<div class="row"><button class="btn" data-x="cert">شهادة إتمام الكورس</button></div>' : ''}</div>` : '';
       const pay = !d.access ? `<div class="card"><h3>اشترك في الكورس</h3><p>السعر <b>${money(c.price)}</b>. حوّل المبلغ على:</p><p class="card" style="background:rgba(0,0,0,.2)">${esc(c.pay_info)}</p>${d.my_status === 'pending' ? '<p><span class="badge">طلبك قيد المراجعة عند المدرس</span></p>' : `${d.my_status === 'rejected' ? '<p><span class="badge warn">الطلب السابق اترفض، ابعت تاني</span></p>' : ''}<form id="f-enroll" class="fgrid" data-id="${c.id}"><input name="note" required maxlength="200" placeholder="رقم عملية التحويل أو اسم صاحب المحفظة" aria-label="بيانات التحويل"><button class="btn">ابعت طلب الاشتراك</button></form>`}</div>` : '';
@@ -305,7 +312,7 @@ window.SABBORA_EXT = function (A) {
   function renderGroup() {
     const g = view.group, root = P('groups');
     const tabs = [['chat', 'الشات'], ['work', 'الواجبات'], ['polls', 'الاستطلاعات']];
-    root.innerHTML = `<div class="stack"><div class="row between"><button class="btn ghost" data-x="gb">رجوع</button><h2>${esc(g.name)}</h2>${g.code ? `<span>الكود <span class="code">${esc(g.code)}</span></span>` : ''}</div><div class="tabs2" role="group" aria-label="القسم">${tabs.map(([k, l]) => `<button data-x="gt" data-k="${k}" class="${view.gtab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="gbody"></div></div>`;
+    root.innerHTML = `<div class="stack"><div class="row between"><button class="btn ghost" data-x="gb">رجوع</button><h2>${esc(g.name)}</h2>${g.owner ? '<button class="btn ghost" data-x="members">الأعضاء</button>' : ''}${g.code ? `<span>الكود <span class="code">${esc(g.code)}</span></span>` : ''}</div><div class="tabs2" role="group" aria-label="القسم">${tabs.map(([k, l]) => `<button data-x="gt" data-k="${k}" class="${view.gtab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="gbody"></div></div>`;
     ({ chat: renderChat, work: renderWork, polls: renderPolls })[view.gtab]();
   }
   function renderChat() {
@@ -323,14 +330,22 @@ window.SABBORA_EXT = function (A) {
     b.hidden = !parts.length; b.innerHTML = parts.join('');
   }
   function msgHtml(m, me) {
-    return `<div class="msg ${m.user_id === me ? 'me' : ''}" data-mid="${m.id}"><b>${esc(m.name)}</b>${m.fwd_from ? `<small class="fwd">محوّلة من ${esc(m.fwd_from)}</small>` : ''}${m.reply ? `<div class="quote" data-x="jump" data-id="${m.reply.id}"><b>${esc(m.reply.name)}</b>${esc(m.reply.text)}</div>` : ''}${m.file ? `<img class="mimg" data-fk="${m.file.key}" data-x="zoom" data-n="${esc(m.file.name)}" alt="صورة">` : ''}${m.text ? `<span>${esc(m.text)}</span>` : ''}<time>${new Date(m.created_at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}</time><span class="macts"><button data-x="rp" data-id="${m.id}">رد</button><button data-x="fw" data-id="${m.id}">تحويل</button></span></div>`;
+    return `<div class="msg ${m.user_id === me ? 'me' : ''}" data-mid="${m.id}"><b>${esc(m.name)}</b>${m.fwd_from ? `<small class="fwd">محوّلة من ${esc(m.fwd_from)}</small>` : ''}${m.reply ? `<div class="quote" data-x="jump" data-id="${m.reply.id}"><b>${esc(m.reply.name)}</b>${esc(m.reply.text)}</div>` : ''}${m.file ? `<img class="mimg" data-fk="${m.file.key}" data-x="zoom" data-n="${esc(m.file.name)}" alt="صورة">` : ''}${m.text ? `<span>${esc(m.text)}</span>` : ''}<time>${new Date(m.created_at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}</time><span class="macts"><button data-x="rp" data-id="${m.id}">رد</button><button data-x="fw" data-id="${m.id}">تحويل</button>${m.user_id === me || (view.group && view.group.owner) ? `<button data-x="mdel" data-id="${m.id}">مسح</button>` : ''}</span></div>`;
   }
+  function dropMsg(id) {
+    const el = $(`#chat [data-mid="${id}"]`); if (el) el.remove();
+    chat.msgs.delete(id);
+    document.querySelectorAll(`#chat .quote[data-id="${id}"]`).forEach(q => { q.lastChild.textContent = 'رسالة محذوفة'; });
+  }
+  // asks for a second tap before destructive actions
+  const sure = b => { if (b.dataset.sure) return true; const t = b.textContent; b.dataset.sure = '1'; b.textContent = 'متأكد؟'; setTimeout(() => { delete b.dataset.sure; b.textContent = t; }, 3000); return false; };
   async function pull(first) {
     const box = $('#chat'); if (!box) return;
     const gid = chat.id;
     try {
-      const { messages } = await api(`/groups/${gid}/messages?after=${chat.last}`);
+      const { messages, gone = [] } = await api(`/groups/${gid}/messages?after=${chat.last}`);
       if (gid !== chat.id || !$('#chat')) return;
+      gone.forEach(dropMsg);
       if (!messages.length) { if (first) box.innerHTML = '<p class="muted" style="text-align:center">ابدأ الكلام!</p>'; return; }
       if (first) box.innerHTML = '';
       const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80, me = user().id;
@@ -378,7 +393,7 @@ window.SABBORA_EXT = function (A) {
   /* ---------- profile ---------- */
   R.me = () => {
     const u = user(), logged = !!(u && token()), root = P('me');
-    html(root, `<div class="stack">${logged ? `<div class="card row" style="gap:18px">${u.avatar_key ? `<img class="avatar" data-fk="${u.avatar_key}" alt="صورتك">` : `<div class="avatar">${initial(u.name)}</div>`}<div class="stack" style="flex:1;min-width:200px"><form id="f-profile" class="row"><input name="name" value="${esc(u.name)}" required maxlength="40" aria-label="اسمك" style="flex:1;min-width:120px"><button class="btn ghost">احفظ الاسم</button></form><span class="muted">${esc(u.email)} · ${u.role === 'teacher' ? 'مدرس' : 'طالب'}</span><div class="row"><button class="btn" data-x="avatar">غيّر الصورة</button><button class="btn ghost" data-x="logout">خروج</button></div></div></div>` : gate('صورتك الشخصية ومزامنة حسابك')}<div class="card">${window.SABXP ? window.SABXP.html() : ''}</div></div>`);
+    html(root, `<div class="stack">${logged ? `<div class="card row" style="gap:18px">${u.avatar_key ? `<img class="avatar" data-fk="${u.avatar_key}" alt="صورتك">` : `<div class="avatar">${initial(u.name)}</div>`}<div class="stack" style="flex:1;min-width:200px"><form id="f-profile" class="row"><input name="name" value="${esc(u.name)}" required maxlength="40" aria-label="اسمك" style="flex:1;min-width:120px"><button class="btn ghost">احفظ الاسم</button></form><span class="muted">${esc(u.email)} · ${u.role === 'teacher' ? 'مدرس' : 'طالب'}</span><div class="row"><button class="btn" data-x="avatar">غيّر الصورة</button><button class="btn ghost" data-x="logout">خروج</button></div></div></div><details class="card"><summary>تغيير كلمة السر</summary><form id="f-pass" class="fgrid"><input name="old" type="password" required placeholder="كلمة السر الحالية" autocomplete="current-password" aria-label="كلمة السر الحالية"><input name="password" type="password" required minlength="6" placeholder="كلمة السر الجديدة" autocomplete="new-password" aria-label="كلمة السر الجديدة"><button class="btn">غيّر</button></form></details>` : gate('صورتك الشخصية ومزامنة حسابك')}<div class="card">${window.SABXP ? window.SABXP.html() : ''}</div></div>`);
   };
 
   /* ---------- events ---------- */
@@ -399,6 +414,19 @@ window.SABBORA_EXT = function (A) {
           const r = await GA.signIn(); await googleLogin(r.authentication.idToken); break;
         }
         case 'mx': closeModal(); break;
+        case 'mdel': if (!sure(b)) break; await api(`/groups/${chat.id}/messages/${d.id}`, { method: 'DELETE' }); dropMsg(+d.id); toast('اتمسحت'); break;
+        case 'lsdel': { if (!sure(b)) break; await api(`/courses/${view.course}/lessons/${b.closest('[data-id]').dataset.id}`, { method: 'DELETE' }); toast('اتمسح الدرس'); renderCourse(view.course); break; }
+        case 'members': {
+          const { members } = await api(`/groups/${view.group.id}/members`);
+          modal(`<h3>أعضاء المجموعة (${fmt(members.length)})</h3><div class="stack">${members.map(x => `<div class="card row between"><b>${esc(x.name)}</b>${x.role === 'student' ? `<button class="btn ghost" data-x="preset" data-id="${x.id}">كلمة سر جديدة</button>` : '<span class="badge">مدرس</span>'}</div>`).join('') || '<p class="muted">لسه محدش انضم.</p>'}</div><div id="newpw"></div>`, true); break;
+        }
+        case 'preset': {
+          if (!sure(b)) break;
+          const name = b.parentElement.querySelector('b').textContent;
+          const r = await api(`/groups/${view.group.id}/members/${d.id}/reset`, { method: 'POST', body: {} });
+          $('#newpw').innerHTML = `<div class="card stack" style="margin-top:10px"><span>كلمة السر الجديدة لـ <b>${esc(name)}</b>:</span><span class="code" dir="ltr">${esc(r.password)}</span><span class="muted">ابعتهاله بشكل خاص، وخليه يغيّرها من «حسابي».</span></div>`;
+          $('#newpw').scrollIntoView({ block: 'nearest' }); break;
+        }
         case 'logout': logout(); break;
         case 'retry': refresh(); break;
         case 'oc': view.course = +d.id; view.lessonFile = null; refresh(); break;
@@ -483,6 +511,7 @@ window.SABBORA_EXT = function (A) {
         case 'f-submit': { const r = await api(`/assignments/${f.dataset.id}/submit`, { method: 'POST', body: { text: v.text, file_key: view.subFile ? view.subFile.key : '' } }); closeModal(); toast(r.late ? 'اتسلّم (متأخر)' : 'اتسلّم الواجب'); if (!r.late) xp(20, 'assign', 1); else xp(8, 'assign', 1); renderWork(); break; }
         case 'f-poll': await api(`/groups/${view.group.id}/polls`, { method: 'POST', body: { question: v.question, options: v.options.split('\n') } }); toast('اتنشر الاستطلاع'); renderPolls(); break;
         case 'f-live': { const at = new Date(v.starts).getTime(); await api('/live', { method: 'POST', body: { title: v.title, url: v.url, starts_at: at, group_id: v.group_id || null } }); toast('اتجدول البث'); refresh(); break; }
+        case 'f-pass': { const r = await api('/password', { method: 'POST', body: v }); ls.set('sab-token', r.token); ft = { t: '', exp: 0 }; f.reset(); toast('اتغيّرت كلمة السر'); break; }
         case 'f-profile': { const r = await api('/me', { method: 'POST', body: { name: v.name } }); ls.set('sab-user', JSON.stringify(Object.assign(user(), r.user))); renderAcct(); toast('اتحفظ الاسم'); break; }
       }
     });

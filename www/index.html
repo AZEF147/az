@@ -180,8 +180,15 @@ label{display:inline-flex;align-items:center;gap:8px}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .foot{margin-top:34px;padding-top:16px;border-top:1.5px dashed var(--line);color:var(--dim);font-size:.85rem;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .foot b{color:var(--yellow)}
+/* floating bottom slider */
+#tabs{position:fixed;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));left:10px;right:10px;max-width:640px;margin:0 auto;z-index:40;gap:6px;padding:8px;border:1.5px solid var(--line);border-radius:26px;background:var(--board3,#133a34);box-shadow:0 10px 30px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.3);scroll-snap-type:x proximity;scroll-behavior:smooth;overscroll-behavior-x:contain}
+#tabs::-webkit-scrollbar{display:none}
+#tabs button{scroll-snap-align:center;white-space:nowrap;border-radius:19px;padding:10px 16px}
+#tabs button.on{transform:translateY(-1px)}
+.app{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+#toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 </style>
-<footer class="foot"><span>صُنع في مصر بحب من <b>AZ Future Studio</b> · وليد زيادة</span><span>بياناتك محفوظة في المتصفح ده بس</span></footer>
+<footer class="foot"><span>صُنع في مصر بحب من <b>AZ Future Studio</b> · وليد زيادة</span><a href="privacy.html" style="color:inherit">سياسة الخصوصية</a></footer>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -318,7 +325,8 @@ function pickGo(){if(picking)return;let pool=S.roster.slice();
 R.clock=()=>{};
 
 /* ---------- navigation ---------- */
-function renderTabs(){$('#tabs').innerHTML=T[S.role].map(([id,l])=>`<button data-tab="${id}" class="${S.tab[S.role]===id?'on':''}">${l}</button>`).join('')}
+function renderTabs(){const n=$('#tabs'),x=n.scrollLeft;n.innerHTML=T[S.role].map(([id,l])=>`<button data-tab="${id}" class="${S.tab[S.role]===id?'on':''}">${l}</button>`).join('');n.scrollLeft=x;requestAnimationFrame(()=>{const o=n.querySelector('.on');if(o){const r=o.getBoundingClientRect(),p=n.getBoundingClientRect();n.scrollBy({left:r.left+r.width/2-p.left-p.width/2,behavior:RM?'auto':'smooth'})}})}
+$('#tabs').addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){$('#tabs').scrollLeft-=e.deltaY;e.preventDefault()}},{passive:false});
 function show(tab){S.tab[S.role]=tab;save();renderTabs();$$('.panel').forEach(p=>p.classList.remove('on'));const el=P(tab);void el.offsetWidth;el.classList.add('on');R[tab]&&R[tab]();window.scrollTo({top:0,behavior:RM?'auto':'smooth'})}
 function renderGreet(){const h=new Date().getHours(),g=h<5?'لسه صاحي؟':h<12?'صباح الخير':h<18?'نهارك سعيد':'مساء الخير';const who=S.role==='teacher'?(S.name?'يا أستاذ '+S.name:'يا أستاذ'):('يا '+(S.name||'بطل'));
   $('#greet').innerHTML=(g+' '+who).split(' ').map((w,i)=>`<span class="w" style="animation-delay:${i*120}ms">${esc(w)}</span>`).join(' ');

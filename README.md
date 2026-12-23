@@ -44,6 +44,16 @@ npx wrangler deploy
 ## تفعيل جوجل
 اعمل OAuth Client ID (Web) من Google Cloud Console، وبعدها: `npx wrangler secret put GOOGLE_CLIENT_ID`. تسجيل جوجل جوه الـ APK نفسه (native) لسه مش متضاف.
 
+## إضافات الإصدار ٣
+- كود للمدرسين (`npx wrangler secret put TEACHER_CODE`).
+- تغيير كلمة السر، والمدرس يقدر يعمل كلمة سر جديدة لطالب في مجموعته.
+- مسح الرسايل (صاحبها أو مدرس المجموعة) ومسح الدروس.
+- شريط أقسام عائم أسفل الشاشة، وصفحة `privacy.html`.
+- لترقية قاعدة قديمة شغّل `worker/migrate-v3.sql` مرة واحدة.
+
+## توقيع الـ APK
+ضيف سرّين في Settings ← Secrets and variables ← Actions: `KEYSTORE_B64` و `KEYSTORE_PASSWORD` (مفتاح PKCS12 باسم مستعار `sabbora`). من غيرهم بيطلع APK تجريبي.
+
 ## ملاحظات
 - أي حد يقدر يسجل كمدرس. لو عايز تحصر ده، قولّي أضيف كود دعوة للمدرسين.
 - الدفع يدوي: مفيش بوابة دفع متوصلة.

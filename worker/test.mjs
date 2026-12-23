@@ -97,7 +97,7 @@ assert.equal((await ok('GET', '/api/live', null, outsider.token)).sessions.lengt
 assert.equal((await ok('GET', '/api/live', null, s.token)).sessions.length, 2);
 
 // ---------- v2: config, files, chat images/replies/forward ----------
-assert.deepEqual(await ok('GET', '/api/config'), { r2: false, google: '' });
+assert.deepEqual(await ok('GET', '/api/config'), { r2: false, google: '', teacher_code: false });
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const img = await ok('POST', '/api/files', { name: 'a.png', mime: 'image/png', data: png }, s.token);
 assert.equal(img.storage, 'd1');
@@ -228,6 +228,42 @@ assert.equal((await ok('GET', '/api/me', null, g1.j.token)).user.name, 'Google U
   const tob64 = u => Buffer.from(u).toString('base64url');
   db.prepare("INSERT INTO users(name,email,salt,hash,role,created_at) VALUES('قديم','old@x.com',?,?,'student',1)").run(tob64(salt), tob64(bits));
   assert.equal((await call('POST', '/api/login', { email: 'old@x.com', password: 'legacy12' })).s, 200);
+}
+
+// v3: teacher code, password change/reset, deletions
+{
+  env.TEACHER_CODE = 'ABC123';
+  assert.equal((await call('POST', '/api/register', { name: 'x', email: 'no@x.com', password: 'secret9', role: 'teacher' })).s, 403);
+  const t3 = await ok('POST', '/api/register', { name: 'مدرس', email: 't3@x.com', password: 'secret9', role: 'teacher', teacher_code: 'abc123' });
+  const s3 = await ok('POST', '/api/register', { name: 'طالب', email: 's3@x.com', password: 'secret9' });
+  assert.equal((await ok('GET', '/api/config')).teacher_code, true);
+  const g = await ok('POST', '/api/groups', { name: 'ج' }, t3.token);
+  await ok('POST', '/api/groups/join', { code: g.code }, s3.token);
+  const a = await ok('POST', `/api/groups/${g.id}/messages`, { text: 'من المدرس' }, t3.token);
+  const b = await ok('POST', `/api/groups/${g.id}/messages`, { text: 'من الطالب', reply_to: a.id }, s3.token);
+  assert.equal((await call('DELETE', `/api/groups/${g.id}/messages/${a.id}`, null, s3.token)).s, 403);
+  await ok('DELETE', `/api/groups/${g.id}/messages/${a.id}`, null, t3.token);
+  const list = await ok('GET', `/api/groups/${g.id}/messages`, null, s3.token);
+  assert.deepEqual(list.gone, [a.id]); assert.equal(list.messages.length, 1); assert.equal(list.messages[0].reply.text, 'رسالة محذوفة');
+  assert.equal((await call('POST', `/api/groups/${g.id}/messages`, { forward_of: a.id }, s3.token)).s, 404);
+  await ok('DELETE', `/api/groups/${g.id}/messages/${b.id}`, null, s3.token);
+  assert.equal((await call('GET', `/api/groups/${g.id}/members`, null, s3.token)).s, 403);
+  const mem = (await ok('GET', `/api/groups/${g.id}/members`, null, t3.token)).members;
+  await new Promise(r => setTimeout(r, 5));
+  const rs = await ok('POST', `/api/groups/${g.id}/members/${mem[0].id}/reset`, {}, t3.token);
+  assert.equal((await call('GET', '/api/me', null, s3.token)).s, 401);
+  const n = await ok('POST', '/api/login', { email: 's3@x.com', password: rs.password });
+  assert.equal((await call('POST', '/api/password', { old: 'wrong1', password: 'newpass1' }, n.token)).s, 403);
+  await new Promise(r => setTimeout(r, 5));
+  const ch = await ok('POST', '/api/password', { old: rs.password, password: 'newpass1' }, n.token);
+  await ok('GET', '/api/me', null, ch.token);
+  assert.equal((await call('GET', '/api/me', null, n.token)).s, 401);
+  const png = Buffer.from('fakepng').toString('base64');
+  const f = await ok('POST', '/api/files', { name: 'a.png', mime: 'image/png', data: png }, t3.token);
+  const c = await ok('POST', '/api/courses', { title: 'ك', price: 0 }, t3.token);
+  const l = await ok('POST', `/api/courses/${c.id}/lessons`, { title: 'د', file_key: f.key }, t3.token);
+  await ok('DELETE', `/api/courses/${c.id}/lessons/${l.id}`, null, t3.token);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM files WHERE key=?').get(f.key).n, 0);
 }
 
 console.log('ALL TESTS PASSED');

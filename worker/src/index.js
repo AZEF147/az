@@ -44,12 +44,25 @@ async function auth(req, env, url) {
   let d; try { d = JSON.parse(dec.decode(unb64(p))); } catch { return null; }
   if (!d.e || d.e < Date.now()) return null;
   if (!hdr && d.f !== 1) return null; // tokens in the URL must be the short-lived file kind
-  return env.DB.prepare('SELECT id,name,email,role,avatar_key FROM users WHERE id=?').bind(d.u).first();
+  const u = await env.DB.prepare('SELECT id,name,email,role,avatar_key,pw_at FROM users WHERE id=?').bind(d.u).first();
+  // tokens issued before the last password change stop working
+  if (!u || d.e - (d.f ? 36e5 : 30 * 864e5) < (u.pw_at || 0)) return null;
+  return u;
 }
 const isMember = async (DB, gid, uid) => !!(await DB.prepare('SELECT 1 FROM members WHERE group_id=? AND user_id=?').bind(gid, uid).first());
 const isOwner = async (DB, gid, uid) => !!(await DB.prepare('SELECT 1 FROM study_groups WHERE id=? AND owner_id=?').bind(gid, uid).first());
 const CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const mkCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => CODE[b % CODE.length]).join('');
+const teacherOk = (env, code) => !env.TEACHER_CODE || same(str(code, 40).toUpperCase(), String(env.TEACHER_CODE).toUpperCase());
+const NO_CODE = 'كود المدرس غلط. اطلبه من إدارة التطبيق';
+async function dropFile(env, key) {
+  if (!key) return;
+  const used = await env.DB.prepare('SELECT 1 FROM messages WHERE file_key=?1 UNION ALL SELECT 1 FROM lessons WHERE file_key=?1 UNION ALL SELECT 1 FROM library WHERE file_key=?1 UNION ALL SELECT 1 FROM submissions WHERE file_key=?1 UNION ALL SELECT 1 FROM users WHERE avatar_key=?1 LIMIT 1').bind(key).first();
+  if (used) return;
+  const f = await env.DB.prepare('SELECT storage FROM files WHERE key=?').bind(key).first();
+  if (f && f.storage === 'r2' && env.FILES) await env.FILES.delete(key);
+  await env.DB.prepare('DELETE FROM files WHERE key=?').bind(key).run();
+}
 const userOut = u => ({ id: u.id, name: u.name, email: u.email, role: u.role, avatar_key: u.avatar_key || '' });
 const fileOut = (key, name, mime, storage) => (key ? { key, name, mime, storage } : null);
 
@@ -80,12 +93,13 @@ async function route(req, env, url, p) {
   let body = {};
   if (m === 'POST' && ct.includes('json')) { try { body = await req.json(); } catch { body = {}; } if (!body || typeof body !== 'object') body = {}; }
 
-  if (p[0] === 'config' && m === 'GET') return J({ r2: !!env.FILES, google: env.GOOGLE_CLIENT_ID || '' });
+  if (p[0] === 'config' && m === 'GET') return J({ r2: !!env.FILES, google: env.GOOGLE_CLIENT_ID || '', teacher_code: !!env.TEACHER_CODE });
 
   if (p[0] === 'register' && m === 'POST') {
     const name = str(body.name, 40), email = str(body.email, 80).toLowerCase(), pw = typeof body.password === 'string' ? body.password : '';
     const role = body.role === 'teacher' ? 'teacher' : 'student';
     if (!name || !/^\S+@\S+\.\S+$/.test(email) || pw.length < 6 || pw.length > 100) return E('اكتب الاسم وإيميل صحيح وكلمة سر ٦ حروف على الأقل');
+    if (role === 'teacher' && !teacherOk(env, body.teacher_code)) return E(NO_CODE, 403);
     if (await DB.prepare('SELECT 1 FROM users WHERE email=?').bind(email).first()) return E('الإيميل ده مسجل قبل كده', 409);
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const r = await DB.prepare('INSERT INTO users(name,email,salt,hash,role,created_at) VALUES(?,?,?,?,?,?)').bind(name, email, b64(salt), await hashPw(env, pw, salt), role, now).run();
@@ -109,6 +123,7 @@ async function route(req, env, url, p) {
     let u = await DB.prepare('SELECT * FROM users WHERE google_sub=? OR email=?').bind(g.sub, email).first();
     if (!u) {
       const role = body.role === 'teacher' ? 'teacher' : 'student';
+      if (role === 'teacher' && !teacherOk(env, body.teacher_code)) return E(NO_CODE, 403);
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const rr = await DB.prepare('INSERT INTO users(name,email,salt,hash,role,google_sub,created_at) VALUES(?,?,?,?,?,?,?)').bind(str(g.name, 40) || email.split('@')[0], email, b64(salt), '1$' + rkey(), role, g.sub, now).run();
       u = await DB.prepare('SELECT * FROM users WHERE id=?').bind(rr.meta.last_row_id).first();
@@ -137,6 +152,16 @@ async function route(req, env, url, p) {
       await DB.prepare('UPDATE users SET name=?,avatar_key=? WHERE id=?').bind(name, av, me.id).run();
       return J({ user: userOut({ ...me, name, avatar_key: av }) });
     }
+  }
+
+  if (p[0] === 'password' && m === 'POST') {
+    const old = typeof body.old === 'string' ? body.old : '', pw = typeof body.password === 'string' ? body.password : '';
+    if (pw.length < 6 || pw.length > 100) return E('كلمة السر الجديدة ٦ حروف على الأقل');
+    const u = await DB.prepare('SELECT salt,hash FROM users WHERE id=?').bind(me.id).first();
+    if (!(await checkPw(old, unb64(u.salt), u.hash))) return E('كلمة السر الحالية غلط', 403);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    await DB.prepare('UPDATE users SET salt=?,hash=?,pw_at=? WHERE id=?').bind(b64(salt), await hashPw(env, pw, salt), now, me.id).run();
+    return J({ token: await mkToken(env, me.id) });
   }
 
   /* ---- files ---- */
@@ -218,20 +243,43 @@ async function route(req, env, url, p) {
       if (!(await isMember(DB, gid, me.id))) return E('انت مش في المجموعة دي', 403);
       const owner = await isOwner(DB, gid, me.id);
 
+      if (p[2] === 'members') {
+        if (!owner) return E('للمدرس صاحب المجموعة بس', 403);
+        if (m === 'GET' && p.length === 3) {
+          const { results } = await DB.prepare('SELECT u.id,u.name,u.role FROM members mm JOIN users u ON u.id=mm.user_id WHERE mm.group_id=? AND u.id<>? ORDER BY u.name').bind(gid, me.id).all();
+          return J({ members: results });
+        }
+        if (m === 'POST' && p.length === 5 && p[4] === 'reset') {
+          const u = await DB.prepare("SELECT u.id FROM members mm JOIN users u ON u.id=mm.user_id WHERE mm.group_id=? AND u.id=? AND u.role='student'").bind(gid, num(p[3])).first();
+          if (!u) return E('الطالب مش في المجموعة', 404);
+          const pw = mkCode() + mkCode().slice(0, 2), salt = crypto.getRandomValues(new Uint8Array(16));
+          await DB.prepare('UPDATE users SET salt=?,hash=?,pw_at=? WHERE id=?').bind(b64(salt), await hashPw(env, pw, salt), now, u.id).run();
+          return J({ password: pw });
+        }
+      }
       if (p[2] === 'messages') {
+        if (m === 'DELETE' && p.length === 4) {
+          const x = await DB.prepare('SELECT user_id,file_key FROM messages WHERE id=? AND group_id=? AND deleted=0').bind(num(p[3]), gid).first();
+          if (!x) return E('الرسالة مش موجودة', 404);
+          if (x.user_id !== me.id && !owner) return E('مش مسموح تمسح الرسالة دي', 403);
+          await DB.prepare("UPDATE messages SET deleted=1,text='',file_key=NULL WHERE id=?").bind(num(p[3])).run();
+          await dropFile(env, x.file_key);
+          return J({ ok: true });
+        }
         if (m === 'GET') {
           const after = num(url.searchParams.get('after'));
-          const q = 'SELECT m.id,m.text,m.created_at,m.user_id,m.reply_to,m.fwd_from,m.file_key,u.name,u.avatar_key,r.text AS r_text,r.file_key AS r_file,ru.name AS r_name,f.name AS f_name,f.mime AS f_mime,f.storage AS f_storage FROM messages m JOIN users u ON u.id=m.user_id LEFT JOIN messages r ON r.id=m.reply_to AND r.group_id=m.group_id LEFT JOIN users ru ON ru.id=r.user_id LEFT JOIN files f ON f.key=m.file_key WHERE m.group_id=?1 AND m.id>?2 ';
+          const q = 'SELECT m.id,m.text,m.created_at,m.user_id,m.reply_to,m.fwd_from,m.file_key,u.name,u.avatar_key,r.text AS r_text,r.deleted AS r_deleted,r.file_key AS r_file,ru.name AS r_name,f.name AS f_name,f.mime AS f_mime,f.storage AS f_storage FROM messages m JOIN users u ON u.id=m.user_id LEFT JOIN messages r ON r.id=m.reply_to AND r.group_id=m.group_id LEFT JOIN users ru ON ru.id=r.user_id LEFT JOIN files f ON f.key=m.file_key WHERE m.group_id=?1 AND m.id>?2 AND m.deleted=0 ';
           const { results } = after > 0
             ? await DB.prepare(q + 'ORDER BY m.id ASC LIMIT 100').bind(gid, after).all()
             : await DB.prepare(q + 'ORDER BY m.id DESC LIMIT 50').bind(gid, 0).all();
           const rows = after > 0 ? results : results.reverse();
-          return J({ messages: rows.map(x => ({ id: x.id, text: x.text, created_at: x.created_at, user_id: x.user_id, name: x.name, avatar_key: x.avatar_key || '', fwd_from: x.fwd_from || null, file: fileOut(x.file_key, x.f_name, x.f_mime, x.f_storage), reply: x.reply_to && x.r_name ? { id: x.reply_to, name: x.r_name, text: (x.r_text || '').slice(0, 80) || (x.r_file ? 'صورة' : '') } : null })) });
+          const { results: gone } = await DB.prepare('SELECT id FROM messages WHERE group_id=? AND deleted=1 ORDER BY id DESC LIMIT 300').bind(gid).all();
+          return J({ gone: gone.map(x => x.id), messages: rows.map(x => ({ id: x.id, text: x.text, created_at: x.created_at, user_id: x.user_id, name: x.name, avatar_key: x.avatar_key || '', fwd_from: x.fwd_from || null, file: fileOut(x.file_key, x.f_name, x.f_mime, x.f_storage), reply: x.reply_to && x.r_name ? { id: x.reply_to, name: x.r_name, text: x.r_deleted ? 'رسالة محذوفة' : (x.r_text || '').slice(0, 80) || (x.r_file ? 'صورة' : '') } : null })) });
         }
         if (m === 'POST') {
           let text = str(body.text, 1000), fileKey = str(body.file_key, 40), fwd = null, reply = num(body.reply_to) || null;
           if (body.forward_of) {
-            const src = await DB.prepare('SELECT m.text,m.file_key,m.fwd_from,m.group_id,u.name FROM messages m JOIN users u ON u.id=m.user_id WHERE m.id=?').bind(num(body.forward_of)).first();
+            const src = await DB.prepare('SELECT m.text,m.file_key,m.fwd_from,m.group_id,u.name FROM messages m JOIN users u ON u.id=m.user_id WHERE m.id=? AND m.deleted=0').bind(num(body.forward_of)).first();
             if (!src || !(await isMember(DB, src.group_id, me.id))) return E('الرسالة مش موجودة', 404);
             text = src.text; fileKey = src.file_key || ''; fwd = src.fwd_from || src.name; reply = null;
           } else {
@@ -350,6 +398,15 @@ async function route(req, env, url, p) {
         if (mine) out.requests = (await DB.prepare("SELECT e.id,e.status,e.note,e.created_at,u.name FROM enrollments e JOIN users u ON u.id=e.user_id WHERE e.course_id=? AND e.status='pending' ORDER BY e.id").bind(cid).all()).results;
         return J(out);
       }
+      if (p[2] === 'lessons' && p.length === 4 && m === 'DELETE') {
+        if (!mine) return E('الكورس مش بتاعك', 403);
+        const l = await DB.prepare('SELECT id,file_key FROM lessons WHERE id=? AND course_id=?').bind(num(p[3]), cid).first();
+        if (!l) return E('الدرس مش موجود', 404);
+        await DB.prepare('DELETE FROM lessons WHERE id=?').bind(l.id).run();
+        await DB.prepare('DELETE FROM progress WHERE lesson_id=?').bind(l.id).run();
+        await dropFile(env, l.file_key);
+        return J({ ok: true });
+      }
       if (p[2] === 'lessons' && p.length === 3 && m === 'POST') {
         if (!mine) return E('الكورس مش بتاعك', 403);
         const title = str(body.title, 80), u = str(body.url, 500), fk = str(body.file_key, 40);
@@ -398,8 +455,11 @@ async function route(req, env, url, p) {
       return J({ id: r.meta.last_row_id });
     }
     if (p.length === 2 && m === 'DELETE') {
-      const r = await DB.prepare('DELETE FROM library WHERE id=? AND user_id=?').bind(num(p[1]), me.id).run();
-      return r.meta.changes ? J({ ok: true }) : E('مش موجود', 404);
+      const it = await DB.prepare('SELECT file_key FROM library WHERE id=? AND user_id=?').bind(num(p[1]), me.id).first();
+      if (!it) return E('مش موجود', 404);
+      await DB.prepare('DELETE FROM library WHERE id=?').bind(num(p[1])).run();
+      await dropFile(env, it.file_key);
+      return J({ ok: true });
     }
   }
 

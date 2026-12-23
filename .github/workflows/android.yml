@@ -26,18 +26,37 @@ jobs:
         run: npx cap add android
       - name: Sync web assets
         run: npx cap sync android
-      - name: Build debug APK
-        run: ./gradlew assembleDebug
-        working-directory: android
+      - name: Set version
+        run: sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"3.${{ github.run_number }}\"/" android/app/build.gradle
+      # Signs with your own fixed key when the KEYSTORE_B64 and KEYSTORE_PASSWORD secrets exist,
+      # otherwise falls back to a debug build. Never commit the key: this repository is public.
+      - name: Build APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p out
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            (cd android && ./gradlew assembleRelease)
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.p12"
+            "$BT/zipalign" -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/key.p12" --ks-key-alias sabbora --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out out/sabbora.apk "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" verify out/sabbora.apk
+            rm -f "$RUNNER_TEMP/key.p12"
+          else
+            (cd android && ./gradlew assembleDebug)
+            cp android/app/build/outputs/apk/debug/app-debug.apk out/sabbora-debug.apk
+          fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: sabbora-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: out/*.apk
       - name: Publish APK as a release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
           name: Sabbora APK ${{ github.run_number }}
           prerelease: true
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          files: out/*.apk
