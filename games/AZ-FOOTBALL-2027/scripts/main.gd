@@ -13,7 +13,23 @@ var hud_label: Label
 var message_label: Label
 var touch_actions := {}
 
+func _setup_input_actions() -> void:
+	var key_map := {
+		"move_left": KEY_A,
+		"move_right": KEY_D,
+		"move_forward": KEY_W,
+		"move_back": KEY_S,
+		"kick": KEY_SPACE
+	}
+	for action in key_map:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		var event := InputEventKey.new()
+		event.physical_keycode = key_map[action]
+		InputMap.action_add_event(action, event)
+
 func _ready() -> void:
+	_setup_input_actions()
 	_build_world()
 	_build_pitch()
 	_build_goals()
