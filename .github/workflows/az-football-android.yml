@@ -70,6 +70,9 @@ jobs:
           fi
 
           test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
+          test -s "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip"
+          test -s "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
           java -version
           sdkmanager --list_installed
 
@@ -82,7 +85,7 @@ jobs:
       - name: Export Android APK
         working-directory: games/AZ-FOOTBALL-2027
         run: |
-          godot --headless --path . --export-debug "Android" build/az-football-2027.apk
+          godot --headless --verbose --path . --export-debug "Android" build/az-football-2027.apk
           test -s build/az-football-2027.apk
 
       - name: Upload APK
