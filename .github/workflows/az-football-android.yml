@@ -1,0 +1,38 @@
+name: AZ FOOTBALL 2027 - Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "games/AZ-FOOTBALL-2027/**"
+      - ".github/workflows/az-football-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare project
+        working-directory: games/AZ-FOOTBALL-2027
+        run: |
+          mkdir -p build
+          godot --headless --editor --path . --quit
+      - name: Export Android APK
+        working-directory: games/AZ-FOOTBALL-2027
+        run: |
+          godot --headless --path . --export-debug "Android" build/az-football-2027.apk
+          test -s build/az-football-2027.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AZ-FOOTBALL-2027-APK
+          path: games/AZ-FOOTBALL-2027/build/az-football-2027.apk
+          if-no-files-found: error
+          retention-days: 30
