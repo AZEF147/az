@@ -97,8 +97,8 @@ func _material(color: Color) -> StandardMaterial3D:
 	return mat
 
 func _build_goals() -> void:
-	for side in [-1.0, 1.0]:
-		var x := side * (FIELD_LENGTH / 2.0 + 0.65)
+	for side: float in [-1.0, 1.0]:
+		var x: float = side * (FIELD_LENGTH / 2.0 + 0.65)
 		var white := Color("#ffffff")
 		_make_box(self, Vector3(x, 1.1, -3.2), Vector3(0.18, 2.2, 0.18), white)
 		_make_box(self, Vector3(x, 1.1, 3.2), Vector3(0.18, 2.2, 0.18), white)
