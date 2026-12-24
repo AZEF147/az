@@ -5,6 +5,7 @@ var layer: CanvasLayer
 var box: VBoxContainer
 var theme := Theme.new()
 var cup := {}
+var last_note := ""
 var match_node: Node3D
 
 func _ready() -> void:
@@ -83,12 +84,12 @@ func grid(cols: int) -> GridContainer:
 
 # ---------- القوائم ----------
 func main_menu() -> void:
-	screen("AZ FOOTBALL 2027", "Az future studio — مسيرة كرة القدم ثلاثية الأبعاد")
+	screen("AZ FOOTBALL 2027", "AZ FUTURE STUDIO")
 	if Game.load_career():
-		button("متابعة المسيرة", hub)
+		button("متابعة المسيرة: " + Game.my_club().name, hub)
 	button("مسيرة لاعب", func(): choose_league("player"))
 	button("مسيرة مدرب", func(): choose_league("manager"))
-	button("كأس المنتخبات", choose_nation)
+	button("كأس العالم", choose_nation)
 	button("مباراة ودية", friendly)
 
 func choose_league(role: String) -> void:
@@ -103,7 +104,7 @@ func choose_club(role: String, li: int) -> void:
 	var g := grid(3)
 	var clubs: Array = Game.world.leagues[li].clubs
 	for i in clubs.size():
-		button("%s  ★%d" % [clubs[i].name, clubs[i].str], func():
+		button("%s  (%d)" % [clubs[i].name, clubs[i].str], func():
 			if role == "player":
 				create_player(li, i)
 			else:
@@ -112,7 +113,7 @@ func choose_club(role: String, li: int) -> void:
 	button("رجوع", func(): choose_league(role))
 
 func create_player(li: int, ci: int) -> void:
-	screen("اصنع لاعبك")
+	screen("اصنع لاعبك", "تبدأ ناشئاً عمره 17 سنة وتقييمه 58")
 	var name_edit := LineEdit.new()
 	name_edit.placeholder_text = "اسم اللاعب"
 	name_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -123,53 +124,140 @@ func create_player(li: int, ci: int) -> void:
 	for pos in ["FW", "MF", "DF"]:
 		button(Game.POS_AR[pos], func():
 			var n := name_edit.text.strip_edges()
-			Game.new_career("player", li, ci, n if n else "لاعب Az", pos)
-			hub(), g)
+			contract(li, ci, n if n else "لاعب AZ", pos), g)
 	button("رجوع", func(): choose_club("player", li))
 
-func me() -> Dictionary:
-	for p in Game.career.squad:
-		if p.has("me"):
-			return p
-	return {}
+func contract(li: int, ci: int, pname: String, pos: String) -> void:
+	screen("عقد احترافي", Game.world.leagues[li].clubs[ci].name)
+	text("اللاعب: %s\nالمركز: %s\nالمدة: 3 مواسم\nالراتب: 8 آلاف يورو أسبوعياً" % [pname, Game.POS_AR[pos]], 28)
+	button("توقيع العقد", func():
+		Game.new_career("player", li, ci, pname, pos)
+		hub())
+	button("رجوع", func(): create_player(li, ci))
+
+func interview() -> void:
+	var d := Game.dialogue(Game.career.talk)
+	screen("مقابلة مع " + d.who)
+	text(d.q, 30, Color("#ffd54a"))
+	for a in d.answers:
+		button(a[0], func():
+			Game.answer(a)
+			screen("مقابلة مع " + d.who)
+			text(a[4], 30)
+			text("ثقة %s: %d/100  •  المعنويات: %d/100" % ["المدرب" if Game.career.role == "player" else "الإدارة", Game.career.trust, Game.career.morale])
+			button("متابعة", hub))
 
 func hub() -> void:
 	var c := Game.career
-	var clubs: Array = Game.world.leagues[int(c.league)].clubs
+	if c.talk != "":
+		interview()
+		return
+	var clubs: Array = Game.league().clubs
 	var rank: int = Game.standings().find(int(c.club)) + 1
-	screen(clubs[int(c.club)].name, "الموسم %d  •  المركز %d  •  البطولات %d" % [c.season, rank, c.trophies])
+	screen(Game.my_club().name, "%s  •  الموسم %d  •  المركز %d  •  البطولات %d" % [Game.league().name, c.season, rank, c.trophies])
+	if last_note:
+		text(last_note, 24, Color("#ffd54a"))
+		last_note = ""
 	if c.role == "player":
-		var p := me()
-		text("%s — %s — التقييم %d — العمر %d\nمباريات %d  •  أهداف %d" % [p.name, Game.POS_AR[p.pos], p.rating, p.age, p.apps, p.goals])
+		var p := Game.me()
+		text("%s — %s — التقييم %d — العمر %d\nمباريات %d  •  أهداف %d  •  الفورمة %.1f\nالعقد %d مواسم  •  الراتب %d ألف  •  الرصيد %d ألف" % [p.name, Game.POS_AR[p.pos], p.rating, p.age, p.apps, p.goals, Game.form(), p.years, p.wage, p.money])
+		var sel: String = {"start": "أساسي", "bench": "احتياطي (تدخل في الدقيقة 60)", "out": "خارج القائمة"}[Game.selection()]
+		text("ثقة المدرب %d/100  •  وضعك: %s" % [c.trust, sel], 22, Color("#35d07f"))
 	else:
-		text("تقييم الفريق %d  •  الميزانية %d مليون" % [Game.team_rating(c.squad), c.budget])
+		text("تقييم الفريق %d  •  الميزانية %d مليون\nثقة الإدارة %d/100  •  معنويات الفريق %d/100" % [Game.team_rating(c.squad), c.budget, c.trust, c.morale])
+		if c.trust <= 10:
+			text("تمت إقالتك!", 34, Color("#ff5a5a"))
+			button("ابحث عن نادٍ جديد", func(): choose_league("manager"))
+			button("القائمة الرئيسية", main_menu)
+			return
 	if Game.season_over():
 		text("انتهى الموسم! البطل: %s" % clubs[Game.standings()[0]].name, 30, Color("#ffd54a"))
 		button("بدء موسم جديد", func():
 			Game.next_season()
 			hub())
+	elif Game.cup_due():
+		var opp: Dictionary = clubs[Game.cup_opponent()]
+		text("الكأس — %s:  %s  ×  %s" % [Game.cup_name(), Game.my_club().name, opp.name], 28)
+		button("العب مباراة الكأس", play_cup)
+		button("محاكاة", func():
+			var s := Game.sim_score(Game.team_rating(c.squad), int(opp.str))
+			Game.cup_result(s[0], s[1])
+			hub())
 	else:
 		var m := Game.my_match()
 		text("الجولة %d من %d:  %s  ×  %s" % [c.round + 1, c.fixtures.size(), clubs[m[0]].name, clubs[m[1]].name], 28)
-		button("العب المباراة (3D)", play_career)
-		button("محاكاة المباراة", func():
-			var s := Game.sim_score(Game.club_strength(m[0]), Game.club_strength(m[1]))
-			var home: bool = m[0] == int(c.club)
-			var mine: int = s[0] if home else s[1]
-			var goals := 0
-			if c.role == "player":
-				for i in mine:
-					if randf() < {"FW": 0.4, "MF": 0.2, "DF": 0.07}[me().pos]:
-						goals += 1
-			Game.finish_round(s, goals)
-			hub())
-	button("ترتيب الدوري", table)
+		if c.role != "player" or Game.selection() != "out":
+			button("العب المباراة", play_career)
+		button("محاكاة المباراة", sim_round)
 	if c.role == "player":
-		button("تطوير اللاعب (%d نقطة)" % me().points, training)
+		if c.offers.size() > 0:
+			button("عروض الانتقال (%d)" % c.offers.size(), offers)
+		button("تطوير اللاعب (%d نقطة)" % Game.me().points, training)
+		button("طلب مقابلة المدرب", func():
+			if c.since_talk >= 1:
+				c.talk = "bench" if c.trust < 45 else "training"
+				hub()
+			else:
+				last_note = "المدرب: لسه متكلمين، العب مباراة الأول."
+				hub())
 	else:
 		button("التشكيلة والخطة", squad)
 		button("سوق الانتقالات", market)
+	button("ترتيب الدوري", table)
+	button("الأخبار والسجل", news_screen)
 	button("القائمة الرئيسية", main_menu)
+
+func sim_round() -> void:
+	var c := Game.career
+	var m := Game.my_match()
+	var s := Game.sim_score(Game.club_strength(m[0]), Game.club_strength(m[1]))
+	var mine: int = s[0] if m[0] == int(c.club) else s[1]
+	var goals := 0
+	var minutes := 90
+	if c.role == "player":
+		minutes = {"start": 90, "bench": 30, "out": 0}[Game.selection()]
+		var chance: float = {"FW": 0.3, "MF": 0.14, "DF": 0.05, "GK": 0.0}[Game.me().pos] * minutes / 90.0
+		for i in mine:
+			if randf() < chance:
+				goals += 1
+	last_note = "%d - %d  %s" % [s[0], s[1], Game.finish_round(s, goals, minutes)]
+	if c.role == "player":
+		Game.place_me()
+	hub()
+
+func offers() -> void:
+	screen("عروض الانتقال", "راتبك الحالي %d ألف" % Game.me().wage)
+	for o in Game.career.offers:
+		var club: Dictionary = Game.world.leagues[int(o.league)].clubs[int(o.club)]
+		text("%s (%s) — تقييم %d — راتب %d ألف — %d مواسم" % [club.name, Game.world.leagues[int(o.league)].name, club.str, o.wage, o.years])
+		var g := grid(3)
+		button("قبول وتوقيع", func():
+			Game.accept_offer(o)
+			hub(), g)
+		button("طلب راتب أعلى", func():
+			if o.asked:
+				return
+			o.asked = true
+			if randf() < 0.55:
+				o.wage = int(o.wage * 1.25) + 1
+			else:
+				Game.career.offers.erase(o)
+				Game.news("%s سحب عرضه." % club.name)
+			Game.save()
+			offers(), g)
+		button("رفض", func():
+			Game.career.offers.erase(o)
+			Game.save()
+			offers(), g)
+	button("رجوع", hub)
+
+func news_screen() -> void:
+	screen("الأخبار والسجل")
+	for t in Game.career.history:
+		text(t, 24, Color("#ffd54a"))
+	for t in Game.career.news:
+		text(t, 22)
+	button("رجوع", hub)
 
 func table() -> void:
 	screen("ترتيب الدوري")
@@ -180,7 +268,7 @@ func table() -> void:
 	for id in Game.standings():
 		var t: Dictionary = Game.career.table[id]
 		var col := Color("#ffd54a") if id == int(Game.career.club) else Color.WHITE
-		for v in [i, Game.world.leagues[int(Game.career.league)].clubs[id].name, t.p, t.w, t.d, t.l, "%d:%d" % [t.gf, t.ga], t.pts]:
+		for v in [i, Game.league().clubs[id].name, t.p, t.w, t.d, t.l, "%d:%d" % [t.gf, t.ga], t.pts]:
 			_cell(g, str(v), col)
 		i += 1
 	button("رجوع", hub)
@@ -194,11 +282,11 @@ func _cell(g: GridContainer, t: String, c: Color) -> void:
 	g.add_child(l)
 
 func training() -> void:
-	var p := me()
-	screen("تطوير اللاعب", "النقاط المتاحة: %d  •  الخبرة %d/100" % [p.points, p.xp])
-	for a in [["pace", "السرعة"], ["shoot", "التسديد"], ["pass", "التمرير"], ["dribble", "المراوغة"]]:
+	var p := Game.me()
+	screen("تطوير اللاعب", "النقاط: %d  •  الخبرة %d/%d" % [p.points, p.xp, Game.xp_need()])
+	for a in Game.ATTRS:
 		button("%s: %d   (+1)" % [a[1], p[a[0]]], func():
-			Game.upgrade(p, a[0])
+			Game.upgrade(a[0])
 			training())
 	button("رجوع", hub)
 
@@ -233,13 +321,24 @@ func squad(selected := -1) -> void:
 func market(offers := []) -> void:
 	var c := Game.career
 	if offers.is_empty():
-		var country: String = Game.world.leagues[int(c.league)].country
-		for i in 6:
-			offers.append(Game.make_player(country, Game.pick(["GK", "DF", "MF", "FW"]), randi_range(68, 86)))
+		var pool := []
+		for li in Game.world.leagues.size():
+			for ci in Game.world.leagues[li].clubs.size():
+				if li != int(c.league) or ci != int(c.club):
+					for p in Game.world.leagues[li].clubs[ci].players:
+						if p.rating >= Game.team_rating(c.squad) - 3:
+							var q: Dictionary = p.duplicate()
+							q.club = Game.world.leagues[li].clubs[ci].name
+							q.rating = int(q.rating)
+							q.age = int(q.age)
+							pool.append(q)
+		pool.shuffle()
+		offers.append_array(pool.filter(func(p): return Game.price(p) <= c.budget).slice(0, 7))
+		offers.append_array(pool.slice(0, 3))
 	screen("سوق الانتقالات", "الميزانية: %d مليون" % c.budget)
 	text("للشراء (يحل محل أضعف لاعب في نفس المركز)")
 	for o in offers:
-		button("شراء %s | %s | %d | عمر %d | %d م" % [o.name, Game.POS_AR[o.pos], o.rating, o.age, Game.price(o)], func():
+		button("شراء %s (%s) | %s | %d | عمر %d | %d م" % [o.name, o.club, Game.POS_AR[o.pos], o.rating, o.age, Game.price(o)], func():
 			if c.budget < Game.price(o):
 				return
 			var worst := -1
@@ -264,35 +363,60 @@ func start_match(cfg: Dictionary, on_end: Callable) -> void:
 		match_node.queue_free()
 		on_end.call(s, g))
 
+## يبني إعدادات مباراة ناديي ضد خصم
+func club_cfg(opp: Dictionary, human: int) -> Dictionary:
+	var c := Game.career
+	var mine: Dictionary = Game.my_club()
+	var my_team := {"name": mine.name, "color": mine.color, "squad": c.squad, "formation": c.formation, "tactic": c.tactic}
+	var other := {"name": opp.name, "color": opp.color, "squad": Game.squad_from(opp.players, int(opp.str))}
+	var cfg := {"teams": [my_team, other] if human == 0 else [other, my_team], "human": human, "lock": c.role == "player", "minutes": 5}
+	if c.role == "player" and Game.selection() == "bench":
+		var s := Game.sim_score(Game.club_strength(int(c.club)), int(opp.str))
+		var mg := int(s[0] * 0.6)
+		var og := int(s[1] * 0.6)
+		cfg.start_clock = 60.0
+		cfg.start_score = [mg, og] if human == 0 else [og, mg]
+		var sq: Array = c.squad.duplicate()
+		var slot: int = {"GK": 0, "DF": 4, "MF": 8, "FW": 10}[Game.me().pos]
+		sq.erase(Game.me())
+		sq.insert(slot, Game.me())
+		my_team.squad = sq
+	return cfg
+
 func play_career() -> void:
 	var c := Game.career
-	var lg: Dictionary = Game.world.leagues[int(c.league)]
+	if c.role == "player":
+		Game.place_me()
 	var m := Game.my_match()
-	var teams := []
-	var human := 0
-	for side in 2:
-		var club: Dictionary = lg.clubs[m[side]]
-		if m[side] == int(c.club):
-			human = side
-			teams.append({"name": club.name, "color": club.color, "squad": c.squad, "formation": c.formation, "tactic": c.tactic})
-		else:
-			teams.append({"name": club.name, "color": club.color, "squad": Game.make_squad(lg.country, int(club.str))})
-	start_match({"teams": teams, "human": human, "lock": c.role == "player", "minutes": 4}, func(s, g):
-		Game.finish_round(s, g)
+	var human := 0 if m[0] == int(c.club) else 1
+	var cfg := club_cfg(Game.league().clubs[m[1 - human]], human)
+	start_match(cfg, func(s, g):
+		last_note = "%d - %d  %s" % [s[0], s[1], Game.finish_round(s, g, 30 if cfg.has("start_clock") else 90)]
+		if c.role == "player":
+			Game.place_me()
+		hub())
+
+func play_cup() -> void:
+	if Game.career.role == "player":
+		Game.place_me()
+	var cfg := club_cfg(Game.league().clubs[Game.cup_opponent()], 0)
+	cfg.lock = Game.career.role == "player" and Game.selection() != "out"
+	start_match(cfg, func(s, _g):
+		Game.cup_result(s[0], s[1])
 		hub())
 
 func nation_team(n: Dictionary) -> Dictionary:
-	return {"name": n.name, "color": n.color, "squad": Game.make_squad(n.name, int(n.str))}
+	return {"name": n.name, "color": n.color, "squad": Game.squad_from(n.players, int(n.str))}
 
 func friendly() -> void:
-	var a: Dictionary = Game.pick(Game.world.nations)
-	var b: Dictionary = Game.pick(Game.world.nations.filter(func(x): return x.name != a.name))
-	start_match({"teams": [nation_team(a), nation_team(b)], "human": 0, "minutes": 4}, func(s, _g):
+	var a: Dictionary = Game.pick(Game.world.nations.slice(0, 16))
+	var b: Dictionary = Game.pick(Game.world.nations.slice(0, 16).filter(func(x): return x.name != a.name))
+	start_match({"teams": [nation_team(a), nation_team(b)], "human": 0, "minutes": 5}, func(s, _g):
 		screen("النتيجة", "%s  %d - %d  %s" % [a.name, s[0], s[1], b.name])
 		button("القائمة الرئيسية", main_menu))
 
 func choose_nation() -> void:
-	screen("كأس المنتخبات", "خروج المغلوب — 16 منتخباً")
+	screen("كأس العالم", "الأدوار الإقصائية — 16 منتخباً")
 	var g := grid(4)
 	for n in Game.world.nations:
 		button("%s ★%d" % [n.name, n.str], func():
@@ -313,7 +437,7 @@ func cup_screen() -> void:
 	var opp: Dictionary = cup.teams[1]
 	text("%s  ×  %s" % [mine.name, opp.name], 32)
 	button("العب المباراة (3D)", func():
-		start_match({"teams": [nation_team(mine), nation_team(opp)], "human": 0, "minutes": 4}, func(s, _g): cup_round(s)))
+		start_match({"teams": [nation_team(mine), nation_team(opp)], "human": 0, "minutes": 5}, func(s, _g): cup_round(s)))
 	button("محاكاة", func(): cup_round(Game.sim_score(mine.str, opp.str)))
 	button("انسحاب", main_menu)
 

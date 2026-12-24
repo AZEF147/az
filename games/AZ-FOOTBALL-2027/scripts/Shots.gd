@@ -15,30 +15,44 @@ func run() -> void:
 	var ui = get_parent()
 	await wait(1.0)
 	await snap("1_menu")
-	Game.new_career("manager", 0, 0, "", "")
+	Game.new_career("player", 1, Game.world.leagues[1].clubs.map(func(c): return c.name).find("FC Barcelona"), "أحمد", "FW")
 	ui.hub()
-	await wait(0.5)
-	await snap("2_hub")
+	await wait(0.4)
+	await snap("2_talk")
+	Game.answer(Game.dialogue(Game.career.talk).answers[0])
+	ui.hub()
+	await wait(0.4)
+	await snap("3_hub")
+	Game.career.trust = 80
 	ui.play_career()
-	ui.match_node.cfg["auto"] = true
+	var m = ui.match_node
+	m.cfg["auto"] = true
 	await wait(5.0)
-	await snap("3_match")
+	await snap("4_match")
+	m.set_physics_process(false)
+	var f := 0
+	while m.replay.is_empty() and not m.done and f < 40000:
+		m._physics_process(1.0 / 60.0)
+		f += 1
+	for i in 250:
+		m._physics_process(1.0 / 60.0)
+	await wait(0.3)
+	await snap("5_replay")
 	var result := []
-	ui.match_node.finished.connect(func(sc, _g): result.append_array(sc))
-	while not ui.match_node.done:
-		ui.match_node._physics_process(1.0 / 60.0)
+	m.finished.connect(func(sc, _g): result.append_array(sc))
+	while not m.done:
+		m._physics_process(1.0 / 60.0)
 	while result.is_empty():
 		await wait(1.0)
 	print("FULL MATCH RESULT ", result)
-	await wait(0.5)
-	await snap("4_after")
-	Game.new_career("player", 5, 1, "لاعب تجربة", "FW")
-	for i in 30:
-		if not Game.season_over():
-			Game.finish_round(Game.sim_score(70, 70), 0)
-	ui.table()
-	await wait(0.5)
-	await snap("5_table")
-	Game.next_season()
-	print("SEASON OK ", Game.career.season)
+	Game.career.talk = ""
+	for i in 19:
+		Game.finish_round([2, 0], 1, 90)
+		Game.career.talk = ""
+	ui.hub()
+	await wait(0.4)
+	await snap("6_offers_hub")
+	ui.offers()
+	await wait(0.4)
+	await snap("7_offers")
 	get_tree().quit()

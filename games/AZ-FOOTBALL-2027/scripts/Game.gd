@@ -1,9 +1,12 @@
 extends Node
 ## بيانات العالم + حالة المسيرة + الحفظ
 
-const SAVE := "user://career.save"
+const SAVE := "user://career2.save"
 const FORMATIONS := {"4-4-2": [4, 4, 2], "4-3-3": [4, 3, 3], "3-5-2": [3, 5, 2], "5-3-2": [5, 3, 2]}
 const POS_AR := {"GK": "حارس", "DF": "مدافع", "MF": "وسط", "FW": "مهاجم"}
+const ATTRS := [["pace", "السرعة"], ["shoot", "التسديد"], ["pass", "التمرير"], ["dribble", "المراوغة"]]
+const YOUTH_F := ["Adam", "Leo", "Omar", "Noah", "Lucas", "Mateo", "Yusuf", "Hugo", "Enzo", "Karim", "Nico", "Theo"]
+const YOUTH_L := ["Junior", "Silva", "Martin", "Hassan", "Costa", "Rossi", "Weber", "Moreno", "Jansen", "Kaya", "Dupont", "Adel"]
 
 var world: Dictionary
 var career := {}
@@ -14,17 +17,33 @@ func _ready() -> void:
 func pick(a: Array):
 	return a[randi() % a.size()]
 
-func make_player(country: String, pos: String, strength: int) -> Dictionary:
-	var arab := country in ["مصر", "السعودية", "المغرب", "الجزائر", "تونس", "العراق", "الأردن", "الإمارات", "قطر"]
-	var n: Dictionary = world.names["ar" if arab else "int"]
-	var r := clampi(strength + randi_range(-5, 5), 45, 94)
-	return {"name": "%s %s" % [pick(n.first), pick(n.last)], "pos": pos, "rating": r, "age": randi_range(18, 33)}
+func youth(pos: String, strength: int) -> Dictionary:
+	return {"name": "%s %s" % [pick(YOUTH_F), pick(YOUTH_L)], "pos": pos,
+		"rating": clampi(strength - 9 + randi_range(-3, 3), 50, 80), "age": randi_range(17, 21), "youth": true}
 
-## أول 11 هم الأساسيون: حارس ثم دفاع ووسط وهجوم 4-4-2
-func make_squad(country: String, strength: int) -> Array:
+## أفضل 11 أولاً (4-4-2) ثم الدكة. الأماكن الناقصة تُملأ بناشئين
+func squad_from(players: Array, strength: int) -> Array:
+	var pool: Array = players.duplicate(true)
+	pool.sort_custom(func(a, b): return a.rating > b.rating)
 	var out := []
-	for p in ["GK", "DF", "DF", "DF", "DF", "MF", "MF", "MF", "MF", "FW", "FW", "GK", "DF", "DF", "MF", "MF", "FW", "FW"]:
-		out.append(make_player(country, p, strength - (4 if out.size() >= 11 else 0)))
+	for p in ["GK", "DF", "DF", "DF", "DF", "MF", "MF", "MF", "MF", "FW", "FW"]:
+		var found: Dictionary = {}
+		for q in pool:
+			if q.pos == p:
+				found = q
+				break
+		if found.is_empty():
+			found = youth(p, strength)
+		else:
+			pool.erase(found)
+		out.append(found)
+	out.append_array(pool.slice(0, 12))
+	for p in ["GK", "DF", "DF", "MF", "MF", "FW", "FW"]:
+		if out.size() < 18:
+			out.append(youth(p, strength))
+	for p in out:
+		p.rating = int(p.rating)
+		p.age = int(p.age)
 	return out
 
 func team_rating(squad: Array) -> int:
@@ -33,43 +52,94 @@ func team_rating(squad: Array) -> int:
 		s += float(squad[i].rating)
 	return roundi(s / 11.0)
 
-func price(p: Dictionary) -> int: # بالمليون
-	var base := pow(maxf(float(p.rating) - 55.0, 1.0), 2.0) / 10.0
-	return maxi(1, roundi(base * clampf((36.0 - float(p.age)) / 10.0, 0.3, 1.5)))
+func league() -> Dictionary:
+	return world.leagues[int(career.league)]
 
-func new_career(role: String, league_i: int, club_i: int, pname: String, pos: String) -> void:
-	var lg: Dictionary = world.leagues[league_i]
-	var club: Dictionary = lg.clubs[club_i]
-	career = {"role": role, "league": league_i, "club": club_i, "season": 1, "round": 0,
-		"squad": make_squad(lg.country, int(club.str)), "formation": "4-4-2", "tactic": 1,
-		"budget": maxi(10, (int(club.str) - 62) * 6), "trophies": 0, "log": []}
+func my_club() -> Dictionary:
+	return league().clubs[int(career.club)]
+
+func me() -> Dictionary:
+	return career.get("me", {})
+
+func price(p: Dictionary) -> int: # بالمليون
+	var base := pow(maxf(float(p.rating) - 58.0, 1.0), 2.4) / 25.0
+	return maxi(1, roundi(base * clampf((35.0 - float(p.age)) / 9.0, 0.2, 1.4)))
+
+# ---------- المسيرة ----------
+func new_career(role: String, li: int, ci: int, pname: String, pos: String) -> void:
+	career = {"role": role, "league": li, "club": ci, "season": 1, "round": 0, "formation": "4-4-2",
+		"tactic": 1, "trophies": 0, "news": [], "trust": 35 if role == "player" else 60, "morale": 70,
+		"since_talk": 0, "talk": "welcome", "offers": [], "history": []}
 	if role == "player":
-		var me := {"name": pname, "pos": pos, "rating": 64, "age": 18, "me": true,
-			"pace": 66, "shoot": 63, "pass": 63, "dribble": 64, "points": 0, "xp": 0, "goals": 0, "apps": 0}
-		var slot: int = {"DF": 4, "MF": 8, "FW": 10}[pos]
-		career.squad[slot] = me
-	reset_table()
+		career.me = {"name": pname, "pos": pos, "rating": 58, "potential": randi_range(84, 91), "age": 17, "me": true,
+			"pace": 62, "shoot": 56, "pass": 56, "dribble": 58, "points": 0, "xp": 0, "goals": 0, "apps": 0,
+			"ratings": [], "wage": 8, "years": 3, "money": 0}
+	join_club(li, ci)
+	news("وقّعت رسمياً مع %s. أهلاً بك!" % my_club().name)
 	save()
 
+func join_club(li: int, ci: int) -> void:
+	var keep_table: bool = career.has("table") and int(career.league) == li and not season_over()
+	career.league = li
+	career.club = ci
+	var c := my_club()
+	career.squad = squad_from(c.players, int(c.str))
+	career.budget = maxi(8, int(pow(maxf(int(c.str) - 64, 1.0), 2.0) / 2.5))
+	if not keep_table:
+		reset_table()
+	if career.role == "player":
+		place_me()
+
+## اللاعب أساسي حسب ثقة المدرب ومستواه
+func starter() -> bool:
+	var m := me()
+	var rival := 99
+	for p in career.squad:
+		if not p.has("me") and p.pos == m.pos:
+			rival = mini(rival, int(p.rating))
+	return career.trust >= 70 or (career.trust >= 45 and m.rating >= rival - 4)
+
+func selection() -> String:
+	if starter():
+		return "start"
+	return "bench" if career.trust >= 22 else "out"
+
+## يضع لاعبي في التشكيلة (ينزل من الدكة مكان آخر لاعب في مركزه)
+func place_me() -> void:
+	var sq: Array = career.squad
+	for i in range(sq.size() - 1, -1, -1):
+		if sq[i].has("me"):
+			sq.remove_at(i)
+			if i < 11:
+				for j in range(10, sq.size()):
+					if sq[j].pos == me().pos:
+						var repl = sq.pop_at(j)
+						sq.insert(i, repl)
+						break
+	var slot: int = {"GK": 0, "DF": 4, "MF": 8, "FW": 10}[me().pos]
+	var benched: Dictionary = sq[slot]
+	sq[slot] = me()
+	sq.insert(11, benched)
+
 func reset_table() -> void:
-	var clubs: Array = world.leagues[int(career.league)].clubs
+	var n: int = league().clubs.size()
 	career.table = []
-	for i in clubs.size():
+	for i in n:
 		career.table.append({"p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0})
 	career.round = 0
-	# جدول ذهاب وإياب بطريقة الدائرة
-	var ids: Array = range(clubs.size())
+	var ids: Array = range(n)
+	ids.shuffle()
 	var first := []
-	for r in clubs.size() - 1:
+	for r in n - 1:
 		var games := []
-		for i in ids.size() / 2:
+		for i in n / 2:
 			var a: int = ids[i]
-			var b: int = ids[ids.size() - 1 - i]
+			var b: int = ids[n - 1 - i]
 			games.append([a, b] if (r + i) % 2 == 0 else [b, a])
 		first.append(games)
 		ids.insert(1, ids.pop_back())
-	var second := first.map(func(g): return g.map(func(m): return [m[1], m[0]]))
-	career.fixtures = first + second
+	career.fixtures = first + first.map(func(g): return g.map(func(m): return [m[1], m[0]]))
+	career.cup = {"alive": true, "stage": 0}
 
 func season_over() -> bool:
 	return int(career.round) >= career.fixtures.size()
@@ -80,22 +150,50 @@ func my_match() -> Array:
 			return [int(m[0]), int(m[1])]
 	return []
 
+# كأس محلي: دور كل 6 جولات
+func cup_due() -> bool:
+	return career.cup.alive and career.cup.stage < 4 and int(career.round) >= (career.cup.stage + 1) * 5
+
+func cup_name() -> String:
+	return ["دور الـ16", "ربع النهائي", "نصف النهائي", "النهائي"][int(career.cup.stage)]
+
+func cup_opponent() -> int:
+	if not career.cup.has("opp"):
+		var ids: Array = range(league().clubs.size())
+		ids.erase(int(career.club))
+		career.cup.opp = pick(ids)
+	return int(career.cup.opp)
+
+func cup_result(gf: int, ga: int) -> void:
+	var won := gf > ga or (gf == ga and randf() < 0.5)
+	career.cup.erase("opp")
+	if not won:
+		career.cup.alive = false
+		news("خرجنا من الكأس (%d - %d)" % [gf, ga])
+	else:
+		news("تأهلنا في الكأس (%d - %d)%s" % [gf, ga, " بركلات الترجيح" if gf == ga else ""])
+		career.cup.stage += 1
+		if career.cup.stage == 4:
+			career.trophies += 1
+			news("أبطال الكأس! 🏆")
+	save()
+
 func club_strength(i: int) -> int:
 	if i == int(career.club):
 		return team_rating(career.squad)
-	return int(world.leagues[int(career.league)].clubs[i].str)
+	return int(league().clubs[i].str)
 
 func poisson(l: float) -> int:
 	var lim := exp(-l)
 	var k := 0
 	var p := randf()
-	while p > lim and k < 8:
+	while p > lim and k < 7:
 		k += 1
 		p *= randf()
 	return k
 
 func sim_score(a: int, b: int) -> Array:
-	var d := float(a - b) / 14.0
+	var d := float(a - b) / 11.0
 	return [poisson(clampf(1.45 + d, 0.25, 4.0)), poisson(clampf(1.15 - d, 0.2, 4.0))]
 
 func record(h: int, a: int, hg: int, ag: int) -> void:
@@ -113,8 +211,12 @@ func record(h: int, a: int, hg: int, ag: int) -> void:
 		else:
 			t.l += 1
 
-## يسجل نتيجة مباراتي ويحاكي باقي الجولة
-func finish_round(my_score: Array, my_goals := 0) -> void:
+func news(t: String) -> void:
+	career.news.push_front("ج%d م%d: %s" % [int(career.get("round", 0)) + 1, career.season, t])
+	career.news = career.news.slice(0, 30)
+
+## minutes: دقائق لعب لاعبي (0 لو لم يشارك)
+func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	var mine := my_match()
 	for m in career.fixtures[int(career.round)]:
 		var h := int(m[0])
@@ -124,16 +226,154 @@ func finish_round(my_score: Array, my_goals := 0) -> void:
 	var home: bool = mine[0] == int(career.club)
 	var gf: int = my_score[0] if home else my_score[1]
 	var ga: int = my_score[1] if home else my_score[0]
-	career.budget += 3 if gf > ga else (1 if gf == ga else 0)
-	for p in career.squad:
-		if p.has("me"):
-			p.apps += 1
-			p.goals += my_goals
-			p.xp += 40 + my_goals * 35 + (30 if gf > ga else 0)
-			while p.xp >= 100:
-				p.xp -= 100
-				p.points += 2
+	var res := 1 if gf > ga else (0 if gf == ga else -1)
+	var summary := ""
+	career.morale = clampi(career.morale + res * 3, 10, 100)
+	if career.role == "player":
+		summary = _player_after(res, my_goals, minutes)
+	else:
+		career.budget += 2 if res > 0 else 0
+		career.trust = clampi(career.trust + res * 3, 0, 100)
 	career.round += 1
+	career.since_talk += 1
+	_events(res)
+	save()
+	return summary
+
+## تطور بطيء: نقطة واحدة فقط كل عدة مباريات، وتصعب كلما ارتفع التقييم
+func xp_need() -> int:
+	return 160 + maxi(0, int(me().rating) - 60) * 16
+
+func _player_after(res: int, goals: int, minutes: int) -> String:
+	var m := me()
+	m.money += m.wage
+	if minutes <= 0:
+		career.morale = clampi(career.morale - 4, 10, 100)
+		career.trust = clampi(career.trust + 1, 0, 100)
+		m.xp += 15
+		return "لم تشارك. تدرّبت مع الفريق."
+	var r := clampf(6.3 + res * 0.5 + goals * 1.1 + randf_range(-0.7, 0.7), 4.0, 10.0)
+	m.apps += 1
+	m.goals += goals
+	m.ratings.append(snappedf(r, 0.1))
+	m.ratings = m.ratings.slice(-6)
+	career.trust = clampi(career.trust + roundi((r - 6.4) * 3.0 * clampf(minutes / 60.0, 0.4, 1.0)), 0, 100)
+	m.xp += int((r - 4.0) * 14.0 * clampf(minutes / 90.0, 0.3, 1.0)) * (2 if m.age < 21 else 1)
+	while m.xp >= xp_need() and m.rating < m.potential:
+		m.xp -= xp_need()
+		m.points += 1
+	return "تقييمك في المباراة: %.1f" % r
+
+func form() -> float:
+	var r: Array = me().get("ratings", [])
+	if r.is_empty():
+		return 6.0
+	var s := 0.0
+	for x in r:
+		s += x
+	return s / r.size()
+
+func _events(_res: int) -> void:
+	var half: int = career.fixtures.size() / 2
+	if career.role == "player":
+		if int(career.round) == half:
+			make_offers()
+		if career.since_talk >= 3:
+			if career.trust < 40:
+				career.talk = "bench"
+			elif form() >= 7.0:
+				career.talk = "praise"
+			elif form() < 6.0:
+				career.talk = "poor"
+			else:
+				career.talk = pick(["training", "position", "press"])
+	elif career.since_talk >= 3:
+		career.talk = pick(["board", "press_m", "star"])
+
+# ---------- الانتقالات ----------
+func make_offers() -> void:
+	career.offers = []
+	var m := me()
+	var level: float = m.rating + (form() - 6.3) * 5.0
+	var all := []
+	for li in world.leagues.size():
+		for ci in world.leagues[li].clubs.size():
+			var s := int(world.leagues[li].clubs[ci].str)
+			if s >= level + 2 and s <= level + 13 and not (li == int(career.league) and ci == int(career.club)):
+				all.append([li, ci, s])
+	all.shuffle()
+	var n := 0 if m.apps < 5 else (3 if form() >= 7.0 else (2 if form() >= 6.4 else 1))
+	for o in all.slice(0, n):
+		var wage := maxi(5, int(pow(m.rating - 52, 2) / 4.0 * randf_range(0.8, 1.3)))
+		career.offers.append({"league": o[0], "club": o[1], "wage": wage, "years": randi_range(2, 5), "asked": false})
+	if n > 0:
+		news("وصلك %d عرض انتقال!" % career.offers.size())
+
+func accept_offer(o: Dictionary) -> void:
+	var m := me()
+	m.wage = o.wage
+	m.years = o.years
+	career.offers = []
+	career.trust = 40
+	join_club(int(o.league), int(o.club))
+	career.talk = "welcome"
+	news("انتقال رسمي إلى %s، عقد %d سنوات" % [my_club().name, m.years])
+	save()
+
+# ---------- المقابلات ----------
+## كل رد: [النص، الثقة، المعنويات، الخبرة، رد المدرب]
+func dialogue(id: String) -> Dictionary:
+	var D := {
+		"welcome": ["المدرب", "أهلاً بيك في الفريق. عايز منك إيه أول موسم؟", [
+			["أتعلم من الكبار وأشتغل في صمت", 6, 0, 0, "عقلية ممتازة."],
+			["أنا جاي عشان ألعب أساسي", -3, 8, 0, "الأساسي بيتاخد في التمرين مش بالكلام."],
+			["هعمل أي دور تطلبه مني", 4, 2, 0, "تمام، هنشوف."]]],
+		"bench": ["المدرب", "شايفك زعلان من الدكة. عندك حاجة تقولها؟", [
+			["هضاعف التمرين وأستنى فرصتي", 7, 2, 30, "ده اللي كنت عايز أسمعه."],
+			["أنا أستحق ألعب أكتر", -6, 6, 0, "اثبتلي في الملعب."],
+			["لو مش هلعب يبقى أمشي", -12, -4, 0, "الباب يفوت جمل."]]],
+		"praise": ["المدرب", "مستواك في آخر المباريات ممتاز. ثابت عليه؟", [
+			["الفضل للفريق كله", 6, 3, 0, "كبرت يا ابني."],
+			["ولسه ما شفتش حاجة", 0, 10, 0, "الثقة حلوة، الغرور لأ."],
+			["محتاج تمرين إضافي على نقط ضعفي", 4, 0, 40, "هنخصصلك حصة."]]],
+		"poor": ["المدرب", "آخر مباريات مش أنت. في إيه؟", [
+			["هراجع الفيديو وأصلّح أخطائي", 5, 0, 35, "ابدأ من النهارده."],
+			["محتاج راحة شوية", -2, 8, 0, "ماشي، بس ما تطولش."],
+			["الفريق مش بيوصللي الكورة", -8, 0, 0, "ما ترميش على زمايلك."]]],
+		"training": ["المدرب", "في حصة إضافية بعد التمرين. معانا؟", [
+			["أكيد، أنا أول واحد", 4, -3, 45, "برافو."],
+			["النهارده بس هرتاح", -2, 6, 0, "على راحتك."]]],
+		"position": ["المدرب", "ممكن أحتاجك في مركز مختلف. إيه رأيك؟", [
+			["تحت أمرك في أي مكان", 8, -2, 15, "لاعب فريق بجد."],
+			["أنا أحسن في مركزي", -4, 3, 0, "هفكر."]]],
+		"press": ["صحفي", "جماهير %s بتسأل: طموحك إيه هنا؟" % my_club().name, [
+			["أكسب بطولات بالقميص ده", 3, 5, 0, "الجماهير هتحبك."],
+			["نفسي ألعب في نادي أكبر يوم ما", -7, 4, 0, "المدرب قرا التصريح ومش مبسوط."],
+			["مركز على المباراة الجاية بس", 2, 0, 0, "رد دبلوماسي."]]],
+		"board": ["رئيس النادي", "الإدارة عايزة تعرف: هدفك الموسم ده إيه؟", [
+			["البطولة، مفيش أقل", -4, 8, 0, "هنحاسبك على الكلام ده."],
+			["مركز متقدم وبناء فريق", 6, 0, 0, "منطقي."],
+			["محتاج دعم في الانتقالات", 0, 0, 0, "ماشي، زودنا الميزانية شوية."]]],
+		"press_m": ["صحفي", "في كلام إن غرفة اللبس مش مستقرة. تعليقك؟", [
+			["اللاعبين رجالة وأنا واثق فيهم", 2, 8, 0, "اللاعبين اتبسطوا."],
+			["اللي مش عاجبه يتفضل", 3, -8, 0, "الإدارة شايفاك حازم."],
+			["لا تعليق", -2, 0, 0, "الصحافة كتبت اللي هي عايزاه."]]],
+		"star": ["نجم الفريق", "كابتن، أنا مرهق ومحتاج أرتاح المباراة الجاية.", [
+			["صحتك أهم، ارتاح", -1, 7, 0, "شكراً."],
+			["الفريق محتاجك", 3, -5, 0, "حاضر..."]]],
+	}
+	var d: Array = D.get(id, D.press)
+	return {"who": d[0], "q": d[1], "answers": d[2]}
+
+func answer(a: Array) -> void:
+	career.trust = clampi(career.trust + a[1], 0, 100)
+	career.morale = clampi(career.morale + a[2], 10, 100)
+	if career.role == "player":
+		me().xp += a[3]
+	elif a[0].begins_with("محتاج دعم"):
+		career.budget += 8
+	career.talk = ""
+	career.since_talk = 0
 	save()
 
 func standings() -> Array:
@@ -147,26 +387,50 @@ func standings() -> Array:
 	return ids
 
 func next_season() -> void:
-	if standings()[0] == int(career.club):
+	var rank: int = standings().find(int(career.club)) + 1
+	if rank == 1:
 		career.trophies += 1
-		career.budget += 30
+		news("أبطال الدوري! 🏆")
+	career.history.append("موسم %d: %s — المركز %d" % [career.season, my_club().name, rank])
 	career.season += 1
-	career.budget += 10
+	career.budget += maxi(5, 40 - rank * 3)
 	for p in career.squad:
+		if p.has("me"):
+			continue
 		p.age += 1
-		if not p.has("me"):
-			p.rating = clampi(int(p.rating) + (randi_range(0, 3) if p.age < 27 else randi_range(-3, 0)), 45, 94)
+		if p.age < 24:
+			p.rating = mini(94, int(p.rating) + randi_range(0, 2))
+		elif p.age > 31:
+			p.rating = maxi(50, int(p.rating) - randi_range(0, 2))
 	reset_table()
+	if career.role == "player":
+		var m := me()
+		m.age += 1
+		m.years -= 1
+		if m.age > 32:
+			m.pace -= 2
+			recalc()
+		make_offers()
+		if m.years <= 0:
+			m.years = 1
+			news("عقدك انتهى. تم تجديده سنة واحدة لحين توقيع عرض آخر.")
+		place_me()
 	save()
 
-func upgrade(p: Dictionary, attr: String) -> void:
-	if p.points > 0 and p[attr] < 99:
-		p.points -= 1
-		p[attr] += 1
-		p.rating = roundi((p.pace + p.shoot + p["pass"] + p.dribble) / 4.0)
+func recalc() -> void:
+	var m := me()
+	m.rating = roundi((m.pace + m.shoot + m["pass"] + m.dribble) / 4.0)
+
+func upgrade(attr: String) -> void:
+	var m := me()
+	if m.points > 0 and m[attr] < 99 and m.rating < m.potential:
+		m.points -= 1
+		m[attr] += 1
+		recalc()
 		save()
 
 func save() -> void:
+	# نسخة اللاعب داخل التشكيلة تشير لنفس القاموس
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	f.store_var(career)
 
@@ -174,7 +438,11 @@ func load_career() -> bool:
 	if not FileAccess.file_exists(SAVE):
 		return false
 	var d = FileAccess.open(SAVE, FileAccess.READ).get_var()
-	if d is Dictionary and d.has("role"):
-		career = d
-		return true
-	return false
+	if not (d is Dictionary and d.has("role")):
+		return false
+	career = d
+	if career.role == "player":
+		for i in career.squad.size():
+			if career.squad[i].has("me"):
+				career.squad[i] = career.me
+	return true

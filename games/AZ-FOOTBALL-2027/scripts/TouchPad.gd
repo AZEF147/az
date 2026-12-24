@@ -18,7 +18,8 @@ func buttons() -> Dictionary:
 	var s := size
 	return {"shoot": [s + Vector2(-130, -210), 70.0, "تسديد", Color("#e4572e")],
 		"pass": [s + Vector2(-280, -120), 70.0, "تمرير", Color("#2e86de")],
-		"sprint": [s + Vector2(-100, -70), 55.0, "جري", Color("#f2b134")]}
+		"sprint": [s + Vector2(-100, -70), 55.0, "جري", Color("#f2b134")],
+		"through": [s + Vector2(-300, -285), 55.0, "بينية", Color("#27ae60")]}
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
@@ -42,7 +43,7 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and e.index == stick_id:
 		stick_vec = ((e.position - stick_origin) / 80.0).limit_length(1.0)
 	elif e is InputEventKey and not e.echo:
-		var k: String = {KEY_X: "pass", KEY_C: "shoot"}.get(e.keycode, "")
+		var k: String = {KEY_X: "pass", KEY_C: "shoot", KEY_Z: "through"}.get(e.keycode, "")
 		if k and e.pressed:
 			_press(k)
 		elif k == "shoot":

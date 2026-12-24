@@ -10,6 +10,7 @@ var home := Vector3.ZERO
 var vel := Vector3.ZERO
 var facing := Vector3.RIGHT
 var cooldown := 0.0
+var data_cards := 0
 var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _arms: Array[Node3D] = []
@@ -77,6 +78,17 @@ func build(shirt: Color, shorts: Color) -> void:
 		_part(shoulder, _capsule(0.075, 0.28), shirt, Vector3(0, -0.1, 0))
 		_part(shoulder, _capsule(0.055, 0.4), skin, Vector3(0, -0.37, 0))
 		_arms.append(shoulder)
+
+func number(n: int, col: Color) -> void:
+	var l := Label3D.new()
+	l.text = str(n)
+	l.font_size = 64
+	l.pixel_size = 0.0042
+	l.modulate = col
+	l.outline_size = 0
+	l.position = Vector3(-0.2, 1.3, 0)
+	l.rotation.y = -PI / 2
+	_body.add_child(l)
 
 func kick() -> void:
 	_kick = 0.25

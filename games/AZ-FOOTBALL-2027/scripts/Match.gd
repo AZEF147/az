@@ -21,6 +21,15 @@ var shots := 0
 var passes := 0
 var completed := 0
 var shield := 0.0
+var fouls := [0, 0]
+var poss := [0.0, 0.0]
+var history: Array = []
+var replay: Array = []
+var replay_i := 0.0
+var after_replay := -1
+var name_tag: Label3D
+var radar: Control
+var sounds := {}
 var score := [0, 0]
 var my_goals := 0
 var clock := 0.0
@@ -40,7 +49,15 @@ func _ready() -> void:
 	_build_world()
 	_build_teams()
 	_build_hud()
+	_build_audio()
+	if cfg.has("start_clock"):
+		clock = cfg.start_clock
+		half = 2
+		for p in players:
+			p.home.x = -p.home.x
+		score = cfg.start_score.duplicate()
 	kickoff(0)
+	_sfx("whistle")
 
 # ---------- العالم ----------
 func _box(size: Vector3, pos: Vector3, c: Color) -> MeshInstance3D:
@@ -211,9 +228,24 @@ func _build_teams() -> void:
 			if p.keeper:
 				kit = [Color("#c7f000"), Color("#ff5fa2")][side]
 			p.build(kit, Color("#17181c") if kit.get_luminance() > 0.5 else Color("#f2f2f2"))
-			p.home = spots[i] * Vector3(dir(side), 1, 1)
+			p.home = spots[i] * Vector3(1.0 if side == 0 else -1.0, 1, 1)
+			p.number(int([1, 2, 4, 5, 3, 7, 8, 6, 11, 9, 10][i]), Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE)
 			add_child(p)
 			players.append(p)
+
+func _build_audio() -> void:
+	for n in ["crowd", "goal", "kick", "whistle"]:
+		var a := AudioStreamPlayer.new()
+		a.stream = load("res://audio/%s.wav" % n)
+		add_child(a)
+		sounds[n] = a
+	sounds.crowd.volume_db = -9.0
+	sounds.crowd.finished.connect(sounds.crowd.play)
+	sounds.crowd.play()
+
+func _sfx(n: String) -> void:
+	if sounds.has(n):
+		sounds[n].play()
 
 func dir(side: int) -> float:
 	var d := 1.0 if side == 0 else -1.0
@@ -244,7 +276,7 @@ func kickoff(side: int) -> void:
 			p.position.x = -1.5 * dir(p.side)
 		p.vel = Vector3.ZERO
 		p.facing = Vector3(dir(p.side), 0, 0)
-	var taker: Footballer = team(side)[10]
+	var taker: Footballer = team(side)[-1]
 	taker.position = Vector3(-0.4 * dir(side), 0, 0)
 	owner_p = taker
 	ball.position = Vector3(0, 0.16, 0)
@@ -255,6 +287,9 @@ func kickoff(side: int) -> void:
 func _physics_process(delta: float) -> void:
 	_camera(delta)
 	if done:
+		return
+	if replay.size() > 0:
+		_replay_step(delta)
 		return
 	if pause_t > 0.0:
 		pause_t -= delta
@@ -288,7 +323,15 @@ func _physics_process(delta: float) -> void:
 		p.animate(delta)
 	_separate()
 	_ball_step(delta)
+	if owner_p:
+		poss[owner_p.side] += delta
+	_record()
 	lbl_score.text = "%s  %d - %d  %s    %d'" % [cfg.teams[0].name, score[0], score[1], cfg.teams[1].name, int(clock)]
+	radar.queue_redraw()
+	name_tag.visible = owner_p != null
+	if owner_p:
+		name_tag.text = owner_p.data.name
+		name_tag.position = owner_p.position + Vector3(0, 2.5, 0)
 	lbl_name.text = "%s (%d)" % [active.data.name, int(active.data.rating)] if active else ""
 	marker.visible = active != null
 	if active:
@@ -308,6 +351,8 @@ func _human(p: Footballer) -> Vector3:
 			do_pass(owner_p, p.position - owner_p.position, p) # اطلب الكرة
 		elif owner_p and p.position.distance_to(owner_p.position) < 2.6:
 			_try_steal(p, 0.55) # تدخل
+	if pad.take("through") and owner_p == p:
+		do_pass(p, v if v.length() > 0.1 else Vector3(dir(p.side), 0, 0), null, 9.0)
 	var power: float = pad.take_shot()
 	if power >= 0.0 and owner_p == p:
 		shoot(p, power, v.z)
@@ -400,13 +445,14 @@ func _separate() -> void:
 
 # ---------- الكرة ----------
 func _release(p: Footballer, v: Vector3) -> void:
+	_sfx("kick")
 	owner_p = null
 	last_touch = p
 	p.cooldown = 0.45
 	p.kick()
 	bvel = v
 
-func do_pass(p: Footballer, aim: Vector3, forced: Footballer = null) -> void:
+func do_pass(p: Footballer, aim: Vector3, forced: Footballer = null, lead := 0.0) -> void:
 	var a := aim.normalized() if aim.length() > 0.1 else p.facing
 	var best := forced
 	var bs := -INF
@@ -420,10 +466,18 @@ func do_pass(p: Footballer, aim: Vector3, forced: Footballer = null) -> void:
 			for o in players:
 				if o.side != p.side and Geometry3D.get_closest_point_to_segment(o.position, p.position, m.position).distance_to(o.position) < 1.5:
 					s -= 9.0
+			if _offside(p, m):
+				s -= 30.0
 			if s > bs:
 				bs = s
 				best = m
-	var target: Vector3 = best.position + best.vel * 0.45
+	if _offside(p, best):
+		lbl_msg.text = "تسلل"
+		_sfx("whistle")
+		var spot := best.position
+		_free_kick(1 - p.side, spot, "تسلل")
+		return
+	var target: Vector3 = best.position + best.vel * 0.45 + Vector3(lead * dir(p.side), 0, 0)
 	var dv := target - ball.position
 	dv.y = 0
 	var err := (100.0 - attr(p, "pass")) * 0.0012
@@ -450,6 +504,9 @@ func _try_steal(p: Footballer, chance: float) -> void:
 		return
 	var c := chance + (attr(p, "rating") - attr(owner_p, "dribble")) * 0.006
 	p.cooldown = 0.6
+	if randf() < (0.11 if p.data.has("me") else 0.09) and not owner_p.keeper:
+		_foul(p, owner_p)
+		return
 	if randf() < c:
 		owner_p.cooldown = 0.8
 		owner_p = p
@@ -512,8 +569,11 @@ func _check_out() -> void:
 			if who and who.data.has("me") and who.side == att_side:
 				my_goals += 1
 			lbl_msg.text = "جووول!\n%s" % (who.data.name if who and who.side == att_side else "هدف عكسي")
-			kickoff(1 - att_side)
-			pause_t = 3.0
+			_sfx("goal")
+			_sfx("whistle")
+			after_replay = 1 - att_side
+			replay = history.duplicate()
+			replay_i = -90.0
 		elif last_touch and last_touch.side == att_side:
 			_restart(1 - att_side, Vector3((HL - 5.5) * s, 0, 0), "ضربة مرمى", true)
 		else:
@@ -542,6 +602,104 @@ func _restart(side: int, pos: Vector3, text: String, gk: bool) -> void:
 	lbl_msg.text = text
 	pause_t = 0.9
 
+func _offside(passer: Footballer, to: Footballer) -> bool:
+	var d := dir(passer.side)
+	var x := to.position.x * d
+	if x <= 0.0 or x <= ball.position.x * d + 0.5:
+		return false
+	var xs: Array = team(1 - passer.side).map(func(o): return o.position.x * d)
+	xs.sort()
+	return x > xs[xs.size() - 2] + 1.2
+
+func _free_kick(side: int, pos: Vector3, text: String) -> void:
+	pos.x = clampf(pos.x, -HL + 2, HL - 2)
+	pos.z = clampf(pos.z, -HW + 1, HW - 1)
+	pos.y = 0.0
+	_restart(side, pos, text, false)
+	owner_p.facing = Vector3(dir(side), 0, 0)
+	shield = 1.5
+	receiver = null
+
+func _foul(bad: Footballer, victim: Footballer) -> void:
+	fouls[bad.side] += 1
+	_sfx("whistle")
+	var text := "خطأ"
+	if randf() < 0.2:
+		bad.data_cards = bad.data_cards + 1
+		text = "خطأ — كارت أصفر\n" + bad.data.name
+		if bad.data_cards >= 2 and not bad.data.has("me") and not bad.keeper:
+			text = "طرد!\n" + bad.data.name
+			players.erase(bad)
+			bad.queue_free()
+			if active == bad:
+				active = null
+	var side := victim.side
+	receiver = null
+	var d := dir(side)
+	if victim.position.x * d > HL - 16.5 and absf(victim.position.z) < 20.16:
+		var taker := victim
+		for p in team(side):
+			if not p.keeper and attr(p, "shoot") > attr(taker, "shoot"):
+				taker = p
+		for o in players:
+			if not o.keeper and o != taker:
+				o.position.x = minf(o.position.x * d, HL - 19.0) * d
+			elif o.keeper and o.side != side:
+				o.position = Vector3((HL - 0.4) * d, 0, 0)
+		_restart(side, Vector3((HL - 11.0) * d, 0, 0), "ضربة جزاء!", false)
+		taker.position = Vector3((HL - 11.0) * d, 0, 0)
+		owner_p = taker
+		last_touch = taker
+		taker.facing = Vector3(d, 0, 0)
+		shield = 4.0
+		if not (taker == active and not cfg.get("auto", false)):
+			shoot(taker, 0.45, 1.0 if randf() < 0.5 else -1.0)
+		lbl_msg.text = "ضربة جزاء!"
+	else:
+		_free_kick(side, victim.position, text)
+
+func _record() -> void:
+	var f := [ball.position]
+	for p in players:
+		f.append([p, p.position, p.facing, p.vel])
+	history.append(f)
+	if history.size() > 240:
+		history.pop_front()
+
+func _replay_step(delta: float) -> void:
+	# إعادة الهدف بكاميرا قريبة وحركة بطيئة
+	replay_i += delta * 36.0
+	if replay_i < 0.0:
+		for p in players:
+			p.vel = Vector3.ZERO
+			p.animate(delta)
+		return
+	lbl_msg.text = "إعادة"
+	var i := int(replay_i) + maxi(0, replay.size() - 180)
+	if i >= replay.size():
+		replay = []
+		history = []
+		lbl_msg.text = ""
+		cam.fov = 30.0
+		kickoff(after_replay)
+		return
+	var f: Array = replay[i]
+	ball.position = f[0]
+	shadow.position = Vector3(f[0].x, 0.02, f[0].z)
+	marker.visible = false
+	name_tag.visible = false
+	for k in range(1, f.size()):
+		var e: Array = f[k]
+		if is_instance_valid(e[0]):
+			e[0].position = e[1]
+			e[0].facing = e[2]
+			e[0].vel = e[3]
+			e[0].animate(delta)
+	cam.fov = 24.0
+	var s := signf(f[0].x)
+	cam.position = cam.position.lerp(Vector3(f[0].x - s * 14.0, 6.0, f[0].z + 20.0), minf(1.0, delta * 4.0))
+	cam.look_at(f[0] + Vector3(0, 1, 0))
+
 func _half_time() -> void:
 	half = 2
 	clock = 45.0
@@ -553,15 +711,20 @@ func _half_time() -> void:
 
 func _full_time() -> void:
 	done = true
-	lbl_msg.text = "انتهت المباراة\n%d - %d" % [score[0], score[1]]
+	_sfx("whistle")
+	var total := maxf(poss[0] + poss[1], 0.1)
+	lbl_msg.text = "انتهت المباراة  %d - %d\nالاستحواذ %d%% - %d%%\nالأخطاء %d - %d" % [score[0], score[1], roundi(poss[0] / total * 100), roundi(poss[1] / total * 100), fouls[0], fouls[1]]
 	await get_tree().create_timer(3.0).timeout
 	finished.emit(score, my_goals)
 
 func _camera(delta: float) -> void:
-	var tx := clampf(ball.position.x, -38, 38)
+	if cam.fov != 30.0:
+		cam.fov = 30.0
+	var tx := clampf(ball.position.x, -40, 40)
 	var tz := ball.position.z * 0.55
 	var want := Vector3(tx, 19, tz + 33)
 	cam.position = cam.position.lerp(want, minf(1.0, delta * 3.5))
+	cam.look_at(cam.position + Vector3(0, -19, -33))
 
 # ---------- الواجهة ----------
 func _label(size: int, anchor: int) -> Label:
@@ -592,6 +755,18 @@ func _build_hud() -> void:
 	lbl_msg.grow_vertical = Control.GROW_DIRECTION_BOTH
 	lbl_name = _label(22, Control.PRESET_CENTER_BOTTOM)
 	lbl_name.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	name_tag = Label3D.new()
+	name_tag.font = load("res://fonts/DejaVuSans-Bold.ttf")
+	name_tag.font_size = 48
+	name_tag.outline_size = 14
+	name_tag.pixel_size = 0.009
+	name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	name_tag.no_depth_test = true
+	add_child(name_tag)
+	radar = Control.new()
+	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radar.draw.connect(_draw_radar)
+	hud.add_child(radar)
 	var quit := Button.new()
 	quit.text = "✕ إنهاء بالمحاكاة"
 	quit.position = Vector2(12, 62)
@@ -599,10 +774,23 @@ func _build_hud() -> void:
 	quit.pressed.connect(_skip)
 	hud.add_child(quit)
 
+func _draw_radar() -> void:
+	var view := radar.get_viewport_rect().size
+	var sz := Vector2(210, 130)
+	var o := Vector2((view.x - sz.x) / 2.0, view.y - sz.y - 44)
+	radar.draw_rect(Rect2(o, sz), Color(0, 0, 0, 0.4))
+	radar.draw_rect(Rect2(o, sz), Color(1, 1, 1, 0.5), false, 1.0)
+	radar.draw_line(o + Vector2(sz.x / 2, 0), o + Vector2(sz.x / 2, sz.y), Color(1, 1, 1, 0.5), 1.0)
+	var at := func(v: Vector3) -> Vector2: return o + Vector2((v.x + HL) / (HL * 2) * sz.x, (v.z + HW) / (HW * 2) * sz.y)
+	for p in players:
+		radar.draw_circle(at.call(p.position), 4.5 if p == active else 3.5, Color("#ffe14d") if p == active else Color(cfg.teams[p.side].color))
+	radar.draw_circle(at.call(ball.position), 3.0, Color.BLACK)
+
 func _skip() -> void:
 	if done:
 		return
 	done = true
+	replay = []
 	var left := clampf(1.0 - clock / 90.0, 0.0, 1.0)
 	var s := Game.sim_score(Game.team_rating(cfg.teams[0].squad), Game.team_rating(cfg.teams[1].squad))
 	finished.emit([score[0] + roundi(s[0] * left), score[1] + roundi(s[1] * left)], my_goals)

@@ -32,9 +32,14 @@ jobs:
           unzip -q Godot_v${V}-stable_export_templates.tpz -d $RUNNER_TEMP/tpl
           mv $RUNNER_TEMP/tpl/templates/* ~/.local/share/godot/export_templates/${V}.stable/
           rm Godot_v${V}-stable_*
+      - name: Keep the same signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/debug.keystore
+          key: az-football-debug-key-v1
       - name: Android settings
         run: |
-          keytool -genkeypair -keystore $RUNNER_TEMP/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Az future studio"
+          test -f $RUNNER_TEMP/debug.keystore || keytool -genkeypair -keystore $RUNNER_TEMP/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Az future studio"
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.3.tres
       - name: Export APK
@@ -54,4 +59,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 1"
+        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 2"
