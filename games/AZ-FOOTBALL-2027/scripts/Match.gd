@@ -76,7 +76,7 @@ func _ready() -> void:
 				players.erase(p)
 				p.queue_free()
 		drill_left = 5
-		pad.hidden = ["pass", "through", "lob"]
+		pad.off_keys = ["pass", "through", "lob"]
 		clock = 0.0
 		_drill_reset()
 	else:

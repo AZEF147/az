@@ -6,7 +6,7 @@ var stick_origin := Vector2.ZERO
 var stick_vec := Vector2.ZERO
 var touches := {}
 var tapped := {}
-var hidden: Array = []
+var off_keys: Array = []
 var shot_start := -1.0
 var shot_power := -1.0
 var font: Font = load("res://fonts/bold.tres")
@@ -24,7 +24,7 @@ func buttons() -> Dictionary:
 		"lob": [s + Vector2(-100, -290), 52.0, "عرضية", Color("#ffb020")],
 		"sprint": [s + Vector2(-398, -82), 54.0, "R1 جري", Color("#f4f6ff")],
 		"r2": [s + Vector2(-390, -212), 50.0, "R2 مهارة", Color("#a46bff")]}
-	for k in hidden:
+	for k in off_keys:
 		all.erase(k)
 	return all
 
