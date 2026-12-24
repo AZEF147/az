@@ -1,10 +1,16 @@
 extends Node
 ## بيانات العالم + حالة المسيرة + الحفظ
 
-const SAVE := "user://career2.save"
+const SAVE := "user://career3.save"
 const FORMATIONS := {"4-4-2": [4, 4, 2], "4-3-3": [4, 3, 3], "3-5-2": [3, 5, 2], "5-3-2": [5, 3, 2]}
 const POS_AR := {"GK": "حارس", "DF": "مدافع", "MF": "وسط", "FW": "مهاجم"}
 const ATTRS := [["pace", "السرعة"], ["shoot", "التسديد"], ["pass", "التمرير"], ["dribble", "المراوغة"]]
+const AGENTS := [
+	{"name": "كريم العدل", "fee": 5, "skill": 1, "info": "عمولة قليلة، علاقاته محلية"},
+	{"name": "Marco Bellini", "fee": 10, "skill": 2, "info": "مفاوض قوي وعروض أكتر"},
+	{"name": "Sofia Duarte", "fee": 15, "skill": 3, "info": "وكيلة نجوم، تفتح أبواب الكبار"}]
+const ROLES := ["لاعب أساسي", "مداورة", "موهبة شابة"]
+const PLANS := ["خفيف", "عادي", "مكثف"]
 const YOUTH_F := ["Adam", "Leo", "Omar", "Noah", "Lucas", "Mateo", "Yusuf", "Hugo", "Enzo", "Karim", "Nico", "Theo"]
 const YOUTH_L := ["Junior", "Silva", "Martin", "Hassan", "Costa", "Rossi", "Weber", "Moreno", "Jansen", "Kaya", "Dupont", "Adel"]
 
@@ -73,9 +79,58 @@ func new_career(role: String, li: int, ci: int, pname: String, pos: String) -> v
 	if role == "player":
 		career.me = {"name": pname, "pos": pos, "rating": 58, "potential": randi_range(84, 91), "age": 17, "me": true,
 			"pace": 62, "shoot": 56, "pass": 56, "dribble": 58, "points": 0, "xp": 0, "goals": 0, "apps": 0,
-			"ratings": [], "wage": 8, "years": 3, "money": 0}
+			"ratings": [], "wage": 6, "years": 3, "money": 0, "clause": 20}
+		career.agent = 0
+		career.plan = 1
+		career.injury = 0
 	join_club(li, ci)
 	news("وقّعت رسمياً مع %s. أهلاً بك!" % my_club().name)
+	save()
+
+# ---------- العقود والمفاوضات ----------
+## مسودة مفاوضات: kind = first / transfer / renew
+func negotiation(kind: String, li: int, ci: int, wage: int, years: int, agent_i: int, rating: int) -> Dictionary:
+	var club: Dictionary = world.leagues[li].clubs[ci]
+	var skill: int = AGENTS[agent_i].skill
+	var room := 1.15 + skill * 0.1 + randf_range(0.0, 0.2)
+	var bonus := maxi(5, wage * 4)
+	return {"kind": kind, "league": li, "club": ci, "name": club.name, "color": club.color,
+		"wage": wage, "years": years, "bonus": bonus, "role": 2 if rating < 70 else 1, "clause": maxi(10, rating - 45),
+		"max_wage": int(ceil(wage * room)), "max_bonus": int(bonus * room * 1.1),
+		"best_role": 0 if rating >= int(club.str) - 4 else (1 if rating >= int(club.str) - 12 else 2),
+		"max_years": 5, "patience": 2 + (1 if skill >= 2 else 0)}
+
+## يرد النادي على طلباتك: accept / counter / walk
+func submit(n: Dictionary) -> Dictionary:
+	var bad := []
+	if n.wage > n.max_wage:
+		bad.append("الراتب عالي علينا")
+	if n.bonus > n.max_bonus:
+		bad.append("منحة التوقيع كبيرة")
+	if n.role < n.best_role:
+		bad.append("مش هنقدر نوعدك بدور %s" % ROLES[n.role])
+	if bad.is_empty():
+		return {"result": "accept", "msg": "موافقين. نجهّز العقد للتوقيع."}
+	n.patience -= 1
+	if n.patience <= 0:
+		return {"result": "walk", "msg": "النادي انسحب من المفاوضات."}
+	var hint := "أقصى راتب نقدر عليه حوالي %d ألف." % n.max_wage if n.wage > n.max_wage else ""
+	return {"result": "counter", "msg": "، ".join(bad) + ". " + hint}
+
+func sign_contract(n: Dictionary) -> void:
+	var m := me()
+	var moved: bool = n.kind == "transfer"
+	m.wage = n.wage
+	m.years = n.years
+	m.clause = n.clause
+	m.money += int(n.bonus * (100 - AGENTS[career.agent].fee) / 100.0)
+	career.offers = []
+	if moved:
+		join_club(int(n.league), int(n.club))
+	if n.kind != "first" or n.role != 2:
+		career.trust = [62, 50, 40 if moved else 35][n.role]
+	career.talk = "welcome" if n.kind == "first" else ("signing_press" if moved else "renewed")
+	news("توقيع رسمي مع %s لمدة %d سنوات براتب %d ألف أسبوعياً" % [my_club().name, n.years, n.wage])
 	save()
 
 func join_club(li: int, ci: int) -> void:
@@ -100,6 +155,8 @@ func starter() -> bool:
 	return career.trust >= 70 or (career.trust >= 45 and m.rating >= rival - 4)
 
 func selection() -> String:
+	if career.get("injury", 0) > 0:
+		return "out"
 	if starter():
 		return "start"
 	return "bench" if career.trust >= 22 else "out"
@@ -237,20 +294,31 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	career.round += 1
 	career.since_talk += 1
 	_events(res)
+	if career.role == "player" and career.talk == "":
+		if my_goals >= 2 or (my_goals == 1 and randf() < 0.3):
+			career.talk = "after_goal"
+		elif res < 0 and minutes > 60 and randf() < 0.2:
+			career.talk = "after_loss"
 	save()
 	return summary
 
 ## تطور بطيء: نقطة واحدة فقط كل عدة مباريات، وتصعب كلما ارتفع التقييم
 func xp_need() -> int:
-	return 160 + maxi(0, int(me().rating) - 60) * 16
+	return 210 + maxi(0, int(me().rating) - 60) * 22
 
 func _player_after(res: int, goals: int, minutes: int) -> String:
 	var m := me()
-	m.money += m.wage
+	m.money += int(m.wage * (100 - AGENTS[career.agent].fee) / 100.0)
+	if career.injury > 0:
+		career.injury -= 1
+		return "ما زلت مصاباً. متبقي %d مباريات." % career.injury
+	if randf() < [0.008, 0.02, 0.05][career.plan] * (1.0 if minutes > 0 else 0.4):
+		career.injury = randi_range(1, 5)
+		news("إصابة! غياب %d مباريات" % career.injury)
 	if minutes <= 0:
 		career.morale = clampi(career.morale - 4, 10, 100)
 		career.trust = clampi(career.trust + 1, 0, 100)
-		m.xp += 15
+		m.xp += [8, 14, 22][career.plan]
 		return "لم تشارك. تدرّبت مع الفريق."
 	var r := clampf(6.3 + res * 0.5 + goals * 1.1 + randf_range(-0.7, 0.7), 4.0, 10.0)
 	m.apps += 1
@@ -258,7 +326,7 @@ func _player_after(res: int, goals: int, minutes: int) -> String:
 	m.ratings.append(snappedf(r, 0.1))
 	m.ratings = m.ratings.slice(-6)
 	career.trust = clampi(career.trust + roundi((r - 6.4) * 3.0 * clampf(minutes / 60.0, 0.4, 1.0)), 0, 100)
-	m.xp += int((r - 4.0) * 14.0 * clampf(minutes / 90.0, 0.3, 1.0)) * (2 if m.age < 21 else 1)
+	m.xp += int((r - 4.0) * 13.0 * clampf(minutes / 90.0, 0.3, 1.0) * [0.7, 1.0, 1.35][career.plan]) * (2 if m.age < 21 else 1)
 	while m.xp >= xp_need() and m.rating < m.potential:
 		m.xp -= xp_need()
 		m.points += 1
@@ -302,23 +370,18 @@ func make_offers() -> void:
 			if s >= level + 2 and s <= level + 13 and not (li == int(career.league) and ci == int(career.club)):
 				all.append([li, ci, s])
 	all.shuffle()
-	var n := 0 if m.apps < 5 else (3 if form() >= 7.0 else (2 if form() >= 6.4 else 1))
+	var skill: int = AGENTS[career.agent].skill
+	var n := 0 if m.apps < 5 else (3 if form() >= 7.0 else (2 if form() >= 6.4 else 1)) + (1 if skill == 3 else 0)
 	for o in all.slice(0, n):
-		var wage := maxi(5, int(pow(m.rating - 52, 2) / 4.0 * randf_range(0.8, 1.3)))
-		career.offers.append({"league": o[0], "club": o[1], "wage": wage, "years": randi_range(2, 5), "asked": false})
+		var wage := maxi(7, int(pow(m.rating - 52, 2) / 4.0 * randf_range(0.8, 1.2) + skill * 2))
+		career.offers.append({"kind": "transfer", "league": o[0], "club": o[1], "wage": wage, "years": randi_range(2, 5)})
 	if n > 0:
 		news("وصلك %d عرض انتقال!" % career.offers.size())
-
-func accept_offer(o: Dictionary) -> void:
-	var m := me()
-	m.wage = o.wage
-	m.years = o.years
-	career.offers = []
-	career.trust = 40
-	join_club(int(o.league), int(o.club))
-	career.talk = "welcome"
-	news("انتقال رسمي إلى %s، عقد %d سنوات" % [my_club().name, m.years])
-	save()
+		if career.talk == "":
+			career.talk = "rumor"
+	if m.years <= 1:
+		career.offers.append({"kind": "renew", "league": career.league, "club": career.club, "wage": int(m.wage * 1.3) + 2, "years": 3})
+		news("%s يعرض عليك تجديد العقد" % my_club().name)
 
 # ---------- المقابلات ----------
 ## كل رد: [النص، الثقة، المعنويات، الخبرة، رد المدرب]
@@ -358,6 +421,25 @@ func dialogue(id: String) -> Dictionary:
 			["اللاعبين رجالة وأنا واثق فيهم", 2, 8, 0, "اللاعبين اتبسطوا."],
 			["اللي مش عاجبه يتفضل", 3, -8, 0, "الإدارة شايفاك حازم."],
 			["لا تعليق", -2, 0, 0, "الصحافة كتبت اللي هي عايزاه."]]],
+		"after_goal": ["صحفي", "هدف جديد ليك النهارده! إحساسك إيه؟", [
+			["الفضل لزمايلي اللي وصّلوني", 4, 4, 10, "تصريح محترم عجب المدرب."],
+			["أنا هداف الفريق الجاي", -3, 9, 0, "العناوين اتكتبت باسمك."],
+			["لسه عندي أكتر بكتير", 2, 5, 0, "الجماهير مستنية."]]],
+		"after_loss": ["صحفي", "خسارة مؤلمة. مين المسؤول؟", [
+			["كلنا، وهنرجع أقوى", 5, 2, 0, "رد قائد."],
+			["الحكم ظلمنا", -2, 1, 0, "الاتحاد بيراجع التصريح."],
+			["التكتيك ما كانش مناسب", -10, -3, 0, "المدرب زعل جداً."]]],
+		"rumor": ["صحفي", "في أندية عايزاك. هتمشي من %s؟" % my_club().name, [
+			["مركز مع فريقي", 5, 0, 0, "المدرب مبسوط."],
+			["وكيلي هو اللي بيتكلم", 0, 2, 0, "الباب لسه مفتوح."],
+			["كل لاعب نفسه يكبر", -6, 5, 0, "الجماهير اتضايقت."]]],
+		"signing_press": ["صحفي", "أهلاً بيك في %s! رسالتك للجماهير؟" % my_club().name, [
+			["جاي أكسب بطولات", 2, 8, 0, "استقبال حماسي."],
+			["محتاج وقت أتأقلم", 3, 0, 0, "رد هادي ومتزن."],
+			["حلم طفولتي", 1, 10, 0, "الجماهير حبتك من أول يوم."]]],
+		"renewed": ["المدرب", "مبسوط إنك جددت. الموسم ده محتاج منك قيادة.", [
+			["جاهز للمسؤولية", 5, 5, 20, "ده ابني."],
+			["هركز على مستوايا الأول", 1, 0, 25, "منطقي."]]],
 		"star": ["نجم الفريق", "كابتن، أنا مرهق ومحتاج أرتاح المباراة الجاية.", [
 			["صحتك أهم، ارتاح", -1, 7, 0, "شكراً."],
 			["الفريق محتاجك", 3, -5, 0, "حاضر..."]]],
@@ -391,6 +473,7 @@ func next_season() -> void:
 	if rank == 1:
 		career.trophies += 1
 		news("أبطال الدوري! 🏆")
+	career.injury = 0
 	career.history.append("موسم %d: %s — المركز %d" % [career.season, my_club().name, rank])
 	career.season += 1
 	career.budget += maxi(5, 40 - rank * 3)
@@ -413,7 +496,7 @@ func next_season() -> void:
 		make_offers()
 		if m.years <= 0:
 			m.years = 1
-			news("عقدك انتهى. تم تجديده سنة واحدة لحين توقيع عرض آخر.")
+			news("عقدك انتهى. النادي مدّه سنة لحين توقيع عقد جديد.")
 		place_me()
 	save()
 

@@ -30,6 +30,10 @@ var after_replay := -1
 var name_tag: Label3D
 var radar: Control
 var sounds := {}
+var curl := 0.0
+var crests: Array = []
+var skill_cd := 0.0
+var curl_dir := Vector3.ZERO
 var score := [0, 0]
 var my_goals := 0
 var clock := 0.0
@@ -268,6 +272,7 @@ func attr(p: Footballer, k: String) -> float:
 	return float(p.data.get(k, p.data.rating))
 
 func kickoff(side: int) -> void:
+	curl = 0.0
 	receiver = null
 	kickoff_side = side
 	for p in players:
@@ -328,6 +333,10 @@ func _physics_process(delta: float) -> void:
 	_record()
 	lbl_score.text = "%s  %d - %d  %s    %d'" % [cfg.teams[0].name, score[0], score[1], cfg.teams[1].name, int(clock)]
 	radar.queue_redraw()
+	var mid := get_viewport().get_visible_rect().size.x / 2.0
+	var half_w := lbl_score.size.x / 2.0
+	crests[0].position.x = mid + half_w + 8
+	crests[1].position.x = mid - half_w - 62
 	name_tag.visible = owner_p != null
 	if owner_p:
 		name_tag.text = owner_p.data.name
@@ -353,9 +362,24 @@ func _human(p: Footballer) -> Vector3:
 			_try_steal(p, 0.55) # تدخل
 	if pad.take("through") and owner_p == p:
 		do_pass(p, v if v.length() > 0.1 else Vector3(dir(p.side), 0, 0), null, 9.0)
+	if pad.take("lob") and owner_p == p:
+		_cross(p, v)
+	skill_cd -= get_physics_process_delta_time()
+	if pad.take("r2") and owner_p == p and skill_cd <= 0.0:
+		# مهارة: مراوغة خاطفة تحمي الكرة
+		p.skill()
+		var side_step := v.normalized() if v.length() > 0.1 else p.facing
+		p.position += side_step * 1.1
+		p.vel = side_step * speed_of(p, true)
+		if randf() < 0.35 + attr(p, "dribble") * 0.006:
+			shield = 0.9
+		skill_cd = 1.4
 	var power: float = pad.take_shot()
 	if power >= 0.0 and owner_p == p:
-		shoot(p, power, v.z)
+		if pad.held("r2"):
+			shoot(p, power * 0.8, v.z, true)
+		else:
+			shoot(p, power, v.z)
 	return v * speed_of(p, pad.held("sprint"))
 
 func _nearest(side: int) -> Footballer:
@@ -446,6 +470,7 @@ func _separate() -> void:
 # ---------- الكرة ----------
 func _release(p: Footballer, v: Vector3) -> void:
 	_sfx("kick")
+	curl = 0.0
 	owner_p = null
 	last_touch = p
 	p.cooldown = 0.45
@@ -487,17 +512,43 @@ func do_pass(p: Footballer, aim: Vector3, forced: Footballer = null, lead := 0.0
 	receiver = best
 	passes += 1
 
-func shoot(p: Footballer, power: float, aim_z: float) -> void:
+func _cross(p: Footballer, aim: Vector3) -> void:
+	var goal := Vector3(HL * dir(p.side), 0, 0)
+	var best: Footballer = null
+	for m in team(p.side):
+		if m != p and not m.keeper and not _offside(p, m) and (best == null or m.position.distance_to(goal) < best.position.distance_to(goal)):
+			best = m
+	if best == null:
+		do_pass(p, aim)
+		return
+	var dv := best.position + best.vel * 0.6 - ball.position
+	dv.y = 0
+	var flight := clampf(dv.length() / 18.0, 0.7, 1.7)
+	var v := dv / flight * 1.18
+	v.y = 9.8 * flight / 2.0
+	_release(p, v)
+	receiver = best
+	passes += 1
+
+func shoot(p: Footballer, power: float, aim_z: float, finesse := false) -> void:
 	shots += 1
 	receiver = null
 	var goal := Vector3(HL * dir(p.side), 0, clampf(aim_z, -1, 1) * 3.0)
-	var err := (102.0 - attr(p, "shoot")) * 0.05 * (0.4 + power)
+	var err := (102.0 - attr(p, "shoot")) * 0.05 * (0.4 + power) * (0.55 if finesse else 1.0)
 	goal.z += randf_range(-err, err)
 	var dv := goal - ball.position
 	dv.y = 0
 	var v := dv.normalized() * (19.0 + power * 14.0)
 	v.y = 1.5 + power * power * 6.0 + randf_range(-0.5, 1.0)
 	_release(p, v)
+	if finesse: # انحناء نحو الزاوية
+		var c := 1.0 if goal.z >= ball.position.z else -1.0
+		var side_v := v.normalized().cross(Vector3.UP)
+		if side_v.z * c < 0:
+			side_v = -side_v
+		bvel -= side_v * 3.2
+		curl_dir = side_v
+		curl = 1.0
 
 func _try_steal(p: Footballer, chance: float) -> void:
 	if owner_p == null or owner_p.side == p.side:
@@ -524,6 +575,9 @@ func _ball_step(delta: float) -> void:
 				_try_steal(o, 0.2)
 	else:
 		bvel.y -= 9.8 * delta
+		if curl > 0.0:
+			curl -= delta
+			bvel += curl_dir * 8.0 * delta
 		ball.position += bvel * delta
 		ball.rotate_z(-bvel.x * delta * 3.0)
 		ball.rotate_x(bvel.z * delta * 3.0)
@@ -767,6 +821,11 @@ func _build_hud() -> void:
 	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	radar.draw.connect(_draw_radar)
 	hud.add_child(radar)
+	for side in 2:
+		var crest := Crest.make(cfg.teams[side].name, cfg.teams[side].color, 54)
+		crest.position = Vector2(1280 / 2.0, 8)
+		hud.add_child(crest)
+		crests.append(crest)
 	var quit := Button.new()
 	quit.text = "✕ إنهاء بالمحاكاة"
 	quit.position = Vector2(12, 62)
