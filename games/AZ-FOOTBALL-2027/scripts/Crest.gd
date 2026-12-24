@@ -51,7 +51,7 @@ func _ready() -> void:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.add_theme_font_override("font", load("res://fonts/DejaVuSans-Bold.ttf"))
+	l.add_theme_font_override("font", load("res://fonts/bold.tres"))
 	l.add_theme_font_size_override("font_size", int(sz * 0.3))
 	l.add_theme_color_override("font_color", Color.WHITE)
 	l.add_theme_color_override("font_outline_color", Color("#101010"))

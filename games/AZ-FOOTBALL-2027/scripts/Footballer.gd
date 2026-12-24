@@ -20,6 +20,7 @@ var _head: Node3D
 var _t := 0.0
 var _kick := 0.0
 var _skill := 0.0
+var cheer := 0.0
 
 static func mat(c: Color) -> StandardMaterial3D:
 	if not _cache.has(c):
@@ -74,53 +75,157 @@ func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
 	parent.add_child(n)
 	return n
 
-## detail: وجه كامل وأكمام طويلة (للمقابلات)
-func build(shirt: Color, shorts: Color, detail := false) -> void:
-	var skin: Color = [Color("#f1c7a1"), Color("#d9a374"), Color("#a9744f"), Color("#6b4630")][randi() % 4]
-	var hair: Color = [Color("#14100e"), Color("#3b2416"), Color("#7a5a2a"), Color("#1d1612")][randi() % 4]
+static var _vc: StandardMaterial3D
+
+static func vmat() -> StandardMaterial3D:
+	if _vc == null:
+		_vc = StandardMaterial3D.new()
+		_vc.vertex_color_use_as_albedo = true
+		_vc.vertex_color_is_srgb = true
+		_vc.roughness = 0.7
+		_vc.rim_enabled = true
+		_vc.rim = 0.25
+	return _vc
+
+## مجسم أملس من حلقات: [الارتفاع، نصف العمق x، نصف العرض z، إزاحة x]
+## pattern: 0 سادة، 1 خطوط طولية، 2 عرضية، 3 وشاح، 4 نصفين
+static func loft(key: String, rings: Array, c: Color, c2 := Color.BLACK, pattern := 0, seg := 16) -> ArrayMesh:
+	var k := "%s|%s|%s|%d" % [key, c.to_html(), c2.to_html(), pattern]
+	if _cache.has(k):
+		return _cache[k]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sub := []
+	for i in rings.size() - 1: # تنعيم بين الحلقات
+		for j in 2:
+			var t := j / 2.0
+			var r := []
+			for q in 4:
+				r.append(lerpf(rings[i][q], rings[i + 1][q], t))
+			sub.append(r)
+	sub.append(rings[-1])
+	var point := func(i: int, j: int) -> Array:
+		var r: Array = sub[i]
+		var a := TAU * j / seg
+		var pos := Vector3(cos(a) * r[1] + r[3], r[0], sin(a) * r[2])
+		var up: Array = sub[mini(i + 1, sub.size() - 1)]
+		var dn: Array = sub[maxi(i - 1, 0)]
+		var slope: float = ((dn[1] + dn[2]) - (up[1] + up[2])) / 2.0 / maxf(absf(up[0] - dn[0]), 0.001)
+		var n := Vector3(cos(a) / maxf(r[1], 0.01), 0, sin(a) / maxf(r[2], 0.01)).normalized()
+		return [pos, (n + Vector3(0, slope if up[0] > dn[0] else -slope, 0)).normalized()]
+	for i in sub.size() - 1:
+		for j in seg:
+			var col := c
+			var mid_y: float = (sub[i][0] + sub[i + 1][0]) / 2.0
+			match pattern:
+				1:
+					if (j + 1) / 2 % 2 == 0:
+						col = c2
+				2:
+					if int(floorf(mid_y / 0.085)) % 2 == 0:
+						col = c2
+				3:
+					if absf(sin(TAU * (j + 0.5) / seg) * 0.16 - (mid_y - 1.25)) < 0.055:
+						col = c2
+				4:
+					if sin(TAU * (j + 0.5) / seg) > 0.0:
+						col = c2
+			var q := [point.call(i, j), point.call(i + 1, j), point.call(i + 1, j + 1), point.call(i, j + 1)]
+			var rising: bool = sub[i + 1][0] > sub[i][0]
+			for idx in ([0, 1, 2, 0, 2, 3] if not rising else [0, 2, 1, 0, 3, 2]):
+				st.set_color(col)
+				st.set_normal(q[idx][1])
+				st.add_vertex(q[idx][0])
+	for end in [0, sub.size() - 1]: # إغلاق الطرفين
+		var r: Array = sub[end]
+		var top: bool = r[0] >= sub[sub.size() - 1 - end][0]
+		for j in seg:
+			var tri := [Vector3(r[3], r[0], 0), point.call(end, j)[0], point.call(end, j + 1)[0]]
+			if not top:
+				tri = [tri[0], tri[2], tri[1]]
+			for v in tri:
+				st.set_color(c2 if pattern == 4 and v.z > 0 else c)
+				st.set_normal(Vector3.UP if top else Vector3.DOWN)
+				st.add_vertex(v)
+	var m := st.commit()
+	_cache[k] = m
+	return m
+
+func _lp(parent: Node3D, mesh: Mesh, pos := Vector3.ZERO, shadow := true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = vmat()
+	mi.position = pos
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+## detail: وجه كامل وبدلة (للمقابلات)
+func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, pattern := 0) -> void:
+	var skin: Color = [Color("#f2c9a5"), Color("#d7a073"), Color("#a8714a"), Color("#6e4630")][randi() % 4]
+	var hair: Color = [Color("#14100e"), Color("#3b2416"), Color("#8a6428"), Color("#1d1612"), Color("#c9a45c")][randi() % 5]
 	var trim := Color("#ffffff") if shirt.get_luminance() < 0.6 else Color("#16213a")
+	var sleeve := second if pattern == 4 else shirt
 	_body = _pivot(self, Vector3.ZERO)
-	_part(_body, _capsule(0.2, 0.62), shirt, Vector3(0, 1.22, 0), Vector3(0.78, 1, 1.12))
-	_part(_body, _sphere(0.2), shirt, Vector3(0, 1.38, 0), Vector3(0.85, 0.8, 1.35)) # الأكتاف
-	_part(_body, _capsule(0.18, 0.34), shorts, Vector3(0, 0.93, 0), Vector3(0.85, 1, 1.1))
-	_part(_body, _capsule(0.062, 0.18), skin, Vector3(0, 1.56, 0))
-	_part(_body, _cube(Vector3(0.14, 0.035, 0.17)), trim, Vector3(0, 1.51, 0))
+	_lp(_body, loft("torso", [[0.98, .098, .142, 0], [1.08, .092, .138, 0], [1.2, .112, .168, .006], [1.33, .132, .205, .01],
+		[1.43, .118, .232, 0], [1.49, .085, .19, -.006], [1.535, .055, .08, -.004]], shirt, second, pattern, 20))
+	_lp(_body, loft("hips", [[0.84, .09, .14, 0], [0.91, .115, .17, -.008], [0.99, .102, .146, 0], [1.02, .098, .142, 0]], shorts))
+	_lp(_body, loft("neck", [[1.5, .056, .062, 0], [1.6, .048, .052, .006], [1.66, .05, .052, .01]], skin), Vector3.ZERO, false)
+	_lp(_body, loft("collar", [[1.515, .07, .09, -.003], [1.545, .06, .072, 0]], trim), Vector3.ZERO, false)
 	_head = _pivot(_body, Vector3(0, 1.72, 0))
-	_part(_head, _sphere(0.125), skin, Vector3.ZERO, Vector3(0.95, 1.15, 0.92))
-	match randi() % 3:
-		0:
-			_part(_head, _sphere(0.128), hair, Vector3(-0.022, 0.045, 0), Vector3(1.0, 0.9, 0.98))
-		1:
-			_part(_head, _sphere(0.135), hair, Vector3(-0.03, 0.05, 0), Vector3(1.05, 0.95, 1.02))
-			_part(_head, _sphere(0.07), hair, Vector3(0.04, 0.13, 0), Vector3(1.3, 0.8, 1.2))
-		2:
-			_part(_head, _sphere(0.124), hair.lerp(skin, 0.35), Vector3(-0.015, 0.035, 0), Vector3(1.0, 0.95, 0.98))
-	if detail:
-		for s in [-1.0, 1.0]:
-			_part(_head, _sphere(0.017), Color("#f4f4f4"), Vector3(0.11, 0.018, 0.04 * s))
-			_part(_head, _sphere(0.009), Color("#1a1a1a"), Vector3(0.124, 0.018, 0.04 * s))
-			_part(_head, _cube(Vector3(0.015, 0.012, 0.045)), hair, Vector3(0.115, 0.048, 0.042 * s))
-			_part(_head, _sphere(0.025), skin, Vector3(0, 0, 0.116 * s), Vector3(0.8, 1.2, 0.5))
-		_part(_head, _sphere(0.022), skin, Vector3(0.12, -0.012, 0), Vector3(0.9, 1.3, 0.9))
-		_part(_head, _cube(Vector3(0.012, 0.012, 0.055)), Color("#8a3f3a"), Vector3(0.11, -0.055, 0))
+	_lp(_head, loft("head", [[-.135, .03, .028, .045], [-.11, .075, .062, .025], [-.06, .102, .088, .008], [0, .11, .102, 0],
+		[.06, .11, .1, -.004], [.11, .085, .078, -.01], [.14, .03, .03, -.012]], skin))
+	var style := randi() % 5
+	if style == 0: # قصير
+		_lp(_head, loft("hair0", [[.035, .112, .106, -.014], [.08, .112, .104, -.008], [.125, .08, .074, -.006], [.155, .02, .02, -.006]], hair), Vector3.ZERO, false)
+	elif style == 1: # قمة مرفوعة
+		_lp(_head, loft("hair1", [[.05, .112, .104, -.016], [.1, .11, .09, .006], [.155, .09, .065, .02], [.185, .03, .025, .03]], hair), Vector3.ZERO, false)
+	elif style == 2: # مجعد
+		for i in 11:
+			var a := TAU * i / 8.0
+			var rr := 0.075 if i < 8 else 0.03
+			_part(_head, _sphere(0.047), hair, Vector3(cos(a) * rr - 0.02, 0.09 if i < 8 else 0.14, sin(a) * rr))
+	elif style == 3: # طويل
+		_lp(_head, loft("hair3", [[-.09, .05, .1, -.075], [0, .075, .115, -.05], [.07, .12, .112, -.012], [.135, .085, .08, -.008], [.162, .02, .02, -.006]], hair), Vector3.ZERO, false)
+	else: # حليق
+		_lp(_head, loft("hair4", [[.055, .113, .103, -.008], [.11, .089, .081, -.01], [.143, .032, .032, -.012]], hair.lerp(skin, 0.45)), Vector3.ZERO, false)
+	if randf() < 0.3: # لحية
+		_lp(_head, loft("beard", [[-.142, .032, .03, .048], [-.11, .081, .067, .026], [-.07, .1, .084, .016]], hair), Vector3.ZERO, false)
+	if not detail and randf() < 0.12:
+		_lp(_head, loft("band", [[.055, .116, .108, -.008], [.075, .115, .106, -.008]], trim), Vector3.ZERO, false)
 	for s in [-1.0, 1.0]:
-		var hip := _pivot(_body, Vector3(0, 0.92, 0.12 * s))
-		_part(hip, _capsule(0.085, 0.46), skin if not detail else shorts, Vector3(0, -0.22, 0))
-		_part(hip, _capsule(0.102, 0.28), shorts, Vector3(0, -0.11, 0))
-		var knee := _pivot(hip, Vector3(0, -0.44, 0))
-		_part(knee, _capsule(0.07, 0.44), shirt if not detail else shorts, Vector3(0, -0.2, 0))
+		_part(_head, _sphere(0.026), skin, Vector3(-0.005, -0.005, 0.103 * s), Vector3(0.8, 1.15, 0.45))
+		if detail:
+			_part(_head, _sphere(0.016), Color("#f4f4f4"), Vector3(0.098, 0.012, 0.036 * s))
+			_part(_head, _sphere(0.009), Color("#1a1a1a"), Vector3(0.11, 0.012, 0.036 * s))
+			_part(_head, _cube(Vector3(0.014, 0.011, 0.042)), hair, Vector3(0.105, 0.042, 0.038 * s))
+	if detail:
+		_part(_head, _sphere(0.02), skin, Vector3(0.11, -0.022, 0), Vector3(0.9, 1.35, 0.9))
+		_part(_head, _cube(Vector3(0.012, 0.011, 0.05)), Color("#96463f"), Vector3(0.096, -0.066, 0))
+	var sock := shorts if detail else shirt
+	var boot: Color = Color("#141414") if detail else [Color("#141414"), Color("#f4f4f4"), Color("#ff5a1f"), Color("#12d6e8"), Color("#c8ff2e")][randi() % 5]
+	for s in [-1.0, 1.0]:
+		var hip := _pivot(_body, Vector3(0, 0.92, 0.093 * s))
+		_lp(hip, loft("thigh", [[-.45, .052, .052, 0], [-.36, .062, .058, .004], [-.2, .082, .074, .008], [-.04, .092, .084, 0]], skin if not detail else shorts))
+		_lp(hip, loft("shortleg", [[-.25, .093, .086, .008], [-.1, .104, .094, .004], [.02, .1, .09, 0]], shorts))
+		var knee := _pivot(hip, Vector3(0, -0.45, 0))
+		_lp(knee, loft("shin", [[-.41, .036, .034, 0], [-.3, .043, .042, -.006], [-.14, .066, .058, -.018], [-.03, .052, .052, 0], [.02, .053, .052, .002]], skin if not detail else shorts))
 		if not detail:
-			_part(knee, _capsule(0.074, 0.15), trim, Vector3(0, -0.055, 0))
-		var boot: Color = Color("#111111") if detail else [Color("#111111"), Color("#f2f2f2"), Color("#ff6b00"), Color("#00c2d1")][randi() % 4]
-		_part(knee, _capsule(0.062, 0.25), boot, Vector3(0.055, -0.43, 0), Vector3.ONE).rotation.z = PI / 2
+			_lp(knee, loft("sock", [[-.415, .04, .038, 0], [-.3, .048, .046, -.006], [-.14, .071, .062, -.018], [-.09, .067, .06, -.012]], sock))
+			_lp(knee, loft("socktop", [[-.11, .072, .064, -.015], [-.078, .069, .062, -.011]], trim), Vector3.ZERO, false)
+		_part(knee, _sphere(0.062), boot, Vector3(0.045, -0.43, 0), Vector3(2.0, 0.72, 0.9))
+		_part(knee, _cube(Vector3(0.22, 0.018, 0.085)), Color("#202020"), Vector3(0.05, -0.47, 0))
 		_legs.append(hip)
 		_knees.append(knee)
-		var shoulder := _pivot(_body, Vector3(0, 1.43, 0.27 * s))
-		shoulder.rotation.x = -0.13 * s
-		_part(shoulder, _capsule(0.068, 0.3), shirt, Vector3(0, -0.11, 0))
-		var elbow := _pivot(shoulder, Vector3(0, -0.27, 0))
-		_part(elbow, _capsule(0.047, 0.3), shirt if detail or keeper else skin, Vector3(0, -0.11, 0))
-		_part(elbow, _sphere(0.047), Color("#f4f4f4") if keeper else skin, Vector3(0, -0.28, 0), Vector3(1, 1.2, 0.8))
+		var shoulder := _pivot(_body, Vector3(0, 1.43, 0.232 * s))
+		shoulder.rotation.x = -0.14 * s
+		_lp(shoulder, loft("upper", [[-.29, .042, .04, 0], [-.16, .053, .05, 0], [-.04, .06, .058, 0], [.035, .048, .05, 0]], sleeve if detail or keeper else skin))
+		if not detail and not keeper:
+			_lp(shoulder, loft("sleeve", [[-.16, .059, .056, 0], [-.04, .067, .065, 0], [.042, .052, .054, 0]], sleeve))
+		var elbow := _pivot(shoulder, Vector3(0, -0.29, 0))
+		_lp(elbow, loft("fore", [[-.26, .028, .026, 0], [-.1, .046, .042, 0], [.015, .043, .041, 0]], sleeve if detail or keeper else skin))
+		_part(elbow, _sphere(0.042 if not keeper else 0.062), Color("#f4f4f4") if keeper else skin, Vector3(0, -0.295, 0), Vector3(1, 1.25, 0.6))
 		_arms.append(shoulder)
 		_elbows.append(elbow)
 
@@ -131,7 +236,8 @@ func number(n: int, col: Color) -> void:
 	l.pixel_size = 0.004
 	l.modulate = col
 	l.outline_size = 0
-	l.position = Vector3(-0.185, 1.28, 0)
+	l.position = Vector3(-0.145, 1.3, 0)
+	l.font = load("res://fonts/bold.tres")
 	l.rotation.y = -PI / 2
 	_body.add_child(l)
 
@@ -174,4 +280,12 @@ func animate(delta: float) -> void:
 		_skill -= delta
 		_body.rotation.y = (0.45 - _skill) / 0.45 * TAU
 	_body.position.y = absf(sin(_t)) * 0.06 * amp
+	_arms[0].rotation.x = 0.14
+	_arms[1].rotation.x = -0.14
+	if cheer > 0.0: # احتفال
+		cheer -= delta
+		_arms[0].rotation.x = 2.5
+		_arms[1].rotation.x = -2.5
+		_body.position.y = absf(sin(_t * 2.2)) * 0.28
+		_t += delta * 3.0
 	rotation.y = lerp_angle(rotation.y, atan2(-facing.z, facing.x), minf(1.0, delta * 12.0))

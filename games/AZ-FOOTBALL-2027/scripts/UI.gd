@@ -8,31 +8,52 @@ var cup := {}
 var last_note := ""
 var match_node: Node3D
 var scene3d: Control
+var new_nation := "مصر"
 
-const ACCENT := Color("#35d07f")
+const ACCENT := Color("#c8ff2e")
+const CYAN := Color("#27e0ff")
+const PINK := Color("#ff3d81")
 const GOLD := Color("#ffd54a")
-const MUTED := Color("#9fb3c8")
+const MUTED := Color("#a3a9c7")
+const INK := Color("#0a0a14")
+
+func _sb(bg: Color, border: Color, left := 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(16)
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.border_width_left = maxi(1, left)
+	sb.border_width_right = maxi(1, left)
+	sb.set_content_margin_all(10)
+	sb.anti_aliasing = true
+	return sb
 
 func _ready() -> void:
-	theme.default_font = load("res://fonts/DejaVuSans.ttf")
+	theme.default_font = load("res://fonts/ui.tres")
 	theme.default_font_size = 22
-	for st in [["normal", Color(0.09, 0.17, 0.33, 0.94), Color("#35d07f")], ["hover", Color(0.13, 0.25, 0.47, 0.96), Color("#6dffb0")],
-			["pressed", Color("#1c8f55"), Color("#ffffff")], ["disabled", Color(0.1, 0.12, 0.17, 0.8), Color("#44506a")]]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = st[1]
-		sb.set_corner_radius_all(14)
-		sb.corner_radius_top_right = 3
-		sb.corner_radius_bottom_left = 3
-		sb.border_color = st[2]
-		sb.border_width_bottom = 4
-		sb.shadow_color = Color(0, 0, 0, 0.35)
-		sb.shadow_size = 5
-		sb.set_content_margin_all(12)
-		theme.set_stylebox(st[0], "Button", sb)
+	theme.set_stylebox("normal", "Button", _sb(Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.14)))
+	theme.set_stylebox("hover", "Button", _sb(Color(1, 1, 1, 0.12), Color(ACCENT, 0.7)))
+	theme.set_stylebox("pressed", "Button", _sb(ACCENT, ACCENT))
+	theme.set_stylebox("disabled", "Button", _sb(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.06)))
 	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	theme.set_stylebox("normal", "LineEdit", _sb(Color(1, 1, 1, 0.09), Color(ACCENT, 0.6)))
+	theme.set_color("font_pressed_color", "Button", INK)
+	theme.set_color("font_hover_pressed_color", "Button", INK)
 	if "--shots" in OS.get_cmdline_user_args():
 		add_child(load("res://scripts/Shots.gd").new())
 	main_menu()
+
+## زر رئيسي بارز
+func primary(b: Button, col := ACCENT) -> Button:
+	b.add_theme_stylebox_override("normal", _sb(col, col))
+	b.add_theme_stylebox_override("hover", _sb(col.lightened(0.2), Color.WHITE))
+	b.add_theme_stylebox_override("pressed", _sb(Color.WHITE, col))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, INK)
+	b.add_theme_font_override("font", load("res://fonts/bold.tres"))
+	b.custom_minimum_size.y = 62
+	return b
 
 # ---------- أدوات ----------
 func _clear() -> void:
@@ -70,11 +91,15 @@ func screen(title: String, sub := "", club := {}) -> void:
 	head.add_child(v)
 	label(v, title, 36, Color.WHITE, false)
 	if sub:
-		label(v, sub, 19, MUTED, false)
+		label(v, sub, 18, MUTED, false)
+	v.get_child(0).add_theme_font_override("font", load("res://fonts/bold.tres"))
 	var line := ColorRect.new()
 	line.color = ACCENT
-	line.custom_minimum_size.y = 3
+	line.custom_minimum_size = Vector2(120, 4)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(line)
+	box.modulate.a = 0.0
+	box.create_tween().tween_property(box, "modulate:a", 1.0, 0.22)
 
 func label(parent: Node, t: String, size := 22, color := Color.WHITE, wrap := true) -> Label:
 	var l := Label.new()
@@ -98,6 +123,10 @@ func button(t: String, cb: Callable, parent: Node = null) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
 	b.pressed.connect(cb)
+	b.button_down.connect(func():
+		b.pivot_offset = b.size / 2.0
+		b.create_tween().tween_property(b, "scale", Vector2(0.96, 0.96), 0.07))
+	b.button_up.connect(func(): b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.12))
 	(parent if parent else box).add_child(b)
 	return b
 
@@ -118,11 +147,13 @@ func grid(cols: int, parent: Node = null) -> GridContainer:
 	(parent if parent else box).add_child(g)
 	return g
 
-func card(parent: Node, color := Color(0.04, 0.08, 0.17, 0.85)) -> VBoxContainer:
+func card(parent: Node, color := Color(0.09, 0.08, 0.17, 0.82)) -> VBoxContainer:
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = color
-	sb.set_corner_radius_all(18)
+	sb.set_corner_radius_all(22)
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 10
 	sb.border_color = Color(1, 1, 1, 0.12)
 	sb.set_border_width_all(1)
 	sb.set_content_margin_all(16)
@@ -137,6 +168,9 @@ func card(parent: Node, color := Color(0.04, 0.08, 0.17, 0.85)) -> VBoxContainer
 func tile(parent: Node, t: String, icon: String, cb: Callable, h := 120.0, color := ACCENT) -> Button:
 	var b := button("", cb, parent)
 	b.custom_minimum_size.y = h
+	b.add_theme_stylebox_override("normal", _sb(Color(color, 0.14), Color(color, 0.55)))
+	b.add_theme_stylebox_override("hover", _sb(Color(color, 0.26), color))
+	b.add_theme_stylebox_override("pressed", _sb(Color(color, 0.45), Color.WHITE))
 	var ic := Look.make(icon, color)
 	b.add_child(ic)
 	ic.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -149,10 +183,11 @@ func tile(parent: Node, t: String, icon: String, cb: Callable, h := 120.0, color
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_size_override("font_size", 23)
+	l.add_theme_font_override("font", load("res://fonts/bold.tres"))
 	b.add_child(l)
 	l.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	l.offset_top = -46
-	l.offset_bottom = -12
+	l.offset_top = -52
+	l.offset_bottom = -8
 	return b
 
 func club_button(parent: Node, club: Dictionary, t: String, cb: Callable) -> void:
@@ -160,7 +195,7 @@ func club_button(parent: Node, club: Dictionary, t: String, cb: Callable) -> voi
 	b.custom_minimum_size.y = 64
 	b.clip_text = true
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_size_override("font_size", 18)
 	for st in ["normal", "hover", "pressed"]:
 		var sb: StyleBoxFlat = theme.get_stylebox(st, "Button").duplicate()
 		sb.content_margin_left = 60
@@ -176,10 +211,10 @@ func main_menu() -> void:
 	if Game.load_career():
 		club_button(box, Game.my_club(), "متابعة المسيرة — " + Game.my_club().name, hub)
 	var g := grid(4)
-	tile(g, "مسيرة لاعب", "player", func(): choose_league("player"), 230)
-	tile(g, "مسيرة مدرب", "manager", func(): choose_league("manager"), 230, Color("#3fa9ff"))
-	tile(g, "كأس العالم", "cup", choose_nation, 230, GOLD)
-	tile(g, "مباراة ودية", "ball", friendly, 230, Color("#c084fc"))
+	tile(g, "مسيرة لاعب", "player", func(): choose_league("player"), 250)
+	tile(g, "مسيرة مدرب", "manager", func(): choose_league("manager"), 250, CYAN)
+	tile(g, "كأس العالم", "cup", choose_nation, 250, GOLD)
+	tile(g, "مباراة ودية", "ball", friendly, 250, PINK)
 
 func choose_league(role: String) -> void:
 	screen("اختر الدوري")
@@ -208,11 +243,18 @@ func create_player(li: int, ci: int) -> void:
 	name_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_edit.custom_minimum_size.y = 54
 	box.add_child(name_edit)
+	var nats: Array = Game.world.nations.map(func(x): return x.name)
+	var pick := {"i": maxi(0, nats.find("مصر"))}
+	var nb := button("الجنسية: %s (اضغط للتغيير)" % nats[pick.i], func(): pass)
+	nb.pressed.connect(func():
+		pick.i = (pick.i + 1) % nats.size()
+		nb.text = "الجنسية: %s (اضغط للتغيير)" % nats[pick.i])
 	text("المركز", 24, ACCENT)
 	var g := grid(3)
 	for pos in ["FW", "MF", "DF"]:
 		button(Game.POS_AR[pos], func():
 			var n := name_edit.text.strip_edges()
+			new_nation = nats[pick.i]
 			choose_agent(li, ci, n if n else "لاعب AZ", pos), g)
 	button("رجوع", func(): choose_club("player", li))
 
@@ -293,6 +335,7 @@ func signing(n: Dictionary, newp: Dictionary) -> void:
 		if newp.has("agent"):
 			Game.new_career("player", n.league, n.club, newp.pname, newp.pos)
 			Game.career.agent = newp.agent
+			Game.career.nation = new_nation
 		Game.sign_contract(n)
 		hub(), g)
 	button("مسح التوقيع", pad.clear, g)
@@ -347,6 +390,9 @@ func hub() -> void:
 	if c.talk != "":
 		interview()
 		return
+	if c.events.size() > 0:
+		event_screen()
+		return
 	var clubs: Array = Game.league().clubs
 	var mine: Dictionary = Game.my_club()
 	var rank: int = Game.standings().find(int(c.club)) + 1
@@ -359,6 +405,18 @@ func hub() -> void:
 		button("ابحث عن نادٍ جديد", func(): choose_league("manager"))
 		button("القائمة الرئيسية", main_menu)
 		return
+	if c.news.size() > 0:
+		var tick := card(box, Color(ACCENT, 0.12))
+		label(tick, "عاجل • " + str(c.news[0]).get_slice(": ", 1), 19, ACCENT)
+	if c.role == "player" and c.callup:
+		var nat := card(box, Color(CYAN, 0.14))
+		label(nat, "استدعاء دولي! منتخب %s محتاجك" % c.nation, 24, CYAN)
+		var row := hbox(nat)
+		primary(button("العب مع المنتخب", play_international, row), CYAN)
+		button("اعتذار", func():
+			c.callup = false
+			last_note = Game.apply({"fans": -6, "trust": 3})
+			hub(), row)
 	var cols := hbox()
 	var left := card(cols)
 	var right := card(cols)
@@ -390,7 +448,7 @@ func hub() -> void:
 			if i == 0:
 				label(vs, "VS", 30, MUTED, false)
 		if c.role != "player" or Game.selection() != "out":
-			button("العب المباراة", play_cup if is_cup else play_career, left)
+			primary(button("العب المباراة", play_cup if is_cup else play_career, left))
 		button("محاكاة", func():
 			if is_cup:
 				var s := Game.sim_score(Game.team_rating(c.squad), int(pair[1].str))
@@ -410,29 +468,110 @@ func hub() -> void:
 			sel = "مصاب (%d مباريات)" % c.injury
 		label(right, "ثقة المدرب %d  •  وضعك: %s" % [c.trust, sel], 20, ACCENT)
 		label(right, "عقد %d سنة • %d ألف أسبوعياً • رصيد %d ألف" % [p.years, p.wage, p.money], 18, MUTED)
+		_bar(right, "الجماهيرية", c.fans)
 	else:
 		label(right, str(Game.team_rating(c.squad)), 58, GOLD)
 		label(right, "تقييم الفريق", 20, MUTED)
 		_bar(right, "ثقة الإدارة", c.trust)
 		_bar(right, "المعنويات", c.morale)
 		label(right, "الميزانية %d مليون" % c.budget, 22, ACCENT)
-	var g := grid(4)
+	var nav := []
 	if c.role == "player":
-		button("العروض والعقود (%d)" % c.offers.size(), offers, g)
-		button("التطوير (%d نقطة)" % Game.me().points, training, g)
-		button("وكيل أعمالي", agent_screen, g)
-		button("مقابلة المدرب", func():
-			if c.since_talk >= 1:
-				c.talk = "bench" if c.trust < 45 else "training"
-			else:
-				last_note = "المدرب: لسه متكلمين، العب مباراة الأول."
-			hub(), g)
+		nav = [["العقود (%d)" % c.offers.size(), offers], ["التطوير (%d)" % Game.me().points, training], ["الوكيل", agent_screen],
+			["المتجر", shop], ["الجوائز", trophies], ["المدرب", ask_coach]]
 	else:
-		button("التشكيلة والخطة", squad, g)
-		button("سوق الانتقالات", market, g)
-	button("ترتيب الدوري", table, g)
-	button("الأخبار والسجل", news_screen, g)
-	button("القائمة الرئيسية", main_menu, g)
+		nav = [["التشكيلة", squad], ["الانتقالات", market]]
+	nav.append_array([["الترتيب", table], ["الأخبار", news_screen], ["خروج", main_menu]])
+	nav_bar(nav)
+
+func ask_coach() -> void:
+	var c := Game.career
+	if c.since_talk >= 1:
+		c.talk = "bench" if c.trust < 45 else "training"
+	else:
+		last_note = "المدرب: لسه متكلمين، العب مباراة الأول."
+	hub()
+
+## شريط ثابت أسفل الشاشة
+func nav_bar(items: Array) -> void:
+	var bg: Control = layer.get_child(0)
+	(bg.get_child(0) as ScrollContainer).offset_bottom = -82
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.03, 0.08, 0.96)
+	sb.border_color = Color(ACCENT, 0.6)
+	sb.border_width_top = 2
+	sb.set_content_margin_all(10)
+	panel.add_theme_stylebox_override("panel", sb)
+	bg.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	panel.offset_top = -82
+	var row := hbox(panel)
+	row.add_theme_constant_override("separation", 8)
+	for it in items:
+		var btn := button(it[0], it[1], row)
+		btn.add_theme_font_size_override("font_size", 18)
+		btn.custom_minimum_size.y = 56
+
+# ---------- الأحداث ----------
+func event_screen() -> void:
+	var c := Game.career
+	var e := Events.get_event(c.role, c.events[0])
+	if e.is_empty():
+		c.events.pop_front()
+		hub()
+		return
+	screen(e[1], "حدث جديد • " + e[0], Game.my_club())
+	var v := card(box)
+	label(v, e[2], 27)
+	for ch in e[3]:
+		button(ch[0], func():
+			c.events.pop_front()
+			var effect := Game.apply(ch[1])
+			screen(e[1], e[0], Game.my_club())
+			var r := card(box)
+			label(r, ch[2], 30, GOLD)
+			if effect:
+				label(r, effect, 22, ACCENT)
+			primary(button("متابعة", hub)), v).custom_minimum_size.y = 60
+
+func shop() -> void:
+	screen("المتجر والحياة", "رصيدك %d ألف" % Game.me().money, Game.my_club())
+	var g := grid(3)
+	for id in Events.ITEMS:
+		var it: Array = Events.ITEMS[id]
+		var v := card(g)
+		label(v, it[0], 25, GOLD)
+		label(v, it[2], 18, MUTED)
+		if id in Game.career.items:
+			label(v, "تملكه", 22, ACCENT)
+		else:
+			var b := button("شراء — %d ألف" % it[1], func():
+				Game.buy(id)
+				shop(), v)
+			b.disabled = Game.me().money < it[1]
+	button("رجوع", hub)
+
+func trophies() -> void:
+	var c := Game.career
+	screen("الجوائز والمنتخب", "%s • %d مباراة دولية • %d هدف دولي" % [c.nation, c.caps, c.ngoals], Game.my_club())
+	if c.awards.is_empty():
+		text("لسه مفيش جوائز. اتألق وهتيجي.", 24, MUTED)
+	for a in c.awards:
+		text("★ " + a, 25, GOLD)
+	button("رجوع", hub)
+
+func play_international() -> void:
+	var c := Game.career
+	var mine: Dictionary = Game.world.nations.filter(func(x): return x.name == c.nation)[0]
+	var other: Dictionary = Game.pick(Game.world.nations.slice(0, 24).filter(func(x): return x.name != c.nation))
+	var a := nation_team(mine)
+	var star: Dictionary = Game.me().duplicate()
+	a.squad[{"GK": 0, "DF": 4, "MF": 8, "FW": 10}[star.pos]] = star
+	start_match({"teams": [a, nation_team(other)], "human": 0, "lock": true, "minutes": 5}, func(s, g):
+		Game.international(s[0], s[1], g)
+		last_note = "دولي: %d - %d" % [s[0], s[1]]
+		hub())
 
 func _bar(parent: Node, t: String, value: int) -> void:
 	var h := hbox(parent)

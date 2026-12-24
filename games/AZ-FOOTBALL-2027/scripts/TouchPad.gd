@@ -8,21 +8,21 @@ var touches := {}
 var tapped := {}
 var shot_start := -1.0
 var shot_power := -1.0
-var font: Font = load("res://fonts/DejaVuSans-Bold.ttf")
+var font: Font = load("res://fonts/bold.tres")
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-## المفتاح: [المركز، نصف القطر، النص، اللون، رمز]
+## المفتاح: [المركز، نصف القطر، النص، اللون]
 func buttons() -> Dictionary:
 	var s := size
-	return {"shoot": [s + Vector2(-105, -185), 64.0, "تسديد", Color("#ff4d5a"), "○"],
-		"pass": [s + Vector2(-205, -85), 64.0, "تمرير", Color("#3fa9ff"), "✕"],
-		"through": [s + Vector2(-225, -275), 52.0, "بينية", Color("#35d07f"), "△"],
-		"lob": [s + Vector2(-325, -180), 52.0, "عرضية", Color("#ff7ad9"), "□"],
-		"sprint": [s + Vector2(-70, -325), 50.0, "جري", Color("#ffc233"), "R1"],
-		"r2": [s + Vector2(-75, -65), 56.0, "مهارة", Color("#c084fc"), "R2"]}
+	return {"shoot": [s + Vector2(-112, -128), 76.0, "تسديد", Color("#ff3d81")],
+		"pass": [s + Vector2(-268, -80), 62.0, "تمرير", Color("#27e0ff")],
+		"through": [s + Vector2(-252, -232), 52.0, "بينية", Color("#c8ff2e")],
+		"lob": [s + Vector2(-100, -290), 52.0, "عرضية", Color("#ffb020")],
+		"sprint": [s + Vector2(-398, -82), 54.0, "R1 جري", Color("#f4f6ff")],
+		"r2": [s + Vector2(-390, -212), 50.0, "R2 مهارة", Color("#a46bff")]}
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
@@ -84,25 +84,64 @@ func take_shot() -> float:
 func _process(_d: float) -> void:
 	queue_redraw()
 
+func _ellipse(c: Vector2, r: float, col: Color) -> void:
+	draw_circle(c, r, col, true, -1.0, true)
+
+func _icon(k: String, c: Vector2, r: float, col: Color) -> void:
+	var w := maxf(3.0, r * 0.1)
+	var p := func(x: float, y: float) -> Vector2: return c + Vector2(x, y) * r
+	match k:
+		"shoot":
+			_ellipse(p.call(0.16, 0), r * 0.2, col)
+			for y in [-0.2, 0.0, 0.2]:
+				draw_line(p.call(-0.42, y), p.call(-0.14, y), col, w, true)
+		"pass":
+			draw_polyline(PackedVector2Array([p.call(-0.36, 0), p.call(0.3, 0)]), col, w, true)
+			draw_polyline(PackedVector2Array([p.call(0.08, -0.22), p.call(0.32, 0), p.call(0.08, 0.22)]), col, w, true)
+		"through":
+			draw_line(p.call(-0.28, 0.24), p.call(0.28, -0.26), col, w, true)
+			draw_polyline(PackedVector2Array([p.call(-0.02, -0.28), p.call(0.3, -0.28), p.call(0.3, 0.04)]), col, w, true)
+			for x in [-0.34, 0.34]:
+				_ellipse(p.call(x * 0.4, x * 0.9), r * 0.06, col)
+		"lob":
+			draw_arc(p.call(0, 0.16), r * 0.34, PI, TAU, 20, col, w, true)
+			_ellipse(p.call(0.34, 0.16), r * 0.11, col)
+		"sprint":
+			for x in [-0.2, 0.1]:
+				draw_polyline(PackedVector2Array([p.call(x, -0.24), p.call(x + 0.24, 0), p.call(x, 0.24)]), col, w, true)
+		"r2":
+			var star := PackedVector2Array()
+			for i in 11:
+				var d := Vector2.UP.rotated(i * PI / 5)
+				star.append(c + d * r * (0.36 if i % 2 == 0 else 0.16))
+			draw_polyline(star, col, w, true)
+
 func _draw() -> void:
 	var c := stick_origin if stick_id >= 0 else Vector2(170, size.y - 160)
-	draw_circle(c, 95, Color(0, 0, 0, 0.25))
-	draw_arc(c, 95, 0, TAU, 48, Color(1, 1, 1, 0.55), 3.0, true)
-	for i in 4:
-		var d := Vector2.RIGHT.rotated(i * PI / 2)
-		draw_colored_polygon(PackedVector2Array([c + d * 86, c + d.rotated(0.16) * 70, c + d.rotated(-0.16) * 70]), Color(1, 1, 1, 0.6))
-	draw_circle(c + stick_vec * 70, 40, Color(0.95, 0.97, 1, 0.75))
-	draw_arc(c + stick_vec * 70, 28, 0, TAU, 32, Color(0.2, 0.3, 0.45, 0.8), 3.0, true)
-	for k in buttons():
-		var b: Array = buttons()[k]
+	_ellipse(c, 100, Color(0.03, 0.04, 0.1, 0.35))
+	draw_arc(c, 100, 0, TAU, 64, Color(1, 1, 1, 0.3), 2.0, true)
+	if stick_vec.length() > 0.1:
+		var a := stick_vec.angle()
+		draw_arc(c, 100, a - 0.55, a + 0.55, 16, Color("#c8ff2e"), 6.0, true)
+	var k := c + stick_vec * 70
+	_ellipse(k + Vector2(0, 4), 46, Color(0, 0, 0, 0.35))
+	_ellipse(k, 44, Color(0.93, 0.95, 1.0, 0.95))
+	_ellipse(k, 30, Color(0.78, 0.82, 0.92, 0.95))
+	for key in buttons():
+		var b: Array = buttons()[key]
 		var col: Color = b[3]
-		var on := held(k)
-		var r: float = b[1] * (0.93 if on else 1.0)
-		draw_circle(b[0], r, Color(col, 0.75) if on else Color(0.03, 0.06, 0.12, 0.6))
-		draw_arc(b[0], r, 0, TAU, 48, col, 5.0, true)
-		draw_string(font, b[0] + Vector2(-r, -4), b[4], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.5), Color.WHITE if on else col)
-		draw_string(font, b[0] + Vector2(-r, r * 0.55), b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.32))
+		var on := held(key)
+		var r: float = b[1] * (0.92 if on else 1.0)
+		var o: Vector2 = b[0]
+		_ellipse(o + Vector2(0, 5), r, Color(0, 0, 0, 0.3))
+		_ellipse(o, r, Color(col, 0.95) if on else Color(0.04, 0.05, 0.11, 0.72))
+		_ellipse(o - Vector2(0, r * 0.28), r * 0.66, Color(1, 1, 1, 0.07))
+		draw_arc(o, r - 1.5, 0, TAU, 64, col, 3.0, true)
+		draw_arc(o, r + 4.0, PI * 0.15, PI * 0.85, 24, Color(col, 0.45), 4.0, true)
+		var fg := Color("#0a0a14") if on else col
+		_icon(key, o - Vector2(0, r * 0.2), r, fg)
+		draw_string(font, o + Vector2(-r, r * 0.62), b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.3), Color("#0a0a14") if on else Color.WHITE)
 	if shot_start >= 0:
 		var p := clampf((Time.get_ticks_msec() - shot_start) / 800.0, 0.0, 1.0)
-		draw_rect(Rect2(size.x - 300, size.y - 370, 180, 16), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(size.x - 298, size.y - 368, 176 * p, 12), Color.YELLOW.lerp(Color.RED, p))
+		var sb: Array = buttons().shoot
+		draw_arc(sb[0], sb[1] + 12, -PI / 2, -PI / 2 + TAU * p, 48, Color.YELLOW.lerp(Color.RED, p), 9.0, true)

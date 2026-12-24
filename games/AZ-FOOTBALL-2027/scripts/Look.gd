@@ -17,12 +17,13 @@ func _draw() -> void:
 	var h := size.y
 	if icon == "bg":
 		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)]),
-			PackedColorArray([Color("#0a1630"), Color("#14285a"), Color("#070d1c"), Color("#04101a")]))
-		for i in 4:
-			var x := w * 0.55 + i * 130
-			draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + 60, 0), Vector2(x - 260, h), Vector2(x - 320, h)]), Color(tint, 0.05 + i * 0.012))
-		draw_arc(Vector2(w * 0.12, h * 0.95), 260, 0, TAU, 64, Color(1, 1, 1, 0.05), 3.0, true)
-		draw_arc(Vector2(w * 0.12, h * 0.95), 60, 0, TAU, 32, Color(1, 1, 1, 0.05), 3.0, true)
+			PackedColorArray([Color("#0c0a1c"), Color("#2a1458"), Color("#090814"), Color("#06121c")]))
+		for i in 14: # توهج ناعم
+			draw_circle(Vector2(w * 0.86, h * 0.08), 40.0 + i * 24, Color(tint, 0.011), true, -1.0, true)
+			draw_circle(Vector2(w * 0.08, h * 0.92), 40.0 + i * 22, Color(0.15, 0.88, 1.0, 0.009), true, -1.0, true)
+		for i in 3:
+			var x := w * 0.66 + i * 90
+			draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + 34, 0), Vector2(x - 230, h), Vector2(x - 264, h)]), Color(1, 1, 1, 0.022))
 		return
 	var c := Vector2(w / 2.0, h / 2.0)
 	var r := minf(w, h) / 2.0

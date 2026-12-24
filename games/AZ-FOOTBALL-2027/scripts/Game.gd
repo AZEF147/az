@@ -75,7 +75,8 @@ func price(p: Dictionary) -> int: # بالمليون
 func new_career(role: String, li: int, ci: int, pname: String, pos: String) -> void:
 	career = {"role": role, "league": li, "club": ci, "season": 1, "round": 0, "formation": "4-4-2",
 		"tactic": 1, "trophies": 0, "news": [], "trust": 35 if role == "player" else 60, "morale": 70,
-		"since_talk": 0, "talk": "welcome", "offers": [], "history": []}
+		"since_talk": 0, "talk": "welcome", "offers": [], "history": [],
+		"events": [], "recent": [], "awards": [], "fans": 10, "items": [], "nation": "مصر", "caps": 0, "ngoals": 0, "callup": false, "season_goals": 0}
 	if role == "player":
 		career.me = {"name": pname, "pos": pos, "rating": 58, "potential": randi_range(84, 91), "age": 17, "me": true,
 			"pace": 62, "shoot": 56, "pass": 56, "dribble": 58, "points": 0, "xp": 0, "goals": 0, "apps": 0,
@@ -294,6 +295,7 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	career.round += 1
 	career.since_talk += 1
 	_events(res)
+	_life(my_goals)
 	if career.role == "player" and career.talk == "":
 		if my_goals >= 2 or (my_goals == 1 and randf() < 0.3):
 			career.talk = "after_goal"
@@ -309,10 +311,12 @@ func xp_need() -> int:
 func _player_after(res: int, goals: int, minutes: int) -> String:
 	var m := me()
 	m.money += int(m.wage * (100 - AGENTS[career.agent].fee) / 100.0)
+	career.season_goals += goals
+	career.fans = clampi(career.fans + goals * 2 + (1 if res > 0 and minutes > 0 else 0), 0, 100)
 	if career.injury > 0:
 		career.injury -= 1
 		return "ما زلت مصاباً. متبقي %d مباريات." % career.injury
-	if randf() < [0.008, 0.02, 0.05][career.plan] * (1.0 if minutes > 0 else 0.4):
+	if randf() < [0.008, 0.02, 0.05][career.plan] * (1.0 if minutes > 0 else 0.4) * (0.5 if "physio" in career.items else 1.0):
 		career.injury = randi_range(1, 5)
 		news("إصابة! غياب %d مباريات" % career.injury)
 	if minutes <= 0:
@@ -326,11 +330,90 @@ func _player_after(res: int, goals: int, minutes: int) -> String:
 	m.ratings.append(snappedf(r, 0.1))
 	m.ratings = m.ratings.slice(-6)
 	career.trust = clampi(career.trust + roundi((r - 6.4) * 3.0 * clampf(minutes / 60.0, 0.4, 1.0)), 0, 100)
-	m.xp += int((r - 4.0) * 13.0 * clampf(minutes / 90.0, 0.3, 1.0) * [0.7, 1.0, 1.35][career.plan]) * (2 if m.age < 21 else 1)
+	m.xp += int((r - 4.0) * 13.0 * clampf(minutes / 90.0, 0.3, 1.0) * [0.7, 1.0, 1.35][career.plan] * (1.2 if "trainer" in career.items else 1.0)) * (2 if m.age < 21 else 1)
+	if "chef" in career.items:
+		career.morale = mini(100, career.morale + 1)
 	while m.xp >= xp_need() and m.rating < m.potential:
 		m.xp -= xp_need()
 		m.points += 1
 	return "تقييمك في المباراة: %.1f" % r
+
+# ---------- الأحداث ----------
+func _life(my_goals: int) -> void:
+	if randf() < 0.6:
+		var id := Events.random_id(career.role, career.recent)
+		career.events.append(id)
+		career.recent.push_front(id)
+		career.recent = career.recent.slice(0, 9)
+	if career.role != "player":
+		return
+	var m := me()
+	var r := int(career.round)
+	if r % 4 == 0 and form() >= 7.3 and m.apps >= 4:
+		award("لاعب الشهر", 25, 6)
+	if my_goals >= 3:
+		award("هاتريك!", 15, 8)
+	if r % 7 == 3 and m.rating >= 64 and career.injury == 0:
+		career.callup = true
+		news("استدعاء لمنتخب %s!" % career.nation)
+
+func award(title: String, money: int, fans: int) -> void:
+	career.awards.append("%s — موسم %d" % [title, career.season])
+	me().money += money
+	career.fans = mini(100, career.fans + fans)
+	news("جائزة: " + title)
+
+func apply(fx: Dictionary) -> String:
+	var out := []
+	for k in fx:
+		var v: int = fx[k]
+		match k:
+			"trust", "morale", "fans":
+				career[k] = clampi(career[k] + v, 0, 100)
+			"trust_set":
+				career.trust = v
+				k = "trust"
+				v = 0
+			"money":
+				if career.role == "player":
+					me().money = maxi(0, me().money + v)
+			"xp":
+				if career.role == "player":
+					me().xp = maxi(0, me().xp + v)
+			"budget":
+				career.budget = maxi(0, career.budget + v)
+			"injury":
+				career.injury += v
+			"risk":
+				if randf() < 0.35:
+					career.injury = randi_range(3, 6)
+					out.append("اتصبت! غياب %d مباريات" % career.injury)
+				continue
+		if v != 0:
+			out.append("%s %s%d" % [Events.ICONS[k], "+" if v > 0 else "-", absi(v)])
+	save()
+	return "  •  ".join(out)
+
+func buy(id: String) -> bool:
+	var it: Array = Events.ITEMS[id]
+	if id in career.items or me().money < it[1]:
+		return false
+	me().money -= it[1]
+	career.items.append(id)
+	if id == "car":
+		apply({"morale": 15, "fans": 5})
+	elif id == "academy":
+		apply({"fans": 30})
+	save()
+	return true
+
+func international(gf: int, ga: int, goals: int) -> void:
+	career.callup = false
+	career.caps += 1
+	career.ngoals += goals
+	apply({"fans": 3 + goals * 3, "morale": 4 if gf > ga else -2, "xp": 30 + goals * 20})
+	news("مباراة دولية مع %s: %d - %d" % [career.nation, gf, ga])
+	save()
 
 func form() -> float:
 	var r: Array = me().get("ratings", [])
@@ -474,6 +557,15 @@ func next_season() -> void:
 		career.trophies += 1
 		news("أبطال الدوري! 🏆")
 	career.injury = 0
+	if career.role == "player":
+		var g: int = career.season_goals
+		if g >= 20:
+			award("الحذاء الذهبي (%d هدف)" % g, 100, 12)
+		if me().rating >= 85 and g >= 20:
+			award("الكرة الذهبية", 400, 30)
+		if me().age <= 21 and me().apps >= 20:
+			award("أفضل لاعب شاب", 60, 8)
+		career.season_goals = 0
 	career.history.append("موسم %d: %s — المركز %d" % [career.season, my_club().name, rank])
 	career.season += 1
 	career.budget += maxi(5, 40 - rank * 3)

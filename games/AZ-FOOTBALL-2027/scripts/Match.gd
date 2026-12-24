@@ -30,6 +30,13 @@ var after_replay := -1
 var name_tag: Label3D
 var radar: Control
 var sounds := {}
+var intro_t := 0.0
+var celeb_t := 0.0
+var scorer: Footballer
+var comm: Label
+var comm_t := 0.0
+var weather := 0 # 0 نهار، 1 ليل، 2 مطر، 3 غروب
+var late_said := false
 var curl := 0.0
 var crests: Array = []
 var skill_cd := 0.0
@@ -50,7 +57,9 @@ var marker: MeshInstance3D
 var pad: Control
 
 func _ready() -> void:
+	weather = cfg.get("weather", randi() % 4)
 	_build_world()
+	_build_weather(get_child(0).environment)
 	_build_teams()
 	_build_hud()
 	_build_audio()
@@ -62,6 +71,109 @@ func _ready() -> void:
 		score = cfg.start_score.duplicate()
 	kickoff(0)
 	_sfx("whistle")
+	if not cfg.has("start_clock"):
+		intro_t = 4.5
+		lbl_msg.text = "%s  ×  %s\n%s" % [cfg.teams[0].name, cfg.teams[1].name, ["أجواء مشمسة", "مباراة ليلية", "تحت المطر", "وقت الغروب"][weather]]
+	if cfg.get("derby", false):
+		say("مباراة قمة! المدرجات مولعة")
+
+func say(t: String) -> void:
+	comm.text = t
+	comm.visible = true
+	comm_t = 2.8
+
+func _build_weather(env: Environment) -> void:
+	var sun: DirectionalLight3D = get_children().filter(func(c): return c is DirectionalLight3D)[0]
+	match weather:
+		1:
+			env.background_color = Color("#04060f")
+			env.ambient_light_energy = 0.42
+			sun.light_color = Color("#dfe8ff")
+			sun.light_energy = 0.75
+		2:
+			env.background_color = Color("#2a3442")
+			env.ambient_light_energy = 0.55
+			sun.light_energy = 0.35
+			var rain := CPUParticles3D.new()
+			rain.amount = 900
+			rain.lifetime = 0.8
+			rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			rain.emission_box_extents = Vector3(45, 0.5, 30)
+			rain.direction = Vector3(0.1, -1, 0)
+			rain.spread = 2.0
+			rain.initial_velocity_min = 22.0
+			rain.initial_velocity_max = 26.0
+			rain.gravity = Vector3.ZERO
+			var drop := BoxMesh.new()
+			drop.size = Vector3(0.015, 0.5, 0.015)
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(0.75, 0.82, 0.95, 0.45)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			drop.material = m
+			rain.mesh = drop
+			rain.position = Vector3(0, 14, 0)
+			add_child(rain)
+		3:
+			env.background_color = Color("#c4693f")
+			sun.light_color = Color("#ffb27a")
+			sun.rotation_degrees = Vector3(-30, 55, 0)
+	# أبراج الإضاءة
+	for x in [-58.0, 58.0]:
+		for z in [-48.0, -30.0]:
+			_box(Vector3(0.6, 20, 0.6), Vector3(x, 10, z), Color("#3a4252"))
+			var lamp := _box(Vector3(5, 2.4, 0.4), Vector3(x, 20.5, z), Color("#f8fbff"))
+			var lm := StandardMaterial3D.new()
+			lm.albedo_color = Color("#f8fbff")
+			lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			lamp.material_override = lm
+
+func _confetti(pos: Vector3, c: Color) -> void:
+	for col in [c, Color("#ffd54a"), Color.WHITE]:
+		var p := CPUParticles3D.new()
+		p.one_shot = true
+		p.amount = 90
+		p.lifetime = 3.0
+		p.explosiveness = 0.85
+		p.direction = Vector3.UP
+		p.spread = 55.0
+		p.initial_velocity_min = 6.0
+		p.initial_velocity_max = 13.0
+		p.gravity = Vector3(0, -6, 0)
+		p.angle_max = 360.0
+		var q := BoxMesh.new()
+		q.size = Vector3(0.14, 0.02, 0.09)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		q.material = m
+		p.mesh = q
+		p.position = pos
+		add_child(p)
+		p.emitting = true
+		get_tree().create_timer(5.0).timeout.connect(p.queue_free)
+
+func _celebrate(delta: float) -> void:
+	celeb_t -= delta
+	for p in players:
+		var want := Vector3.ZERO
+		if is_instance_valid(scorer) and p.side == scorer.side and not p.keeper and p != scorer:
+			want = _to(p, scorer.position + Vector3(cos(p.home.z), 0, sin(p.home.z)) * 1.6, true)
+		p.vel = p.vel.move_toward(want, 25.0 * delta)
+		p.position += p.vel * delta
+		if p.vel.length() > 0.5:
+			p.facing = p.vel.normalized()
+		elif is_instance_valid(scorer) and p.side == scorer.side:
+			p.cheer = 0.2
+		p.animate(delta)
+	if is_instance_valid(scorer):
+		cam.fov = 24.0
+		var at := scorer.position
+		cam.position = cam.position.lerp(at + Vector3(0, 5.5, 17), minf(1.0, delta * 3.0))
+		cam.look_at(at + Vector3(0, 1, 0))
+	if celeb_t <= 0.0:
+		replay = history.duplicate()
+		replay_i = -20.0
 
 # ---------- العالم ----------
 func _box(size: Vector3, pos: Vector3, c: Color) -> MeshInstance3D:
@@ -139,7 +251,7 @@ func _build_world() -> void:
 	shadow = _ring(0.02, 0.22, Color(0, 0, 0, 0.45))
 	marker = _ring(0.5, 0.66, Color("#ffe14d"))
 	cam = Camera3D.new()
-	cam.fov = 33.0
+	cam.fov = 27.0
 	add_child(cam)
 	cam.position = Vector3(0, 19, 37)
 	cam.look_at(Vector3(0, 0, 0))
@@ -195,7 +307,7 @@ func _build_stands() -> void:
 		_box(Vector3(7.6, 1.0, 0.2), Vector3(-49.4 + i * 7.6, 0.5, -HW - 3.5), Color("#0e7a4a") if i % 2 == 0 else Color("#123a75"))
 		var l := Label3D.new()
 		l.text = "Az future studio"
-		l.font = load("res://fonts/DejaVuSans-Bold.ttf")
+		l.font = load("res://fonts/bold.tres")
 		l.font_size = 96
 		l.pixel_size = 0.0075
 		l.position = Vector3(-49.4 + i * 7.6, 0.5, -HW - 3.38)
@@ -215,6 +327,18 @@ func _layout(formation: String) -> Array:
 			out.append(Vector3(xs[line], 0, z))
 	return out
 
+const KITS := {"Barcelona": ["#a50044", "#1746a2", 1], "Juventus": ["#f4f4f4", "#141414", 1], "Internazionale": ["#0b4ea2", "#111111", 1],
+	"AC Milan": ["#c8102e", "#141414", 1], "Atlético de Madrid": ["#cb3524", "#f4f4f4", 1], "Athletic Club": ["#ee2523", "#f4f4f4", 1],
+	"Betis": ["#0a8f4e", "#f4f4f4", 1], "Newcastle": ["#1a1a1a", "#f4f4f4", 1], "Sporting Clube de Portugal": ["#00804b", "#f4f4f4", 2],
+	"الأرجنتين": ["#75c7f0", "#f4f4f4", 1], "Crystal Palace": ["#1b458f", "#c4122e", 1], "Southampton": ["#d71920", "#f4f4f4", 1],
+	"Sunderland": ["#eb172b", "#f4f4f4", 1], "Real Sociedad": ["#0067b1", "#f4f4f4", 1], "Monaco": ["#e63031", "#f4f4f4", 4], "الزمالك": ["#f4f4f4", "#c8102e", 3]}
+
+func kit_for(n: String) -> Array:
+	for k in KITS:
+		if k in n:
+			return KITS[k]
+	return []
+
 func _build_teams() -> void:
 	var c0 := Color(cfg.teams[0].color)
 	var c1 := Color(cfg.teams[1].color)
@@ -231,7 +355,12 @@ func _build_teams() -> void:
 			var kit: Color = [c0, c1][side]
 			if p.keeper:
 				kit = [Color("#c7f000"), Color("#ff5fa2")][side]
-			p.build(kit, Color("#17181c") if kit.get_luminance() > 0.5 else Color("#f2f2f2"))
+			var k := kit_for(t.name)
+			var second := Color(k[1]) if k else Color.WHITE
+			var pat: int = k[2] if k and not p.keeper else 0
+			if k and not p.keeper:
+				kit = Color(k[0])
+			p.build(kit, Color("#17181c") if kit.get_luminance() > 0.5 else Color("#f2f2f2"), false, second, pat)
 			p.home = spots[i] * Vector3(1.0 if side == 0 else -1.0, 1, 1)
 			p.number(int([1, 2, 4, 5, 3, 7, 8, 6, 11, 9, 10][i]), Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE)
 			add_child(p)
@@ -290,9 +419,33 @@ func kickoff(side: int) -> void:
 
 # ---------- الحلقة ----------
 func _physics_process(delta: float) -> void:
+	var cinematic := intro_t > 0.0 or celeb_t > 0.0 or replay.size() > 0 or done
+	pad.visible = not cinematic
+	radar.visible = not cinematic
+	lbl_score.text = "%s  %d - %d  %s    %d'" % [cfg.teams[0].name, score[0], score[1], cfg.teams[1].name, int(clock)]
 	_camera(delta)
 	if done:
 		return
+	if comm_t > 0.0:
+		comm_t -= delta
+		comm.visible = comm_t > 0.0
+	if intro_t > 0.0:
+		intro_t -= delta
+		for p in players:
+			p.animate(delta)
+		var t := 1.0 - intro_t / 4.5
+		cam.position = Vector3(lerpf(-30.0, 8.0, t), lerpf(3.5, 16.0, t), lerpf(22.0, 34.0, t))
+		cam.look_at(Vector3(lerpf(-12.0, 0.0, t), 1.0, 0))
+		if intro_t <= 0.0:
+			lbl_msg.text = ""
+			_sfx("whistle")
+		return
+	if celeb_t > 0.0:
+		_celebrate(delta)
+		return
+	if not late_said and clock >= 80.0:
+		late_said = true
+		say("الدقائق الأخيرة... كل حاجة ممكنة!")
 	if replay.size() > 0:
 		_replay_step(delta)
 		return
@@ -532,6 +685,7 @@ func _cross(p: Footballer, aim: Vector3) -> void:
 
 func shoot(p: Footballer, power: float, aim_z: float, finesse := false) -> void:
 	shots += 1
+	say(("تسديدة مقوسة من %s!" if finesse else "%s يسدد!") % p.data.name)
 	receiver = null
 	var goal := Vector3(HL * dir(p.side), 0, clampf(aim_z, -1, 1) * 3.0)
 	var err := (102.0 - attr(p, "shoot")) * 0.05 * (0.4 + power) * (0.55 if finesse else 1.0)
@@ -603,6 +757,8 @@ func _ball_step(delta: float) -> void:
 					break
 				if p == receiver:
 					completed += 1
+				if p.keeper and bvel.length() > 11.0:
+					say("تصدي رائع من %s!" % p.data.name)
 				owner_p = p
 				shield = 0.8
 				receiver = null
@@ -626,9 +782,12 @@ func _check_out() -> void:
 			_sfx("goal")
 			_sfx("whistle")
 			after_replay = 1 - att_side
-			replay = history.duplicate()
-			replay_i = -90.0
+			scorer = who if who and who.side == att_side else team(att_side)[-1]
+			celeb_t = 3.2
+			_confetti(Vector3(HL * s, 1.0, 0), Color(cfg.teams[att_side].color))
+			say("هدف! %s يهز الشباك" % scorer.data.name)
 		elif last_touch and last_touch.side == att_side:
+			say("الكرة خارج المرمى!")
 			_restart(1 - att_side, Vector3((HL - 5.5) * s, 0, 0), "ضربة مرمى", true)
 		else:
 			_restart(att_side, Vector3((HL - 0.5) * s, 0, (HW - 0.5) * signf(b.z + 0.001)), "ركنية", false)
@@ -677,6 +836,7 @@ func _free_kick(side: int, pos: Vector3, text: String) -> void:
 func _foul(bad: Footballer, victim: Footballer) -> void:
 	fouls[bad.side] += 1
 	_sfx("whistle")
+	say("تدخل من %s على %s" % [bad.data.name, victim.data.name])
 	var text := "خطأ"
 	if randf() < 0.2:
 		bad.data_cards = bad.data_cards + 1
@@ -734,7 +894,7 @@ func _replay_step(delta: float) -> void:
 		replay = []
 		history = []
 		lbl_msg.text = ""
-		cam.fov = 30.0
+		cam.fov = 27.0
 		kickoff(after_replay)
 		return
 	var f: Array = replay[i]
@@ -772,8 +932,8 @@ func _full_time() -> void:
 	finished.emit(score, my_goals)
 
 func _camera(delta: float) -> void:
-	if cam.fov != 30.0:
-		cam.fov = 30.0
+	if cam.fov != 27.0:
+		cam.fov = 27.0
 	var tx := clampf(ball.position.x, -40, 40)
 	var tz := ball.position.z * 0.55
 	var want := Vector3(tx, 19, tz + 33)
@@ -783,7 +943,7 @@ func _camera(delta: float) -> void:
 # ---------- الواجهة ----------
 func _label(size: int, anchor: int) -> Label:
 	var l := Label.new()
-	l.add_theme_font_override("font", load("res://fonts/DejaVuSans-Bold.ttf"))
+	l.add_theme_font_override("font", load("res://fonts/bold.tres"))
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_constant_override("outline_size", 8)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -810,7 +970,7 @@ func _build_hud() -> void:
 	lbl_name = _label(22, Control.PRESET_CENTER_BOTTOM)
 	lbl_name.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	name_tag = Label3D.new()
-	name_tag.font = load("res://fonts/DejaVuSans-Bold.ttf")
+	name_tag.font = load("res://fonts/bold.tres")
 	name_tag.font_size = 48
 	name_tag.outline_size = 14
 	name_tag.pixel_size = 0.009
@@ -826,6 +986,17 @@ func _build_hud() -> void:
 		crest.position = Vector2(1280 / 2.0, 8)
 		hud.add_child(crest)
 		crests.append(crest)
+	comm = _label(24, Control.PRESET_CENTER_TOP)
+	comm.position.y += 66
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color(0.02, 0.02, 0.05, 0.75)
+	cs.border_color = Color("#c8ff2e")
+	cs.border_width_bottom = 3
+	cs.set_corner_radius_all(8)
+	cs.content_margin_left = 18
+	cs.content_margin_right = 18
+	comm.add_theme_stylebox_override("normal", cs)
+	comm.visible = false
 	var quit := Button.new()
 	quit.text = "✕ إنهاء بالمحاكاة"
 	quit.position = Vector2(12, 62)

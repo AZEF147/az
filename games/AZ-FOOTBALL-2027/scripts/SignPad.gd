@@ -34,7 +34,7 @@ func clear() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#f6f3ea"))
 	draw_line(Vector2(40, size.y - 45), Vector2(size.x - 40, size.y - 45), Color("#8a8578"), 2.0)
-	draw_string(load("res://fonts/DejaVuSans.ttf"), Vector2(0, size.y - 14), "وقّع هنا بإصبعك", HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Color("#8a8578"))
+	draw_string(load("res://fonts/ui.tres"), Vector2(0, size.y - 14), "وقّع هنا بإصبعك", HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Color("#8a8578"))
 	for s in strokes:
 		if s.size() > 1:
 			draw_polyline(s, Color("#0b2a7a"), 4.0, true)
