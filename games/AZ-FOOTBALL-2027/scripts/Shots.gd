@@ -12,8 +12,33 @@ func snap(n: String) -> void:
 func run() -> void:
 	var ui = get_parent()
 	await snap("s01_menu")
-	ui.choose_club("player", 1)
-	await snap("s02_clubs")
+	ui.create_player()
+	await snap("s02_create")
+	ui.trial = {"pname": "أحمد", "pos": "FW", "nation": "مصر", "drill": 0, "goals": 0, "win": 0}
+	ui.choose_academy()
+	await snap("s16_academy")
+	ui.trial.academy = ui.ACADEMIES[0]
+	ui.academy_hub()
+	ui.play_drill()
+	var d = ui.match_node
+	await get_tree().create_timer(1.2).timeout
+	await snap("s17_drill")
+	d.set_physics_process(false)
+	var guard := 0
+	while not d.done and guard < 6000:
+		if d.owner_p == d.locked() and d.pause_t <= 0.0 and d.drill_t < 0.0:
+			d.shoot(d.locked(), 0.5, randf_range(-1, 1))
+		d._physics_process(1.0 / 60.0)
+		guard += 1
+	await get_tree().create_timer(3.0).timeout
+	print("DRILL goals=", ui.trial.drill, " step=", ui.trial.step)
+	ui.trial.step = 2
+	ui.trial.goals = 1
+	ui.academy_hub()
+	await snap("s18_report")
+	ui.trial.agent = 1
+	ui.show_trial_offers()
+	await snap("s19_offers")
 	var bar: int = Game.world.leagues[1].clubs.map(func(c): return c.name).find("FC Barcelona")
 	var n := Game.negotiation("first", 1, bar, 6, 3, 1, 58)
 	ui.negotiate(n, {"pname": "أحمد", "pos": "FW", "agent": 1})

@@ -38,7 +38,9 @@ var comm_t := 0.0
 var weather := 0 # 0 نهار، 1 ليل، 2 مطر، 3 غروب
 var late_said := false
 var curl := 0.0
-var crests: Array = []
+var bug: Control
+var drill_left := 0
+var drill_t := -1.0
 var skill_cd := 0.0
 var curl_dir := Vector3.ZERO
 var score := [0, 0]
@@ -50,7 +52,6 @@ var half := 1
 var done := false
 var cam: Camera3D
 var hud: CanvasLayer
-var lbl_score: Label
 var lbl_msg: Label
 var lbl_name: Label
 var marker: MeshInstance3D
@@ -69,13 +70,67 @@ func _ready() -> void:
 		for p in players:
 			p.home.x = -p.home.x
 		score = cfg.start_score.duplicate()
-	kickoff(0)
+	if cfg.get("drill", false):
+		for p in players.duplicate():
+			if not (p == locked() or (p.side == 1 and p.keeper)):
+				players.erase(p)
+				p.queue_free()
+		drill_left = 5
+		pad.hidden = ["pass", "through", "lob"]
+		clock = 0.0
+		_drill_reset()
+	else:
+		kickoff(0)
 	_sfx("whistle")
-	if not cfg.has("start_clock"):
+	if not cfg.has("start_clock") and not cfg.get("drill", false):
 		intro_t = 4.5
 		lbl_msg.text = "%s  ×  %s\n%s" % [cfg.teams[0].name, cfg.teams[1].name, ["أجواء مشمسة", "مباراة ليلية", "تحت المطر", "وقت الغروب"][weather]]
 	if cfg.get("derby", false):
 		say("مباراة قمة! المدرجات مولعة")
+
+func _drill_reset() -> void:
+	drill_t = -1.0
+	receiver = null
+	curl = 0.0
+	bvel = Vector3.ZERO
+	var me_p := locked()
+	for p in players:
+		p.vel = Vector3.ZERO
+		if p.keeper:
+			p.position = Vector3(HL - 1.5, 0, 0)
+			p.facing = Vector3.LEFT
+			p.cooldown = 0.0
+	me_p.position = Vector3(HL - randf_range(18.0, 26.0), 0, randf_range(-12.0, 12.0))
+	me_p.facing = Vector3.RIGHT
+	owner_p = me_p
+	ball.position = me_p.position + Vector3(0.55, 0.16, 0)
+	bug.note = "تمرين التسديد %d/5  •  أهداف %d" % [6 - drill_left, score[0]]
+	pause_t = 0.6
+
+func _drill_step(delta: float) -> void:
+	if drill_t < 0.0:
+		return
+	drill_t -= delta
+	var scored: bool = absf(ball.position.z) < GOAL_HW and ball.position.x > HL and ball.position.y < GOAL_H
+	var over: bool = scored or ball.position.x > HL or absf(ball.position.z) > HW or (owner_p != null and owner_p.keeper) or drill_t <= 0.0
+	if not over:
+		return
+	if scored:
+		score[0] += 1
+		my_goals += 1
+		_sfx("goal")
+		lbl_msg.text = "جووول!"
+	else:
+		lbl_msg.text = "ضاعت"
+	drill_left -= 1
+	if drill_left <= 0:
+		done = true
+		bug.note = "انتهى التمرين  •  أهداف %d من 5" % score[0]
+		await get_tree().create_timer(2.0).timeout
+		finished.emit(score, my_goals)
+		return
+	_drill_reset()
+	lbl_msg.text = ""
 
 func say(t: String) -> void:
 	comm.text = t
@@ -422,7 +477,9 @@ func _physics_process(delta: float) -> void:
 	var cinematic := intro_t > 0.0 or celeb_t > 0.0 or replay.size() > 0 or done
 	pad.visible = not cinematic
 	radar.visible = not cinematic
-	lbl_score.text = "%s  %d - %d  %s    %d'" % [cfg.teams[0].name, score[0], score[1], cfg.teams[1].name, int(clock)]
+	bug.score = score
+	bug.clock = clock
+	bug.half = half
 	_camera(delta)
 	if done:
 		return
@@ -456,7 +513,10 @@ func _physics_process(delta: float) -> void:
 		for p in players:
 			p.animate(delta)
 		return
-	clock += delta * 90.0 / (float(cfg.get("minutes", 4)) * 60.0)
+	if cfg.get("drill", false):
+		clock += delta / 60.0
+	else:
+		clock += delta * 90.0 / (float(cfg.get("minutes", 4)) * 60.0)
 	if half == 1 and clock >= 45.0:
 		_half_time()
 		return
@@ -484,12 +544,7 @@ func _physics_process(delta: float) -> void:
 	if owner_p:
 		poss[owner_p.side] += delta
 	_record()
-	lbl_score.text = "%s  %d - %d  %s    %d'" % [cfg.teams[0].name, score[0], score[1], cfg.teams[1].name, int(clock)]
 	radar.queue_redraw()
-	var mid := get_viewport().get_visible_rect().size.x / 2.0
-	var half_w := lbl_score.size.x / 2.0
-	crests[0].position.x = mid + half_w + 8
-	crests[1].position.x = mid - half_w - 62
 	name_tag.visible = owner_p != null
 	if owner_p:
 		name_tag.text = owner_p.data.name
@@ -506,6 +561,9 @@ func speed_of(p: Footballer, sprint: bool) -> float:
 func _human(p: Footballer) -> Vector3:
 	var d: Vector2 = pad.direction()
 	var v := Vector3(d.x, 0, d.y)
+	if cfg.get("drill", false):
+		for k in ["pass", "through", "lob"]:
+			pad.take(k)
 	if pad.take("pass"):
 		if owner_p == p:
 			do_pass(p, v)
@@ -685,6 +743,8 @@ func _cross(p: Footballer, aim: Vector3) -> void:
 
 func shoot(p: Footballer, power: float, aim_z: float, finesse := false) -> void:
 	shots += 1
+	if cfg.get("drill", false):
+		drill_t = 3.0
 	say(("تسديدة مقوسة من %s!" if finesse else "%s يسدد!") % p.data.name)
 	receiver = null
 	var goal := Vector3(HL * dir(p.side), 0, clampf(aim_z, -1, 1) * 3.0)
@@ -769,6 +829,9 @@ func _ball_step(delta: float) -> void:
 	_check_out()
 
 func _check_out() -> void:
+	if cfg.get("drill", false):
+		_drill_step(get_physics_process_delta_time())
+		return
 	var b := ball.position
 	if absf(b.x) > HL:
 		var s := signf(b.x)
@@ -959,12 +1022,9 @@ func _build_hud() -> void:
 	add_child(hud)
 	pad = load("res://scripts/TouchPad.gd").new()
 	hud.add_child(pad)
-	lbl_score = _label(28, Control.PRESET_CENTER_TOP)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.07, 0.12, 0.88)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(8)
-	lbl_score.add_theme_stylebox_override("normal", sb)
+	bug = load("res://scripts/ScoreBug.gd").new()
+	bug.setup(cfg.teams[0], cfg.teams[1])
+	hud.add_child(bug)
 	lbl_msg = _label(54, Control.PRESET_CENTER)
 	lbl_msg.grow_vertical = Control.GROW_DIRECTION_BOTH
 	lbl_name = _label(22, Control.PRESET_CENTER_BOTTOM)
@@ -981,13 +1041,8 @@ func _build_hud() -> void:
 	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	radar.draw.connect(_draw_radar)
 	hud.add_child(radar)
-	for side in 2:
-		var crest := Crest.make(cfg.teams[side].name, cfg.teams[side].color, 54)
-		crest.position = Vector2(1280 / 2.0, 8)
-		hud.add_child(crest)
-		crests.append(crest)
 	comm = _label(24, Control.PRESET_CENTER_TOP)
-	comm.position.y += 66
+	comm.position.y += 4
 	var cs := StyleBoxFlat.new()
 	cs.bg_color = Color(0.02, 0.02, 0.05, 0.75)
 	cs.border_color = Color("#c8ff2e")
@@ -999,7 +1054,7 @@ func _build_hud() -> void:
 	comm.visible = false
 	var quit := Button.new()
 	quit.text = "✕ إنهاء بالمحاكاة"
-	quit.position = Vector2(12, 62)
+	quit.position = Vector2(22, 92)
 	quit.focus_mode = Control.FOCUS_NONE
 	quit.pressed.connect(_skip)
 	hud.add_child(quit)
@@ -1021,6 +1076,9 @@ func _skip() -> void:
 		return
 	done = true
 	replay = []
+	if cfg.get("drill", false):
+		finished.emit(score, my_goals)
+		return
 	var left := clampf(1.0 - clock / 90.0, 0.0, 1.0)
 	var s := Game.sim_score(Game.team_rating(cfg.teams[0].squad), Game.team_rating(cfg.teams[1].squad))
 	finished.emit([score[0] + roundi(s[0] * left), score[1] + roundi(s[1] * left)], my_goals)

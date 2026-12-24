@@ -6,6 +6,7 @@ var stick_origin := Vector2.ZERO
 var stick_vec := Vector2.ZERO
 var touches := {}
 var tapped := {}
+var hidden: Array = []
 var shot_start := -1.0
 var shot_power := -1.0
 var font: Font = load("res://fonts/bold.tres")
@@ -17,12 +18,15 @@ func _ready() -> void:
 ## المفتاح: [المركز، نصف القطر، النص، اللون]
 func buttons() -> Dictionary:
 	var s := size
-	return {"shoot": [s + Vector2(-112, -128), 76.0, "تسديد", Color("#ff3d81")],
+	var all := {"shoot": [s + Vector2(-112, -128), 76.0, "تسديد", Color("#ff3d81")],
 		"pass": [s + Vector2(-268, -80), 62.0, "تمرير", Color("#27e0ff")],
 		"through": [s + Vector2(-252, -232), 52.0, "بينية", Color("#c8ff2e")],
 		"lob": [s + Vector2(-100, -290), 52.0, "عرضية", Color("#ffb020")],
 		"sprint": [s + Vector2(-398, -82), 54.0, "R1 جري", Color("#f4f6ff")],
 		"r2": [s + Vector2(-390, -212), 50.0, "R2 مهارة", Color("#a46bff")]}
+	for k in hidden:
+		all.erase(k)
+	return all
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:

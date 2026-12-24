@@ -8,7 +8,6 @@ var cup := {}
 var last_note := ""
 var match_node: Node3D
 var scene3d: Control
-var new_nation := "مصر"
 
 const ACCENT := Color("#c8ff2e")
 const CYAN := Color("#27e0ff")
@@ -211,7 +210,7 @@ func main_menu() -> void:
 	if Game.load_career():
 		club_button(box, Game.my_club(), "متابعة المسيرة — " + Game.my_club().name, hub)
 	var g := grid(4)
-	tile(g, "مسيرة لاعب", "player", func(): choose_league("player"), 250)
+	tile(g, "مسيرة لاعب", "player", create_player, 250)
 	tile(g, "مسيرة مدرب", "manager", func(): choose_league("manager"), 250, CYAN)
 	tile(g, "كأس العالم", "cup", choose_nation, 250, GOLD)
 	tile(g, "مباراة ودية", "ball", friendly, 250, PINK)
@@ -229,15 +228,18 @@ func choose_club(role: String, li: int) -> void:
 	var clubs: Array = Game.world.leagues[li].clubs
 	for i in clubs.size():
 		club_button(g, clubs[i], "%s  (%d)" % [clubs[i].name, clubs[i].str], func():
-			if role == "player":
-				create_player(li, i)
-			else:
-				Game.new_career("manager", li, i, "", "")
-				hub())
+			Game.new_career("manager", li, i, "", "")
+			hub())
 	button("رجوع", func(): choose_league(role))
 
-func create_player(li: int, ci: int) -> void:
-	screen("اصنع لاعبك", "تبدأ ناشئاً عمره 17 سنة وتقييمه 58 — الطريق طويل", Game.world.leagues[li].clubs[ci])
+const ACADEMIES := [
+	{"name": "أكاديمية AZ للمواهب", "color": "#1f9d55", "attr": "dribble", "info": "تركيز على المهارة والمراوغة"},
+	{"name": "أكاديمية نجوم النيل", "color": "#c8102e", "attr": "shoot", "info": "مدرسة هدافين"},
+	{"name": "أكاديمية المستقبل", "color": "#1746a2", "attr": "pace", "info": "لياقة وسرعة"}]
+var trial := {}
+
+func create_player() -> void:
+	screen("اصنع لاعبك", "عمرك 17 سنة ومفيش نادي لسه. ابدأ من أكاديمية وخلّي الكشافين يشوفوك")
 	var name_edit := LineEdit.new()
 	name_edit.placeholder_text = "اسم اللاعب"
 	name_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -254,11 +256,123 @@ func create_player(li: int, ci: int) -> void:
 	for pos in ["FW", "MF", "DF"]:
 		button(Game.POS_AR[pos], func():
 			var n := name_edit.text.strip_edges()
-			new_nation = nats[pick.i]
-			choose_agent(li, ci, n if n else "لاعب AZ", pos), g)
-	button("رجوع", func(): choose_club("player", li))
+			trial = {"pname": n if n else "لاعب AZ", "pos": pos, "nation": nats[pick.i], "drill": 0, "goals": 0, "win": 0}
+			choose_academy(), g)
+	button("رجوع", main_menu)
 
-func choose_agent(li: int, ci: int, pname: String, pos: String) -> void:
+func choose_academy() -> void:
+	screen("اختر الأكاديمية", "هتتمرن فيها وتلعب مباراة اختبار قدام الكشافين")
+	var g := grid(3)
+	for a in ACADEMIES:
+		var v := card(g)
+		var cr := Crest.make(a.name, a.color, 90)
+		cr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(cr)
+		label(v, a.name, 24, GOLD)
+		label(v, a.info, 18, MUTED)
+		primary(button("انضم", func():
+			trial.academy = a
+			academy_hub(), v))
+	button("رجوع", create_player)
+
+func academy_hub() -> void:
+	var a: Dictionary = trial.academy
+	screen(a.name, "%s • %s • 17 سنة" % [trial.pname, Game.POS_AR[trial.pos]], a)
+	var v := card(box)
+	var step: int = trial.get("step", 0)
+	if step == 0:
+		label(v, "المدرب: ورّيني تسديدك. خمس كرات قدام الحارس.", 26)
+		label(v, "حرّك بالعصا، واضغط مطوّل على «تسديد» للقوة. R2 مع التسديد = مقوسة.", 19, MUTED)
+		primary(button("ابدأ تمرين التسديد", play_drill, v))
+		button("تخطي (محاكاة)", func():
+			trial.drill = randi_range(1, 4)
+			trial.step = 1
+			academy_hub(), v)
+	elif step == 1:
+		label(v, "نتيجة التمرين: %d من 5" % trial.drill, 28, ACCENT)
+		label(v, "دلوقتي مباراة الاختبار. فيه كشافين من أندية كتير في المدرج.", 22)
+		primary(button("العب مباراة الاختبار", play_trial, v))
+		button("تخطي (محاكاة)", func():
+			trial.goals = 1 if randf() < 0.4 else 0
+			trial.win = randi() % 2
+			trial.step = 2
+			academy_hub(), v)
+	else:
+		var total := scout_score()
+		label(v, "تقرير الكشافين", 30, GOLD)
+		label(v, "التمرين %d/5  •  أهدافك في الاختبار %d" % [trial.drill, trial.goals], 22)
+		label(v, "التقييم: " + ("موهبة استثنائية! الكبار بيتخانقوا عليك" if total >= 7 else ("موهبة واعدة" if total >= 4 else "محتاج شغل، بس فيه أندية مستعدة تديك فرصة")), 24, ACCENT)
+		primary(button("اختر وكيل أعمالك وشوف العروض", choose_agent, v))
+
+func scout_score() -> int:
+	return trial.drill + trial.goals * 2 + trial.win
+
+func _academy_team(a: Dictionary, mine: bool) -> Dictionary:
+	var sq := Game.squad_from([], 70)
+	if mine:
+		sq[{"DF": 4, "MF": 8, "FW": 10}[trial.pos]] = {"name": trial.pname, "pos": trial.pos, "rating": 64, "age": 17, "me": true,
+			"pace": 66, "shoot": 64, "pass": 62, "dribble": 66}
+	return {"name": a.name, "color": a.color, "squad": sq}
+
+func play_drill() -> void:
+	start_match({"teams": [_academy_team(trial.academy, true), _academy_team({"name": "الحارس", "color": "#444b66"}, false)],
+		"human": 0, "lock": true, "drill": true, "weather": 0}, func(s, _g):
+		trial.drill = s[0]
+		trial.step = 1
+		academy_hub())
+
+func play_trial() -> void:
+	var other: Dictionary = Game.pick(ACADEMIES.filter(func(x): return x.name != trial.academy.name))
+	start_match({"teams": [_academy_team(trial.academy, true), _academy_team(other, false)], "human": 0, "lock": true, "minutes": 3}, func(s, g):
+		trial.goals = g
+		trial.win = 1 if s[0] > s[1] else 0
+		trial.step = 2
+		academy_hub())
+
+## عروض الأندية حسب أدائك (تتولد مرة واحدة)
+func trial_offers() -> Array:
+	if trial.has("offers"):
+		return trial.offers
+	var total := scout_score()
+	var lo: int = 62 if total < 4 else (69 if total < 7 else 76)
+	var pool := []
+	var local := []
+	var nation_en: Array = Game.world.nations.filter(func(x): return x.name == trial.nation).map(func(x): return x.en)
+	for li in Game.world.leagues.size():
+		var lg: Dictionary = Game.world.leagues[li]
+		for ci in lg.clubs.size():
+			var st := int(lg.clubs[ci].str)
+			if st >= lo and st <= lo + 9:
+				pool.append([li, ci])
+			if lg.country in nation_en and st <= lo + 12:
+				local.append([li, ci])
+	pool.shuffle()
+	local.shuffle()
+	var chosen: Array = local.slice(0, 1) + pool.slice(0, 3 if total < 4 else 4)
+	trial.offers = []
+	for o in chosen:
+		var st := int(Game.world.leagues[o[0]].clubs[o[1]].str)
+		trial.offers.append({"league": o[0], "club": o[1], "wage": maxi(3, (st - 58) / 3 + total / 2), "years": randi_range(2, 4)})
+	return trial.offers
+
+func show_trial_offers() -> void:
+	screen("العروض وصلت!", "اختار بعناية: النادي الكبير دكّته طويلة، والصغير يديك دقايق أكتر")
+	var list := trial_offers()
+	if list.is_empty():
+		text("كل العروض اتسحبت. الكشافين هيرجعوا يشوفوك.", 24, MUTED)
+		primary(button("اختبار جديد", func():
+			trial.step = 0
+			trial.erase("offers")
+			academy_hub()))
+	for o in list:
+		var lg: Dictionary = Game.world.leagues[o.league]
+		var club: Dictionary = lg.clubs[o.club]
+		club_button(box, club, "%s (%s) — تقييم %d — %d ألف أسبوعياً — %d سنوات" % [club.name, lg.name, club.str, o.wage, o.years], func():
+			if not o.has("nego"):
+				o.nego = Game.negotiation("first", o.league, o.club, o.wage, o.years, trial.agent, 60)
+			negotiate(o.nego, trial))
+
+func choose_agent() -> void:
 	screen("اختر وكيل أعمالك", "الوكيل يفاوض عنك ويجيب العروض وياخد نسبة")
 	var g := grid(3)
 	for i in Game.AGENTS.size():
@@ -268,9 +382,10 @@ func choose_agent(li: int, ci: int, pname: String, pos: String) -> void:
 		label(v, a.info, 19, MUTED)
 		label(v, "العمولة %d%%  •  التفاوض %s" % [a.fee, "★".repeat(a.skill)], 20)
 		button("وقّع معه", func():
-			var n := Game.negotiation("first", li, ci, 6, 3, i, 58)
-			negotiate(n, {"pname": pname, "pos": pos, "agent": i}), v)
-	button("رجوع", func(): create_player(li, ci))
+			trial.agent = i
+			trial.erase("offers")
+			show_trial_offers(), v)
+	button("رجوع", academy_hub)
 
 # ---------- المفاوضات والتوقيع ----------
 func negotiate(n: Dictionary, newp := {}, msg := "") -> void:
@@ -297,7 +412,8 @@ func negotiate(n: Dictionary, newp := {}, msg := "") -> void:
 		elif r.result == "walk":
 			screen("انتهت المفاوضات", r.msg)
 			if newp.has("agent"):
-				button("اختر نادي تاني", func(): choose_league("player"))
+				newp.offers = newp.get("offers", []).filter(func(o): return not (o.league == n.league and o.club == n.club))
+				button("باقي العروض", show_trial_offers)
 			else:
 				Game.career.offers = Game.career.offers.filter(func(o): return not (int(o.league) == int(n.league) and int(o.club) == int(n.club)))
 				Game.save()
@@ -306,7 +422,7 @@ func negotiate(n: Dictionary, newp := {}, msg := "") -> void:
 			negotiate(n, newp, r.msg), g)
 	button("انسحاب", func():
 		if newp.has("agent"):
-			choose_agent(n.league, n.club, newp.pname, newp.pos)
+			show_trial_offers()
 		else:
 			offers(), g)
 
@@ -335,7 +451,11 @@ func signing(n: Dictionary, newp: Dictionary) -> void:
 		if newp.has("agent"):
 			Game.new_career("player", n.league, n.club, newp.pname, newp.pos)
 			Game.career.agent = newp.agent
-			Game.career.nation = new_nation
+			Game.career.nation = newp.get("nation", "مصر")
+			if newp.has("academy"):
+				Game.me()[newp.academy.attr] += 4
+				Game.recalc()
+				Game.news("تخرجت من %s ووقّعت أول عقد احترافي" % newp.academy.name)
 		Game.sign_contract(n)
 		hub(), g)
 	button("مسح التوقيع", pad.clear, g)
