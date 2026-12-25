@@ -15,6 +15,9 @@ func run() -> void:
 		await balance(ui)
 		get_tree().quit()
 		return
+	await get_tree().create_timer(1.4).timeout
+	await snap("s00a_intro")
+	await get_tree().create_timer(2.6).timeout
 	await snap("s00_title")
 	ui.main_menu()
 	await snap("s01_menu")

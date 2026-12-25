@@ -213,33 +213,10 @@ func club_button(parent: Node, club: Dictionary, t: String, cb: Callable) -> voi
 # ---------- القوائم ----------
 func title_screen() -> void:
 	_clear()
-	var bg := Look.make("title", ACCENT)
-	bg.theme = theme
-	layer.add_child(bg)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var v := VBoxContainer.new()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 0)
-	bg.add_child(v)
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var heavy: Font = load("res://fonts/bold.tres")
-	for line in [["AZ FUTURE STUDIO", 22, CYAN], ["AZ FOOTBALL", 82, Color.WHITE], ["2027", 90, ACCENT]]:
-		var l := label(v, line[0], line[1], line[2])
-		l.add_theme_font_override("font", heavy)
-		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-		l.add_theme_constant_override("shadow_offset_y", 6)
-	var tap := label(v, "◀  اضغط للبدء  ▶", 30, Color.WHITE)
-	var tw := tap.create_tween().set_loops()
-	tw.tween_property(tap, "modulate:a", 0.25, 0.7)
-	tw.tween_property(tap, "modulate:a", 1.0, 0.7)
-	var all := Button.new()
-	all.flat = true
-	all.focus_mode = Control.FOCUS_NONE
-	for st in ["normal", "hover", "pressed"]:
-		all.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	bg.add_child(all)
-	all.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	all.pressed.connect(main_menu)
+	var intro := Intro.new()
+	intro.theme = theme
+	layer.add_child(intro)
+	intro.start.connect(main_menu)
 
 func main_menu() -> void:
 	screen("القائمة الرئيسية", "AZ FOOTBALL 2027")
