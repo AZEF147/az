@@ -16,9 +16,19 @@ const YOUTH_L := ["Junior", "Silva", "Martin", "Hassan", "Costa", "Rossi", "Webe
 
 var world: Dictionary
 var career := {}
+var settings := {"btn": 1.0}
+const SETTINGS := "user://settings.cfg"
+
+func save_settings() -> void:
+	var f := FileAccess.open(SETTINGS, FileAccess.WRITE)
+	f.store_var(settings)
 
 func _ready() -> void:
 	world = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
+	if FileAccess.file_exists(SETTINGS):
+		var d = FileAccess.open(SETTINGS, FileAccess.READ).get_var()
+		if d is Dictionary:
+			settings.merge(d, true)
 
 func pick(a: Array):
 	return a[randi() % a.size()]
@@ -175,6 +185,8 @@ func selection() -> String:
 		return "out"
 	if career.get("injury", 0) > 0:
 		return "out"
+	if starter() and career.get("energy", 100) < 45:
+		return "bench" # المدرب بيريحك
 	if starter():
 		return "start"
 	return "bench" if career.trust >= 22 else "out"
@@ -355,11 +367,14 @@ func _player_after(res: int, goals: int, minutes: int) -> String:
 	var m := me()
 	m.money += int(m.wage * (100 - AGENTS[career.agent].fee) / 100.0)
 	career.season_goals += goals
+	# المباراة بتستهلك طاقة، والأسبوع بيرجع جزء منها
+	var tired: float = 1.0 + maxf(0.0, 60.0 - career.energy) / 30.0
+	career.energy = clampi(career.energy - roundi(minutes * 0.34) + 24, 5, 100)
 	career.fans = clampi(career.fans + goals * 2 + (1 if res > 0 and minutes > 0 else 0), 0, 100)
 	if career.injury > 0:
 		career.injury -= 1
 		return "ما زلت مصاباً. متبقي %d مباريات." % career.injury
-	if randf() < (0.5 if "iron" in career.traits else 1.0) * [0.008, 0.02, 0.05][career.plan] * (1.0 if minutes > 0 else 0.4) * (0.5 if "physio" in career.items else 1.0):
+	if randf() < tired * (0.5 if "iron" in career.traits else 1.0) * [0.008, 0.02, 0.05][career.plan] * (1.0 if minutes > 0 else 0.4) * (0.5 if "physio" in career.items else 1.0):
 		career.injury = randi_range(1, 5)
 		news("إصابة! غياب %d مباريات" % career.injury)
 	if minutes <= 0:
@@ -464,6 +479,8 @@ func apply(fx: Dictionary) -> String:
 					me().xp = maxi(0, me().xp + v)
 			"budget":
 				career.budget = maxi(0, career.budget + v)
+			"energy":
+				career.energy = clampi(career.energy + v, 5, 100)
 			"injury":
 				career.injury += v
 			"risk":

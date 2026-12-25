@@ -23,8 +23,7 @@ func _draw() -> void:
 	var beard := r.randi() % 3
 	var wide := r.randf_range(0.9, 1.1)
 	var p := func(x: float, y: float) -> Vector2: return Vector2(x, y) * s
-	draw_rect(Rect2(0, 0, s, s), Color("#101a45"))
-	draw_colored_polygon(PackedVector2Array([p.call(0.55, 0), p.call(0.85, 0), p.call(0.45, 1), p.call(0.15, 1)]), Color(shirt, 0.35))
+	draw_circle(p.call(0.5, 0.5), s * 0.5, Color.from_hsv(r.randf(), 0.45, 0.42), true, -1.0, true)
 	# القميص والرقبة
 	draw_colored_polygon(PackedVector2Array([p.call(0.1, 1), p.call(0.19, 0.8), p.call(0.38, 0.72), p.call(0.62, 0.72), p.call(0.81, 0.8), p.call(0.9, 1)]), shirt)
 	draw_rect(Rect2(p.call(0.42, 0.58), p.call(0.16, 0.18)), skin.darkened(0.12))
@@ -63,5 +62,9 @@ func _draw() -> void:
 		draw_circle(e, s * 0.026, Color.WHITE)
 		draw_circle(e, s * 0.015, Color("#20140c"))
 		draw_line(p.call(0.5 + side * 0.04, 0.385), p.call(0.5 + side * 0.125, 0.38), hair.darkened(0.2), s * 0.018)
+	for side in [-1.0, 1.0]:
+		draw_circle(p.call(0.5 + side * 0.075, 0.423), s * 0.006, Color.WHITE)
+		draw_circle(p.call(0.5 + side * 0.12, 0.52), s * 0.035, Color(1.0, 0.45, 0.4, 0.16), true, -1.0, true)
+	draw_polyline(head + PackedVector2Array([head[0]]), skin.darkened(0.18), s * 0.008, true)
 	draw_polyline(PackedVector2Array([p.call(0.5, 0.45), p.call(0.48, 0.53), p.call(0.515, 0.535)]), skin.darkened(0.25), s * 0.012)
 	draw_line(p.call(0.45, 0.59), p.call(0.55, 0.588), Color("#8e3f38"), s * 0.018)

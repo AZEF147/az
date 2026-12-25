@@ -11,6 +11,10 @@ func snap(n: String) -> void:
 
 func run() -> void:
 	var ui = get_parent()
+	if "--balance" in OS.get_cmdline_user_args():
+		await balance(ui)
+		get_tree().quit()
+		return
 	await snap("s00_title")
 	ui.main_menu()
 	await snap("s01_menu")
@@ -63,6 +67,28 @@ func run() -> void:
 	await snap("s07_hub")
 	ui.activities()
 	await snap("s27_week")
+	ui.phone()
+	await snap("s33_phone")
+	ui.play_career()
+	var sm = ui.match_node
+	sm.intro_t = 0.0
+	sm.pause_t = 0.0
+	var shot_i := 34
+	for type in ["corner", "free", "throw", "penalty"]:
+		var sd: int = sm.human_side()
+		var at: Vector3 = {"corner": Vector3((sm.HL - 0.3) * sm.dir(sd), 0, -(sm.HW - 0.3)), "free": Vector3((sm.HL - 23.0) * sm.dir(sd), 0, 4), "throw": Vector3(10, 0, sm.HW + 0.25), "penalty": Vector3((sm.HL - 11.0) * sm.dir(sd), 0, 0)}[type]
+		sm.ball.position = at
+		sm._set_piece(type, sd, at)
+		await get_tree().create_timer(1.0 if type == "throw" else 2.6).timeout
+		await snap("s%d_%s" % [shot_i, type])
+		shot_i += 1
+	sm._foul(sm.team(1 - sm.human_side())[5], sm.locked())
+	sm._show_card(Color("#ffd400"))
+	await get_tree().create_timer(0.7).timeout
+	await snap("s38_card")
+	sm.queue_free()
+	ui.match_node = null
+	ui.screen("x")
 	ui.market()
 	await snap("s28_market")
 	ui.m_filter.q = "mbappe"
@@ -181,3 +207,37 @@ func run() -> void:
 	await get_tree().create_timer(5.0).timeout
 	print("INTL caps=", Game.career.caps)
 	get_tree().quit()
+
+## إحصاء سريع لواقعية المباريات
+func balance(ui) -> void:
+	var tot := {}
+	for n in 12:
+		var nations: Array = Game.world.nations
+		ui.screen("x")
+		ui.start_match({"teams": [ui.nation_team(nations[n % 8]), ui.nation_team(nations[(n + 3) % 8])], "human": 0, "minutes": 5, "auto": true, "weather": 0}, func(_s, _g): pass)
+		var m = ui.match_node
+		m.intro_t = 0.0
+		m.set_physics_process(false)
+		var types := {}
+		var last := {}
+		var f := 0
+		var stuck := 0.0
+		while not m.done and f < 60000:
+			if m.celeb_t > 0.0:
+				m.celeb_t = 0.0
+				m.replay = []
+				m.history = []
+				m.kickoff(m.after_replay)
+			m._physics_process(1.0 / 60.0)
+			if not m.sp.is_empty() and m.sp != last:
+				types[m.sp.type] = types.get(m.sp.type, 0) + 1
+			last = m.sp
+			f += 1
+		for k in types:
+			tot[k] = tot.get(k, 0) + types[k]
+		for k in [["goals", m.score[0] + m.score[1]], ["shots", m.shots], ["on", m.on_target], ["saves", m.saves], ["fouls", m.fouls[0] + m.fouls[1]], ["done", int(m.done)]]:
+			tot[k[0]] = tot.get(k[0], 0) + k[1]
+		m.queue_free()
+		await get_tree().process_frame
+		ui.match_node = null
+	print("BALANCE per 12 matches ", tot)

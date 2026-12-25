@@ -18,7 +18,8 @@ static func fresh_stats() -> Dictionary:
 static func ensure() -> void:
 	var c: Dictionary = Game.career
 	var d := {"season_plan": "", "stats": fresh_stats(), "acted": "", "traits": [], "sponsor": {}, "captain": false,
-		"free": [], "gone": [], "loaned": [], "loan_from": [], "contacted": ""}
+		"free": [], "gone": [], "loaned": [], "loan_from": [], "contacted": "",
+		"energy": 100, "posted": "", "followers": 1200}
 	for k in d:
 		if not c.has(k):
 			c[k] = d[k]
@@ -93,9 +94,9 @@ static func claim() -> void:
 
 # ---------- نشاط الأسبوع ----------
 const ACTIVITIES := [
-	{"id": "train", "name": "حصة فنية", "info": "خبرة أكتر", "stat": "train", "fx": {"xp": 25}},
-	{"id": "gym", "name": "صالة الجيم", "info": "خبرة مع مخاطرة إجهاد", "stat": "train", "fx": {"xp": 40, "morale": -3}},
-	{"id": "rest", "name": "راحة واستشفاء", "info": "معنويات وتعافي", "stat": "rest", "fx": {"morale": 6}},
+	{"id": "train", "name": "حصة فنية", "info": "خبرة أكتر", "stat": "train", "fx": {"xp": 25, "energy": -6}},
+	{"id": "gym", "name": "صالة الجيم", "info": "خبرة مع مخاطرة إجهاد", "stat": "train", "fx": {"xp": 40, "morale": -3, "energy": -12}},
+	{"id": "rest", "name": "راحة واستشفاء", "info": "ترجع طاقتك", "stat": "rest", "fx": {"energy": 30, "morale": 4}},
 	{"id": "video", "name": "تحليل الفيديو", "info": "المدرب يلاحظ", "stat": "video", "fx": {"trust": 3, "xp": 8}},
 	{"id": "media", "name": "لقاء تليفزيوني", "info": "جماهيرية", "stat": "media", "fx": {"fans": 4, "trust": -1}},
 	{"id": "charity", "name": "زيارة خيرية", "info": "جماهيرية ومعنويات", "stat": "media", "fx": {"fans": 3, "morale": 3}},

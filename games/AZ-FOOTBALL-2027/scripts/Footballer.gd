@@ -21,6 +21,36 @@ var _t := 0.0
 var _kick := 0.0
 var _skill := 0.0
 var cheer := 0.0
+var energy := 100.0
+var hold_up := 0.0 # رمية تماس
+var hold_one := 0.0 # الحكم يرفع الكارت
+var _jump := 0.0
+var _slide := 0.0
+var _fall := 0.0
+var _dive := 0.0
+var _dive_side := 1.0
+
+func jump() -> void:
+	_jump = 0.55
+
+func slide() -> void:
+	_slide = 0.55
+
+func fall() -> void:
+	_fall = 1.6
+
+func dive(s: float) -> void:
+	_dive = 0.8
+	_dive_side = signf(s + 0.001)
+
+func busy() -> bool:
+	return _slide > 0.0 or _fall > 0.0 or _dive > 0.0
+
+func sliding() -> bool:
+	return _slide > 0.0
+
+func jumping() -> bool:
+	return _jump > 0.0
 
 static func mat(c: Color) -> StandardMaterial3D:
 	if not _cache.has(c):
@@ -163,7 +193,7 @@ func _lp(parent: Node3D, mesh: Mesh, pos := Vector3.ZERO, shadow := true) -> Mes
 
 ## detail: وجه كامل وبدلة (للمقابلات)
 func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, pattern := 0) -> void:
-	var skin: Color = [Color("#f2c9a5"), Color("#d7a073"), Color("#a8714a"), Color("#6e4630")][randi() % 4]
+	var skin: Color = [Color("#f6d0ae"), Color("#eab98f"), Color("#d39a6c"), Color("#b57c52"), Color("#8a5a3b"), Color("#63402a")][randi() % 6]
 	var hair: Color = [Color("#14100e"), Color("#3b2416"), Color("#8a6428"), Color("#1d1612"), Color("#c9a45c")][randi() % 5]
 	var trim := Color("#ffffff") if shirt.get_luminance() < 0.6 else Color("#16213a")
 	var sleeve := second if pattern == 4 else shirt
@@ -200,6 +230,14 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 			_part(_head, _sphere(0.016), Color("#f4f4f4"), Vector3(0.098, 0.012, 0.036 * s))
 			_part(_head, _sphere(0.009), Color("#1a1a1a"), Vector3(0.11, 0.012, 0.036 * s))
 			_part(_head, _cube(Vector3(0.014, 0.011, 0.042)), hair, Vector3(0.105, 0.042, 0.038 * s))
+	if not detail: # ملامح الوجه
+		for s in [-1.0, 1.0]:
+			_part(_head, _sphere(0.017), Color("#f4f4f4"), Vector3(0.097, 0.012, 0.037 * s), Vector3(0.6, 0.8, 1))
+			_part(_head, _sphere(0.01), Color("#17120e"), Vector3(0.108, 0.012, 0.037 * s))
+			_part(_head, _cube(Vector3(0.012, 0.012, 0.044)), hair, Vector3(0.105, 0.042, 0.039 * s))
+		_part(_head, _sphere(0.019), skin.darkened(0.08), Vector3(0.11, -0.02, 0), Vector3(0.9, 1.3, 0.9))
+		_part(_head, _cube(Vector3(0.012, 0.012, 0.046)), Color("#8e3f38"), Vector3(0.097, -0.065, 0))
+		scale = Vector3.ONE * randf_range(0.96, 1.06)
 	if detail:
 		_part(_head, _sphere(0.02), skin, Vector3(0.11, -0.022, 0), Vector3(0.9, 1.35, 0.9))
 		_part(_head, _cube(Vector3(0.012, 0.011, 0.05)), Color("#96463f"), Vector3(0.096, -0.066, 0))
@@ -289,3 +327,37 @@ func animate(delta: float) -> void:
 		_body.position.y = absf(sin(_t * 2.2)) * 0.28
 		_t += delta * 3.0
 	rotation.y = lerp_angle(rotation.y, atan2(-facing.z, facing.x), minf(1.0, delta * 12.0))
+	_body.rotation.x = 0.0
+	if hold_up > 0.0:
+		hold_up -= delta
+		for i in 2:
+			_arms[i].rotation.z = 2.9
+			_elbows[i].rotation.z = 0.5
+	if hold_one > 0.0:
+		hold_one -= delta
+		_arms[1].rotation.z = 3.0
+		_elbows[1].rotation.z = 0.0
+	if _jump > 0.0:
+		_jump -= delta
+		_body.position.y = sin(clampf(1.0 - _jump / 0.55, 0.0, 1.0) * PI) * 0.55
+		for i in 2:
+			_knees[i].rotation.z = -0.6
+	if _slide > 0.0:
+		_slide -= delta
+		_body.rotation.z = 1.15
+		_body.position.y = -0.3
+		_legs[0].rotation.z = 0.5
+		_legs[1].rotation.z = 0.2
+	if _fall > 0.0:
+		_fall -= delta
+		var k := clampf((1.6 - _fall) * 5.0, 0.0, 1.0) * clampf(_fall * 3.0, 0.0, 1.0)
+		_body.rotation.z = -1.5 * k
+		_body.position.y = 0.18 * k
+	if _dive > 0.0:
+		_dive -= delta
+		var k := sin(clampf(1.0 - _dive / 0.8, 0.0, 1.0) * PI)
+		_body.rotation.x = 1.35 * k * _dive_side
+		_body.position.y = 0.55 * k
+		for i in 2:
+			_arms[i].rotation.z = 2.8
+			_elbows[i].rotation.z = 0.1
