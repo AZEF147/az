@@ -16,14 +16,8 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	if icon == "bg":
-		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)]),
-			PackedColorArray([Color("#0c0a1c"), Color("#2a1458"), Color("#090814"), Color("#06121c")]))
-		for i in 14: # توهج ناعم
-			draw_circle(Vector2(w * 0.86, h * 0.08), 40.0 + i * 24, Color(tint, 0.011), true, -1.0, true)
-			draw_circle(Vector2(w * 0.08, h * 0.92), 40.0 + i * 22, Color(0.15, 0.88, 1.0, 0.009), true, -1.0, true)
-		for i in 3:
-			var x := w * 0.66 + i * 90
-			draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + 34, 0), Vector2(x - 230, h), Vector2(x - 264, h)]), Color(1, 1, 1, 0.022))
+		draw_rect(Rect2(0, 0, w, h), Color("#0d0f17"))
+		draw_rect(Rect2(0, 0, w, 5), tint)
 		return
 	var c := Vector2(w / 2.0, h / 2.0)
 	var r := minf(w, h) / 2.0

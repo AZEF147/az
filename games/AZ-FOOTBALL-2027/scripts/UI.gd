@@ -513,10 +513,15 @@ func hub() -> void:
 	if c.events.size() > 0:
 		event_screen()
 		return
+	if c.fresh:
+		c.fresh = false
+		Game.save()
+		press(0)
+		return
 	var clubs: Array = Game.league().clubs
 	var mine: Dictionary = Game.my_club()
 	var rank: int = Game.standings().find(int(c.club)) + 1
-	screen(mine.name, "%s  •  الموسم %d  •  المركز %d  •  البطولات %d" % [Game.league().name, c.season, rank, c.trophies], mine)
+	screen(mine.name, "%s  •  %s  •  المركز %d" % [Press.date(c.season, int(c.round)), Game.league().name, rank], mine)
 	if last_note:
 		text(last_note, 22, GOLD)
 		last_note = ""
@@ -525,84 +530,193 @@ func hub() -> void:
 		button("ابحث عن نادٍ جديد", func(): choose_league("manager"))
 		button("القائمة الرئيسية", main_menu)
 		return
-	if c.news.size() > 0:
-		var tick := card(box, Color(ACCENT, 0.12))
-		label(tick, "عاجل • " + str(c.news[0]).get_slice(": ", 1), 19, ACCENT)
 	if c.role == "player" and c.callup:
-		var nat := card(box, Color(CYAN, 0.14))
-		label(nat, "استدعاء دولي! منتخب %s محتاجك" % c.nation, 24, CYAN)
+		var nat := card(box, Color(CYAN, 0.12))
+		label(nat, "استدعاء دولي من منتخب %s" % c.nation, 23, CYAN)
 		var row := hbox(nat)
-		primary(button("العب مع المنتخب", play_international, row), CYAN)
+		primary(button("العب", play_international, row), CYAN)
 		button("اعتذار", func():
 			c.callup = false
 			last_note = Game.apply({"fans": -6, "trust": 3})
 			hub(), row)
-	var cols := hbox()
-	var left := card(cols)
-	var right := card(cols)
+	if c.press.size() > 0:
+		var tick := button("عاجل  |  " + str(c.press[0].head), func(): press(0))
+		tick.clip_text = true
+		tick.add_theme_color_override("font_color", PINK)
+	var m_card := card(box)
 	if Game.season_over():
-		label(left, "انتهى الموسم", 28, GOLD)
-		label(left, "البطل: %s" % clubs[Game.standings()[0]].name)
-		button("بدء موسم جديد", func():
+		label(m_card, "انتهى الموسم", 28, GOLD)
+		label(m_card, "البطل: %s" % clubs[Game.standings()[0]].name)
+		primary(button("بدء موسم جديد", func():
 			Game.next_season()
-			hub(), left)
+			hub(), m_card))
 	else:
 		var is_cup := Game.cup_due()
 		var pair: Array
 		if is_cup:
 			pair = [mine, clubs[Game.cup_opponent()]]
-			label(left, "الكأس — " + Game.cup_name(), 24, GOLD)
+			label(m_card, "الكأس — " + Game.cup_name(), 21, GOLD)
 		else:
 			var m := Game.my_match()
 			pair = [clubs[m[0]], clubs[m[1]]]
-			label(left, "الجولة %d من %d" % [c.round + 1, c.fixtures.size()], 24, ACCENT)
-		var vs := hbox(left)
+			label(m_card, "الجولة %d من %d" % [c.round + 1, c.fixtures.size()], 21, MUTED)
+		var vs := hbox(m_card)
 		for i in 2:
 			var col := VBoxContainer.new()
 			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			vs.add_child(col)
-			var cr := Crest.make(pair[i].name, pair[i].color, 92)
+			var cr := Crest.make(pair[i].name, pair[i].color, 64)
 			cr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			col.add_child(cr)
-			label(col, pair[i].name, 19)
+			label(col, pair[i].name, 20)
 			if i == 0:
 				label(vs, "VS", 30, MUTED, false)
+		var row := hbox(m_card)
 		if c.role != "player" or Game.selection() != "out":
-			primary(button("العب المباراة", play_cup if is_cup else play_career, left))
+			primary(button("العب المباراة", play_cup if is_cup else play_career, row))
 		button("محاكاة", func():
 			if is_cup:
-				var s := Game.sim_score(Game.team_rating(c.squad), int(pair[1].str))
-				Game.cup_result(s[0], s[1])
+				var sc := Game.sim_score(Game.team_rating(c.squad), int(pair[1].str))
+				Game.cup_result(sc[0], sc[1])
 				hub()
 			else:
-				sim_round(), left)
+				sim_round(), row)
 	if c.role == "player":
 		var p := Game.me()
-		var top := hbox(right)
-		label(top, str(p.rating), 58, GOLD, false)
-		label(top, "%s\n%s • %d سنة\nفورمة %.1f • %d مباراة • %d هدف" % [p.name, Game.POS_AR[p.pos], p.age, Game.form(), p.apps, p.goals], 20)
-		for a in Game.ATTRS:
-			_bar(right, a[1], p[a[0]])
 		var sel: String = {"start": "أساسي", "bench": "احتياطي", "out": "خارج القائمة"}[Game.selection()]
 		if c.injury > 0:
-			sel = "مصاب (%d مباريات)" % c.injury
-		label(right, "ثقة المدرب %d  •  وضعك: %s" % [c.trust, sel], 20, ACCENT)
-		label(right, "عقد %d سنة • %d ألف أسبوعياً • رصيد %d ألف" % [p.years, p.wage, p.money], 18, MUTED)
-		_bar(right, "الجماهيرية", c.fans)
-	else:
-		label(right, str(Game.team_rating(c.squad)), 58, GOLD)
-		label(right, "تقييم الفريق", 20, MUTED)
-		_bar(right, "ثقة الإدارة", c.trust)
-		_bar(right, "المعنويات", c.morale)
-		label(right, "الميزانية %d مليون" % c.budget, 22, ACCENT)
-	var nav := []
+			sel = "مصاب (%d)" % c.injury
+		if c.suspended > 0:
+			sel = "موقوف"
+		var line := hbox()
+		for item in [["التقييم", str(p.rating)], ["الوضع", sel], ["ثقة المدرب", str(c.trust)], ["الأهداف", str(p.goals)]]:
+			var v := card(line)
+			label(v, item[1], 24, ACCENT)
+			label(v, item[0], 17, MUTED)
+	tabs(0)
+
+## شريط من أربع تبويبات فقط
+func tabs(active_i: int) -> void:
+	var items := [["الرئيسية", hub], ["الصحافة", func(): press(0)], ["مسيرتي" if Game.career.role == "player" else "النادي", my_page], ["الدوري", league_page]]
+	nav_bar(items)
+	var row: Node = layer.get_child(0).get_child(1).get_child(0)
+	primary(row.get_child(active_i)).custom_minimum_size.y = 56
+
+func _big(parent: Node, t: String, cb: Callable) -> void:
+	button(t, cb, parent).custom_minimum_size.y = 74
+
+func my_page() -> void:
+	var c := Game.career
+	screen("مسيرتي" if c.role == "player" else "النادي", Game.my_club().name, Game.my_club())
 	if c.role == "player":
-		nav = [["العقود (%d)" % c.offers.size(), offers], ["التطوير (%d)" % Game.me().points, training], ["الوكيل", agent_screen],
-			["المتجر", shop], ["الجوائز", trophies], ["المدرب", ask_coach]]
+		var p := Game.me()
+		var v := card(box)
+		label(v, "%s — %s — %d سنة — %s" % [p.name, Game.POS_AR[p.pos], p.age, c.nation], 24)
+		label(v, "عقد %d سنة • %d ألف أسبوعياً • رصيد %d ألف • فورمة %.1f • إنذارات %d" % [p.years, p.wage, p.money, Game.form(), c.yellows], 19, MUTED)
+		for a in Game.ATTRS:
+			_bar(v, a[1], p[a[0]])
+		_bar(v, "الجماهيرية", c.fans)
+	var g := grid(3)
+	if c.role == "player":
+		_big(g, "العقود والعروض (%d)" % c.offers.size(), offers)
+		_big(g, "التدريب (%d نقطة)" % Game.me().points, training)
+		_big(g, "مقابلة المدرب", ask_coach)
+		_big(g, "وكيل أعمالي", agent_screen)
+		_big(g, "المتجر", shop)
+		_big(g, "الجوائز والمنتخب", trophies)
 	else:
-		nav = [["التشكيلة", squad], ["الانتقالات", market]]
-	nav.append_array([["الترتيب", table], ["الأخبار", news_screen], ["خروج", main_menu]])
-	nav_bar(nav)
+		_big(g, "التشكيلة والخطة", squad)
+		_big(g, "سوق الانتقالات", market)
+	_big(g, "خروج للقائمة", main_menu)
+	tabs(2)
+
+func league_page() -> void:
+	screen(Game.league().name, Press.date(Game.career.season, int(Game.career.round)))
+	var g := grid(2)
+	_big(g, "ترتيب الدوري", table)
+	_big(g, "الهدافين", scorers)
+	_big(g, "سجل الأخبار", news_screen)
+	var v := card(box)
+	var i := 1
+	for id in Game.standings().slice(0, 5):
+		label(v, "%d.  %s  —  %d نقطة" % [i, Game.league().clubs[id].name, Game.career.table[id].pts], 21, GOLD if id == int(Game.career.club) else Color.WHITE)
+		i += 1
+	tabs(3)
+
+func scorers() -> void:
+	screen("هدافو الدوري", Game.league().name)
+	var v := card(box)
+	var list := Game.top_scorers(12)
+	if list.is_empty():
+		label(v, "لسه الموسم في أوله", 22, MUTED)
+	for i in list.size():
+		var mine: bool = Game.career.role == "player" and list[i][0] == Game.me().name
+		label(v, "%d.  %s  (%s)  —  %d" % [i + 1, list[i][0], list[i][1], list[i][2]], 21, GOLD if mine else Color.WHITE)
+	button("رجوع", league_page)
+
+# ---------- الصحافة ----------
+func _ink(parent: Node, t: String, size_: int, col: Color, heavy := false) -> Label:
+	var l := label(parent, t, size_, col)
+	if heavy:
+		l.add_theme_font_override("font", load("res://fonts/bold.tres"))
+	return l
+
+func _rule(parent: Node, col: Color, h := 2) -> void:
+	var r := ColorRect.new()
+	r.color = col
+	r.custom_minimum_size.y = h
+	parent.add_child(r)
+
+## صفحة أولى لكل خبر، والتقليب بالأزرار أو بالسحب
+func press(i: int) -> void:
+	var list: Array = Game.career.press
+	screen("صحافة الرياضة")
+	if list.is_empty():
+		text("مفيش أخبار لسه. العب أول مباراة.", 24, MUTED)
+		tabs(1)
+		return
+	i = posmod(i, list.size())
+	var a: Dictionary = list[i]
+	var paper: Dictionary = Press.PAPERS[a.paper]
+	var pc := Color(paper.color)
+	var ink := Color("#16130f")
+	var page := card(box, Color("#f3efe4"))
+	var mast := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = pc
+	sb.set_content_margin_all(4)
+	mast.add_theme_stylebox_override("panel", sb)
+	page.add_child(mast)
+	_ink(mast, paper.name, 28, Color.WHITE, true)
+	_ink(page, "%s  •  %s  •  صفحة %d من %d" % [a.get("date", ""), paper.motto, i + 1, list.size()], 15, Color("#6b6558"))
+	_rule(page, ink, 3)
+	_ink(page, a.tag, 18, pc, true)
+	_ink(page, a.head, 27, ink, true)
+	_rule(page, Color("#bdb6a4"), 1)
+	var row := hbox(page)
+	if a.crest != "":
+		var photo := PanelContainer.new()
+		var ps := StyleBoxFlat.new()
+		ps.bg_color = Color(a.color).darkened(0.35)
+		ps.set_content_margin_all(8)
+		photo.add_theme_stylebox_override("panel", ps)
+		photo.add_child(Crest.make(a.crest, a.color, 72))
+		row.add_child(photo)
+	_ink(row, a.body, 22, ink).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var nav := hbox()
+	button("الخبر السابق", func(): press(i - 1), nav)
+	primary(button("الخبر التالي", func(): press(i + 1), nav))
+	page.modulate.a = 0.0
+	page.create_tween().tween_property(page, "modulate:a", 1.0, 0.25)
+	var sc: ScrollContainer = layer.get_child(0).get_child(0)
+	var from := {"x": -1.0}
+	sc.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				from.x = e.position.x
+			elif from.x >= 0.0 and absf(e.position.x - from.x) > 120.0:
+				press(i + (1 if e.position.x > from.x else -1)))
+	tabs(1)
 
 func ask_coach() -> void:
 	var c := Game.career
@@ -727,6 +841,8 @@ func sim_round() -> void:
 		for i in mine:
 			if randf() < chance:
 				goals += 1
+	if c.role == "player" and minutes > 0 and randf() < 0.1:
+		Game.book(1)
 	last_note = "%d - %d  %s" % [s[0], s[1], Game.finish_round(s, goals, minutes)]
 	if c.role == "player":
 		Game.place_me()
@@ -909,7 +1025,11 @@ func play_career() -> void:
 	var human := 0 if m[0] == int(c.club) else 1
 	var cfg := club_cfg(Game.league().clubs[m[1 - human]], human)
 	start_match(cfg, func(s, g):
+		var me_p: Footballer = match_node.locked()
+		var cards: int = me_p.data_cards if me_p else 0
 		last_note = "%d - %d  %s" % [s[0], s[1], Game.finish_round(s, g, 30 if cfg.has("start_clock") else 90)]
+		if cards > 0:
+			Game.book(cards)
 		if c.role == "player":
 			Game.place_me()
 		hub())

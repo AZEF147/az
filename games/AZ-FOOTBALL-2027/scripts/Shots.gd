@@ -74,6 +74,8 @@ func run() -> void:
 	await get_tree().create_timer(1.5).timeout
 	await snap("s14_intro")
 	m.intro_t = 0.0
+	for v in [Vector3.ZERO, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD]:
+		m.do_skill(m.locked(), v)
 	m.lbl_msg.text = ""
 	await get_tree().create_timer(4.0).timeout
 	await snap("s08_match")
@@ -100,6 +102,21 @@ func run() -> void:
 		Game.career.talk = ""
 		Game.finish_round([2, 0], 1, 90)
 	Game.career.talk = ""
+	Game.career.talk = ""
+	Game.career.events = []
+	ui.hub()
+	await snap("s20_press")
+	ui.press(1)
+	await snap("s21_press2")
+	ui.hub()
+	await snap("s22_hub")
+	ui.my_page()
+	await snap("s23_me")
+	ui.league_page()
+	await snap("s24_league")
+	ui.scorers()
+	await snap("s25_scorers")
+	print("PRESS ", Game.career.press.size(), " top=", Game.top_scorers(3))
 	ui.offers()
 	await snap("s09_offers")
 	if Game.career.offers.size() > 0:

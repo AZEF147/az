@@ -578,12 +578,7 @@ func _human(p: Footballer) -> Vector3:
 	skill_cd -= get_physics_process_delta_time()
 	if pad.take("r2") and owner_p == p and skill_cd <= 0.0:
 		# مهارة: مراوغة خاطفة تحمي الكرة
-		p.skill()
-		var side_step := v.normalized() if v.length() > 0.1 else p.facing
-		p.position += side_step * 1.1
-		p.vel = side_step * speed_of(p, true)
-		if randf() < 0.35 + attr(p, "dribble") * 0.006:
-			shield = 0.9
+		do_skill(p, v)
 		skill_cd = 1.4
 	var power: float = pad.take_shot()
 	if power >= 0.0 and owner_p == p:
@@ -722,6 +717,38 @@ func do_pass(p: Footballer, aim: Vector3, forced: Footballer = null, lead := 0.0
 	_release(p, v)
 	receiver = best
 	passes += 1
+
+## R2 + اتجاه العصا: كل اتجاه مهارة مختلفة
+func do_skill(p: Footballer, v: Vector3) -> void:
+	var works := randf() < 0.35 + attr(p, "dribble") * 0.007
+	var dot := v.normalized().dot(p.facing) if v.length() > 0.2 else 2.0
+	var move := v.normalized() if v.length() > 0.2 else p.facing
+	var title := ""
+	if dot > 1.5: # بدون اتجاه
+		title = "إلاستيكو!"
+		for o in players:
+			if o.side != p.side and works and o.position.distance_to(p.position) < 3.5:
+				o.cooldown = 1.1
+				o.vel = Vector3.ZERO
+	elif dot > 0.6: # للأمام: رفعة فوق المدافع
+		title = "رفعة قوس قزح!"
+		_release(p, p.facing * 7.5 + Vector3(0, 5.0, 0))
+		receiver = p
+		p.cooldown = 0.7
+		p.vel = p.facing * speed_of(p, true)
+	elif dot < -0.4: # للخلف: روليت
+		title = "لفة زيدان!"
+		p.skill()
+		p.facing = move
+		p.position += move * 1.0
+	else:
+		title = "مقص ومرور!"
+		p.position += move * 1.4
+		p.facing = move
+		p.vel = move * speed_of(p, true)
+	if works:
+		shield = 0.9
+	say(title)
 
 func _cross(p: Footballer, aim: Vector3) -> void:
 	var goal := Vector3(HL * dir(p.side), 0, 0)

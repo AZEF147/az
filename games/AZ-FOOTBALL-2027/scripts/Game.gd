@@ -76,7 +76,7 @@ func new_career(role: String, li: int, ci: int, pname: String, pos: String) -> v
 	career = {"role": role, "league": li, "club": ci, "season": 1, "round": 0, "formation": "4-4-2",
 		"tactic": 1, "trophies": 0, "news": [], "trust": 35 if role == "player" else 60, "morale": 70,
 		"since_talk": 0, "talk": "welcome", "offers": [], "history": [],
-		"events": [], "recent": [], "awards": [], "fans": 10, "items": [], "nation": "مصر", "caps": 0, "ngoals": 0, "callup": false, "season_goals": 0}
+		"events": [], "recent": [], "awards": [], "fans": 10, "items": [], "nation": "مصر", "caps": 0, "ngoals": 0, "callup": false, "season_goals": 0, "press": [], "fresh": false, "scorers": {}, "yellows": 0, "suspended": 0}
 	if role == "player":
 		career.me = {"name": pname, "pos": pos, "rating": 58, "potential": randi_range(84, 91), "age": 17, "me": true,
 			"pace": 62, "shoot": 56, "pass": 56, "dribble": 58, "points": 0, "xp": 0, "goals": 0, "apps": 0,
@@ -132,6 +132,11 @@ func sign_contract(n: Dictionary) -> void:
 		career.trust = [62, 50, 40 if moved else 35][n.role]
 	career.talk = "welcome" if n.kind == "first" else ("signing_press" if moved else "renewed")
 	news("توقيع رسمي مع %s لمدة %d سنوات براتب %d ألف أسبوعياً" % [my_club().name, n.years, n.wage])
+	var front := Press.article(2, "رسمياً", "رسمياً: %s ينضم إلى %s" % [m.name, my_club().name] if n.kind != "renew" else "%s يجدد عقده مع %s" % [m.name, my_club().name],
+		"وقّع اللاعب عقداً لمدة %d سنوات. وكيله: %s." % [n.years, AGENTS[career.agent].name], my_club())
+	front.date = Press.date(career.season, int(career.round))
+	career.press.push_front(front)
+	career.fresh = true
 	save()
 
 func join_club(li: int, ci: int) -> void:
@@ -156,6 +161,8 @@ func starter() -> bool:
 	return career.trust >= 70 or (career.trust >= 45 and m.rating >= rival - 4)
 
 func selection() -> String:
+	if career.get("suspended", 0) > 0:
+		return "out"
 	if career.get("injury", 0) > 0:
 		return "out"
 	if starter():
@@ -180,6 +187,7 @@ func place_me() -> void:
 	sq.insert(11, benched)
 
 func reset_table() -> void:
+	career.scorers = {}
 	var n: int = league().clubs.size()
 	career.table = []
 	for i in n:
@@ -276,11 +284,27 @@ func news(t: String) -> void:
 ## minutes: دقائق لعب لاعبي (0 لو لم يشارك)
 func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	var mine := my_match()
+	var results := []
+	var my_result := []
+	var was_banned: bool = career.suspended > 0
 	for m in career.fixtures[int(career.round)]:
 		var h := int(m[0])
 		var a := int(m[1])
 		var s: Array = my_score if h == mine[0] else sim_score(club_strength(h), club_strength(a))
 		record(h, a, s[0], s[1])
+		results.append([h, a, s[0], s[1]])
+		var skip_mine: int = my_goals
+		for side in [[h, s[0]], [a, s[1]]]:
+			var n: int = side[1]
+			if side[0] == int(career.club) and skip_mine > 0:
+				n -= skip_mine
+				add_scorer(me().name, my_club().name, skip_mine)
+			for i in n:
+				var who := random_scorer(side[0])
+				if who:
+					add_scorer(who, league().clubs[side[0]].name, 1)
+		if h == mine[0]:
+			my_result = [h, a, s[0], s[1]]
 	var home: bool = mine[0] == int(career.club)
 	var gf: int = my_score[0] if home else my_score[1]
 	var ga: int = my_score[1] if home else my_score[0]
@@ -289,6 +313,8 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	career.morale = clampi(career.morale + res * 3, 10, 100)
 	if career.role == "player":
 		summary = _player_after(res, my_goals, minutes)
+		if was_banned:
+			career.suspended = maxi(0, career.suspended - 1)
 	else:
 		career.budget += 2 if res > 0 else 0
 		career.trust = clampi(career.trust + res * 3, 0, 100)
@@ -296,6 +322,13 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	career.since_talk += 1
 	_events(res)
 	_life(my_goals)
+	career.round -= 1
+	var fresh: Array = Press.round_news(results, my_result, my_goals, minutes)
+	career.round += 1
+	for art in fresh:
+		art.date = Press.date(career.season, int(career.round) - 1)
+	career.press = fresh + career.press.slice(0, 18)
+	career.fresh = true
 	if career.role == "player" and career.talk == "":
 		if my_goals >= 2 or (my_goals == 1 and randf() < 0.3):
 			career.talk = "after_goal"
@@ -337,6 +370,40 @@ func _player_after(res: int, goals: int, minutes: int) -> String:
 		m.xp -= xp_need()
 		m.points += 1
 	return "تقييمك في المباراة: %.1f" % r
+
+# ---------- الهدافون والإيقاف ----------
+func random_scorer(ci: int) -> String:
+	var list: Array = career.squad.slice(0, 11) if ci == int(career.club) else league().clubs[ci].players
+	var pool := []
+	for p in list:
+		if p.has("me"):
+			continue
+		for i in int({"FW": 6, "MF": 3, "DF": 1, "GK": 0}[p.pos]) * (2 if p.rating >= 84 else 1):
+			pool.append(p.name)
+	return pick(pool) if pool.size() > 0 else ""
+
+func add_scorer(who: String, club: String, n: int) -> void:
+	if not career.scorers.has(who):
+		career.scorers[who] = [club, 0]
+	career.scorers[who][1] += n
+
+## [[الاسم، النادي، الأهداف]]
+func top_scorers(count: int) -> Array:
+	var names: Array = career.scorers.keys()
+	names.sort_custom(func(a, b): return career.scorers[a][1] > career.scorers[b][1])
+	return names.slice(0, count).map(func(n): return [n, career.scorers[n][0], career.scorers[n][1]])
+
+## بطاقات لاعبي: كل 4 إنذارات إيقاف مباراة
+func book(cards: int) -> void:
+	if cards >= 2:
+		career.suspended += 1
+		news("طرد! إيقاف مباراة")
+	elif cards == 1:
+		career.yellows += 1
+		if career.yellows % 4 == 0:
+			career.suspended += 1
+			news("الإنذار الرابع: إيقاف مباراة")
+	save()
 
 # ---------- الأحداث ----------
 func _life(my_goals: int) -> void:
