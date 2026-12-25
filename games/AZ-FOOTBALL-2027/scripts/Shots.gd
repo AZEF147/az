@@ -19,8 +19,18 @@ func run() -> void:
 	await snap("s00a_intro")
 	await get_tree().create_timer(2.6).timeout
 	await snap("s00_title")
+	for n in ui.layer.get_child(0).get_children():
+		if not n is SubViewportContainer:
+			n.visible = false
+	await get_tree().create_timer(0.3).timeout
+	await snap("art_clean")
 	ui.main_menu()
 	await snap("s01_menu")
+	ui.online()
+	await get_tree().create_timer(1.0).timeout
+	await snap("s01b_online")
+	print("CLOUD pack ", Cloud.pack_career().length() if Game.load_career() else 0)
+	ui.main_menu()
 	ui.create_player()
 	await snap("s02_create")
 	ui.trial = {"pname": "أحمد", "pos": "FW", "nation": "مصر", "drill": 0, "goals": 0, "win": 0}

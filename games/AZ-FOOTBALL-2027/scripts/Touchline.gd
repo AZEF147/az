@@ -51,7 +51,9 @@ func _ready() -> void:
 	# شريط التعليق جنب النتيجة
 	strip = Panel.new()
 	strip.position = Vector2(410, 16)
-	strip.size = Vector2(view.x - 410 - 22, 44)
+	strip.size = Vector2(400, 34)
+	strip.position.y = 21
+	strip.modulate.a = 0.0
 	strip.clip_contents = true
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
@@ -62,7 +64,7 @@ func _ready() -> void:
 	strip.add_theme_stylebox_override("panel", sb)
 	add_child(strip)
 	line = Label.new()
-	line.add_theme_font_size_override("font_size", 23)
+	line.add_theme_font_size_override("font_size", 17)
 	line.position = Vector2(-2000, 3)
 	strip.add_child(line)
 	_pill("تخطي المباراة  ⏩", Vector2(22, 88), 190, m._skip, Color("#ff6f91"))
@@ -88,9 +90,11 @@ func _process(delta: float) -> void:
 	skip_btn.visible = not m.done and (m.celeb_t > 0.0 or m.replay.size() > 0 or m.intro_t > 0.0)
 	busy -= delta
 	quiet += delta
+	# يظهر مع الجملة ويختفي بعدها
+	strip.modulate.a = move_toward(strip.modulate.a, 1.0 if quiet < 3.2 else 0.0, delta * 3.0)
 	if busy <= 0.0 and not queue.is_empty():
 		_show(queue.pop_front())
-	elif quiet > 9.0 and not m.done and m.owner_p and not m.cfg.get("drill", false):
+	elif quiet > 22.0 and not m.done and m.owner_p and not m.cfg.get("drill", false):
 		push(FILLER[randi() % FILLER.size()] % m.cfg.teams[m.owner_p.side].name)
 
 ## العبارة تدخل من الشمال (أول الجملة العربي يبان الأول) وتقف

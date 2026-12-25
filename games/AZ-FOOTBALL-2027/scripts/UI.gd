@@ -66,6 +66,7 @@ func _clear() -> void:
 	layer = CanvasLayer.new()
 	add_child(layer)
 	scene3d = null
+	tab_i = -1
 
 func screen(title: String, sub := "", club := {}) -> void:
 	_clear()
@@ -218,22 +219,89 @@ func title_screen() -> void:
 	layer.add_child(intro)
 	intro.start.connect(main_menu)
 
+var news_line := ""
+
 func main_menu() -> void:
-	screen("القائمة الرئيسية", "AZ FOOTBALL 2027")
+	screen("AZ FOOTBALL 2027", news_line if news_line else "Az future studio")
+	var list: Array = []
 	if Game.load_career():
-		var go := primary(button("▶  متابعة المسيرة — " + Game.my_club().name, hub))
-		go.custom_minimum_size.y = 84
-		go.add_theme_font_size_override("font_size", 28)
-	var top := hbox()
-	tile(top, "كن أسطورة (لاعب)", "player", create_player, 230, Color("#16c98d"))
-	tile(top, "الدوري الأكبر (مدرب)", "manager", func(): choose_league("manager"), 230, Color("#4c7dff"))
-	var low := hbox()
-	tile(low, "كأس العالم", "cup", choose_nation, 150, GOLD)
-	tile(low, "مباراة ودية", "ball", friendly, 150, PINK)
+		list.append({"title": "▶ متابعة المسيرة", "sub": Game.my_club().name, "art": "stadium", "color": ACCENT, "cb": hub})
+	list.append({"title": "كن أسطورة", "sub": "ابدأ من الأكاديمية لحد القمة", "art": "player", "color": Color("#16c98d"), "cb": create_player})
+	list.append({"title": "المدير الفني", "sub": "تشكيلة وعقود وغرفة لبس", "art": "manager", "color": Color("#4c7dff"), "cb": func(): choose_league("manager")})
+	list.append({"title": "كأس العالم", "sub": "اختار منتخبك", "art": "cup", "color": GOLD, "cb": choose_nation})
+	list.append({"title": "مباراة ودية", "sub": "العب على طول", "art": "match", "color": PINK, "cb": friendly})
+	box.add_child(Carousel.make(list, Vector2(470, 340), "menu"))
+	var row := hbox()
+	primary(button("🌐 أونلاين: الترتيب والحفظ", online, row), CYAN)
 	button("حجم أزرار اللعب: " + {0.85: "صغير", 1.0: "وسط", 1.15: "كبير"}.get(snappedf(Game.settings.btn, 0.01), "وسط"), func():
 		var sizes := [0.85, 1.0, 1.15]
 		Game.settings.btn = sizes[(sizes.find(snappedf(Game.settings.btn, 0.01)) + 1) % 3]
 		Game.save_settings()
+		main_menu(), row)
+	if not news_line and DisplayServer.get_name() != "headless":
+		Cloud.call_api(self, "/v1/config", null, func(d):
+			if d.has("message"):
+				news_line = str(d.message).left(90))
+
+# ---------- أونلاين ----------
+var online_note := ""
+
+func online() -> void:
+	screen("أونلاين", "سيرفر AZ المجاني")
+	var has := Game.load_career()
+	if online_note:
+		text(online_note, 22, GOLD)
+	var tools := card(box)
+	if has:
+		var row := hbox(tools)
+		primary(button("ارفع نتيجتي للترتيب", func():
+			Cloud.call_api(self, "/v1/score", Cloud.score(), func(d):
+				online_note = "نتيجتك اترفعت" if d.has("ok") else "مقدرناش نوصل للسيرفر، شوف النت"
+				online()), row))
+		button("احفظ نسخة أونلاين", func():
+			Cloud.call_api(self, "/v1/save", {"code": Game.settings.get("save_code", ""), "data": Cloud.pack_career()}, func(d):
+				if d.has("code"):
+					Game.settings.save_code = d.code
+					Game.save_settings()
+					online_note = "اتحفظت. اكتب الكود ده عندك: " + str(d.code)
+				else:
+					online_note = "الحفظ ما نجحش، شوف النت"
+				online()), row)
+		label(tools, "اسم لاعبك هيظهر للكل في الترتيب. كود الحفظ خاص بيك، متديهوش لحد.", 17, MUTED)
+	var restore := hbox(tools)
+	var field := LineEdit.new()
+	field.placeholder_text = "اكتب كود الحفظ (هيمسح مسيرتك الحالية)"
+	field.max_length = 12
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	restore.add_child(field)
+	button("استرجع", func():
+		var code := field.text.strip_edges().to_upper()
+		if code.length() != 12 or not code.is_valid_identifier() and not code.substr(1).is_valid_identifier():
+			online_note = "الكود 12 حرف ورقم"
+			online()
+			return
+		Cloud.call_api(self, "/v1/save/" + code, null, func(d):
+			if d.has("data") and Cloud.unpack_career(str(d.data)):
+				Game.settings.save_code = code
+				Game.save_settings()
+				online_note = "رجعنا مسيرتك"
+			else:
+				online_note = "مفيش حفظ بالكود ده"
+			online()), restore)
+	var top := card(box)
+	label(top, "الترتيب العالمي", 26, GOLD)
+	var wait := label(top, "بنحمّل…", 20, MUTED)
+	Cloud.call_api(self, "/v1/top", null, func(d):
+		if not is_instance_valid(wait):
+			return
+		var rows: Array = d.get("top", [])
+		wait.text = "" if rows.size() > 0 else ("لسه مفيش حد. كن الأول!" if d.has("top") else "مفيش اتصال بالسيرفر")
+		for i in rows.size():
+			var r: Dictionary = rows[i]
+			label(top, "%d.  %s  •  %s  •  %d نقطة  •  %d لقب" % [i + 1, r.name, r.club, int(r.points), int(r.titles)], 20))
+	button("رجوع", func():
+		online_note = ""
 		main_menu())
 
 func choose_league(role: String) -> void:
@@ -707,11 +775,45 @@ func mini_table(parent: Node) -> void:
 func tabs(active_i: int) -> void:
 	var items := [["الرئيسية", hub], ["الصحافة", func(): press(0)], ["مسيرتي" if Game.career.role == "player" else "النادي", my_page], ["الدوري", league_page]]
 	nav_bar(items)
+	tab_i = active_i
 	var row: Node = layer.get_child(0).get_child(1).get_child(0)
 	primary(row.get_child(active_i)).custom_minimum_size.y = 56
 
-func _big(parent: Node, t: String, cb: Callable) -> void:
-	button(t, cb, parent).custom_minimum_size.y = 74
+const ART := [["تشكيلة", "manager", "#4c7dff"], ["طلباتي", "manager", "#9b5cff"], ["مقابلة", "manager", "#4c7dff"], ["سوق", "stadium", "#19c98a"], ["قاعدة", "stadium", "#19c98a"],
+	["تدريب", "player", "#16c98d"], ["جوائز", "cup", "#ffb020"], ["ألقاب", "cup", "#ffb020"], ["عقود", "manager", "#ff6f91"], ["مالية", "stadium", "#ffb020"], ["أهداف", "match", "#ff6f91"],
+	["مهارات", "match", "#52c7ff"], ["موبايل", "player", "#9b5cff"]]
+
+var tab_i := -1
+var swipe_from := Vector2.INF
+
+## سحبة يمين/شمال تنقل بين الرئيسية والصحافة ومسيرتي والدوري
+func _input(e: InputEvent) -> void:
+	if not (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if e.pressed:
+		swipe_from = e.position
+		return
+	var d: Vector2 = e.position - swipe_from
+	swipe_from = Vector2.INF
+	if tab_i < 0 or not d.is_finite() or absf(d.x) < 260.0 or absf(d.y) > 90.0:
+		return
+	var next := clampi(tab_i + (1 if d.x > 0.0 else -1), 0, 3) # من الشمال لليمين = اللي بعده (عربي)
+	if next != tab_i:
+		get_viewport().set_input_as_handled()
+		_go_tab.call_deferred(next)
+
+func _go_tab(i: int) -> void:
+	[hub, func(): press(0), my_page, league_page][i].call()
+
+func _big(list: Array, t: String, cb: Callable) -> void:
+	var art := "player"
+	var col := "#2ff0a8"
+	for a in ART:
+		if a[0] in t:
+			art = a[1]
+			col = a[2]
+			break
+	list.append({"title": t, "sub": "اسحب للمزيد", "art": art, "color": Color(col), "cb": cb})
 
 func my_page() -> void:
 	var c := Game.career
@@ -731,7 +833,7 @@ func my_page() -> void:
 			_bar(v, a[1], p[a[0]])
 		_bar(v, "الطاقة", c.energy)
 		_bar(v, "الجماهيرية", c.fans)
-	var g := grid(3)
+	var g: Array = []
 	if c.role == "player":
 		_big(g, "العقود والعروض (%d)" % c.offers.size(), offers)
 		_big(g, "التدريب (%d نقطة)" % Game.me().points, training)
@@ -758,6 +860,7 @@ func my_page() -> void:
 		_big(g, "المالية", finances)
 		_big(g, "سجلي وألقابي", func(): Profile.show(self))
 	_big(g, "خروج للقائمة", main_menu)
+	box.add_child(Carousel.make(g, Vector2(390, 260), "club_" + c.role))
 	tabs(2)
 
 var league_tab := 0
