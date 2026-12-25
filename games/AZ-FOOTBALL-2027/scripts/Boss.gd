@@ -39,7 +39,7 @@ static func request(key: String) -> String:
 		out = "الإدارة رفضت الطلب. حسّن النتائج الأول (الثقة %d)" % c.trust
 	elif key == "budget":
 		var add := maxi(5, budget_for(int(Game.my_club().str)) / 4)
-		c.budget += add
+		money("board", add)
 		out = "الإدارة وافقت: +%d مليون" % add
 	elif key == "wages":
 		c.wage_cap = int(c.wage_cap * 1.15)
@@ -48,7 +48,7 @@ static func request(key: String) -> String:
 		if c.budget < 3:
 			out = "مفيش 3 مليون للمعسكر"
 		else:
-			c.budget -= 3
+			money("camp", -3)
 			c.morale = clampi(c.morale + 10, 10, 100)
 			out = "المعسكر اتعمل والمعنويات ارتفعت"
 	else:
@@ -95,8 +95,17 @@ static func ensure() -> void:
 		if c.role == "manager":
 			c.budget = budget_for(int(Game.my_club().str))
 
+## كل حركة في ميزانية المدرب تتسجل
+static func money(key: String, amount: int) -> void:
+	var c: Dictionary = Game.career
+	c.budget += amount
+	if not c.has("ledger"):
+		c.ledger = {}
+	c.ledger[key] = int(c.ledger.get(key, 0)) + amount
+
 static func match_income() -> int:
-	return maxi(1, roundi(pow(maxf(int(Game.my_club().str) - 60.0, 1.0), 1.6) / 45.0))
+	var fac := City.levels()
+	return maxi(1, roundi(pow(maxf(int(Game.my_club().str) - 60.0, 1.0), 1.6) / 45.0)) + int(fac.stadium) + (int(fac.shop) + 1) / 2
 
 static func expiring() -> Array:
 	return Game.career.squad.filter(func(p): return not p.has("me") and not p.get("loan", false) and int(p.get("contract", 2)) <= 1)
@@ -116,7 +125,7 @@ static func renew(p: Dictionary, years: int, wage: int) -> String:
 		return "الإدارة: ده يعدي سقف الرواتب (%d ألف)" % c.wage_cap
 	if c.budget < t.bonus:
 		return "مفيش ميزانية لمنحة التوقيع (%d مليون)" % t.bonus
-	c.budget -= t.bonus
+	money("contracts", -t.bonus)
 	p.wage = wage
 	p.contract = years + 1
 	Game.news("%s يجدد عقده %d سنوات" % [p.name, years])
@@ -143,6 +152,7 @@ static func season_contracts() -> void:
 		if keep.size() >= 18:
 			break
 		var y := Game.youth(pos, strength)
+		y.rating = mini(90, int(y.rating) + int(City.levels().academy) * 2)
 		y.contract = 3
 		y.wage = wage_of(y)
 		keep.append(y)
@@ -167,6 +177,7 @@ static func train(d: Array) -> String:
 	var c: Dictionary = Game.career
 	c.acted = Plus.week_key()
 	var out := Game.apply(d[2])
+	c.morale = mini(100, int(c.morale) + int(City.levels().training))
 	if d[3] != "":
 		var list: Array = c.squad.filter(func(p): return int(p.age) <= 23)
 		if not list.is_empty():

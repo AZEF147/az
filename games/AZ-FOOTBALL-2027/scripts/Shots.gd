@@ -243,6 +243,42 @@ func run() -> void:
 	await snap("s48_meeting")
 	Game.career.meeting = false
 	Boss.renew(Boss.expiring()[0] if Boss.expiring().size() > 0 else Game.career.squad[1], 3, 500)
+	Game.career.meeting = false
+	Game.career.events = []
+	Game.career.talk = ""
+	Game.career.fresh = false
+	Game.settings.reward_last = -10
+	ui.hub()
+	await snap("u01_home")
+	ui.table()
+	await snap("u02_table")
+	Tables.squad_list(ui)
+	await snap("u03_squad")
+	ui.squad()
+	await snap("u04_lineup")
+	City.open(ui)
+	await get_tree().create_timer(0.5).timeout
+	await snap("u05_city")
+	City.open(ui, "stadium")
+	await get_tree().create_timer(0.3).timeout
+	await snap("u06_upgrade")
+	print("CITY ", City.upgrade("stadium"), " | ", Dash.claim(), " | ", Game.career.ledger)
+	ui.finances()
+	await snap("u07_money")
+	Tables.calendar(ui)
+	await snap("u08_calendar")
+	ui.market()
+	await snap("u09_market")
+	Dash.rewards(ui)
+	await snap("u10_rewards")
+	ui.hub()
+	Shell.drawer(ui)
+	await get_tree().create_timer(0.4).timeout
+	await snap("u11_drawer")
+	ui.main_menu()
+	await get_tree().create_timer(0.4).timeout
+	await snap("u12_menu")
+	ui.hub()
 	ui.watch = true
 	ui.play_career()
 	var wm = ui.match_node

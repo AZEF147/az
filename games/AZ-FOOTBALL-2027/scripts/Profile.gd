@@ -226,3 +226,19 @@ static func phone(ui, app := "") -> void:
 	var bar: Node = ui.hbox(v)
 	_tap(ui, bar, "⌂ الرئيسية", Color("#2b2860"), func(): phone(ui))
 	_tap(ui, bar, "قفل الموبايل", Color("#2b2860"), ui.hub)
+
+## كارت لاعب من قايمة الفريق
+static func card(ui: Node, p: Dictionary) -> void:
+	ui.screen("")
+	ui.rail("team", "squad")
+	var v: VBoxContainer = ui.card(ui.box)
+	var av := Avatar.make(p.name, Game.my_club().color, 130)
+	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(av)
+	ui.label(v, p.name, 30)
+	ui.label(v, "%s • %d سنة • تقييم %d • قيمته %d مليون" % [Game.POS_AR[p.pos], p.get("age", 20), p.rating, Game.price(p)], 20, Color("#2ff0a8"))
+	if not p.has("me"):
+		ui.label(v, "الراتب %d ألف • باقي في العقد %d سنة • %s" % [p.get("wage", Boss.wage_of(p)), p.get("contract", 1), p.get("role", Boss.ROLES[p.pos][0])], 19)
+	var goals: int = Game.career.scorers.get(p.name, [0, 0])[1] if Game.career.scorers.get(p.name) is Array else 0
+	ui.label(v, "أهداف الموسم %d" % goals, 19, Color("#ffc857"))
+	ui.button("رجوع للفريق", func(): Tables.squad_list(ui))

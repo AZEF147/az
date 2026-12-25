@@ -415,6 +415,9 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	var res := 1 if gf > ga else (0 if gf == ga else -1)
 	var summary := ""
 	career.match_log = {}
+	if not career.has("results"):
+		career.results = {}
+	career.results[int(career.round)] = "%d-%d" % [gf, ga]
 	if career.role == "player" and minutes > 0:
 		me().assists = me().get("assists", 0) + career.assists.get(me().name, [0, 0])[1] - my_assists
 		if career.get("last_motm", "") == me().name:
@@ -427,8 +430,9 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 			career.suspended = maxi(0, career.suspended - 1)
 	else:
 		if home:
-			career.budget += Boss.match_income()
-		career.budget += 1 if res > 0 else 0
+			Boss.money("tickets", Boss.match_income())
+		if res > 0:
+			Boss.money("prize", 1)
 		if int(career.round) % 6 == 4:
 			career.meeting = true
 		if int(career.round) % 10 == 7 and not Boss.expiring().is_empty():
@@ -598,7 +602,7 @@ func apply(fx: Dictionary) -> String:
 				if career.role == "player":
 					me().xp = maxi(0, me().xp + v)
 			"budget":
-				career.budget = maxi(0, career.budget + v)
+				Boss.money("board", maxi(v, -int(career.budget)))
 			"energy":
 				career.energy = clampi(career.energy + v, 5, 100)
 			"injury":
@@ -799,6 +803,8 @@ func next_season() -> void:
 			p.rating = mini(94, int(p.rating) + randi_range(1, 3))
 			career.squad.append(p)
 		career.loaned = []
+	career.results = {}
+	career.ledger = {}
 	Boss.season_contracts()
 	career.history.append("موسم %d: %s — المركز %d" % [career.season, my_club().name, rank])
 	career.season += 1

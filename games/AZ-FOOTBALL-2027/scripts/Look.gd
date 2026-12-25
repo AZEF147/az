@@ -16,15 +16,23 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	if icon == "bg" or icon == "title":
-		var top := Color("#2a1b5e")
-		var bottom := Color("#0c0b1f")
-		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([top, Color("#123a5c"), bottom, bottom]))
-		# دوائر ضوء ناعمة وخطوط ملعب
-		for spot in [[0.1, 0.15, Color("#ff6f91")], [0.92, 0.3, Color("#2ff0a8")], [0.55, 1.05, Color("#52c7ff")]]:
-			for i in 8:
-				draw_circle(Vector2(w * spot[0], h * spot[1]), h * (0.08 + i * 0.05), Color(spot[2], 0.016))
-		draw_arc(Vector2(w * 0.5, h * 0.5), h * 0.36, 0, TAU, 72, Color(1, 1, 1, 0.035), 3.0, true)
-		draw_line(Vector2(w * 0.5, 0), Vector2(w * 0.5, h), Color(1, 1, 1, 0.03), 3.0)
+		var top := Color("#0a1030")
+		var bottom := Color("#05070f")
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([top, Color("#1a0b36"), bottom, Color("#062029")]))
+		# خطوط نيون مايلة
+		for ray in [[0.02, 0.55, Color("#8b3dff"), 0.32], [0.0, 0.78, Color("#2ff0a8"), 0.2], [0.62, 1.05, Color("#2ff0a8"), 0.24], [0.8, 0.9, Color("#52c7ff"), 0.18]]:
+			var from := Vector2(w * ray[0], h * ray[1])
+			for k in 3:
+				draw_line(from + Vector2(k * 26.0, k * 8.0), from + Vector2(w * 0.3 + k * 26.0, -h * 0.42 + k * 8.0), Color(ray[2], ray[3] * (1.0 - k * 0.3)), 3.0 - k, true)
+		# شبكة نقط
+		for gx in 26:
+			for gy in 9:
+				if gx + gy * 2 > 12:
+					draw_rect(Rect2(w - 300 + gx * 12, 80 + gy * 12, 3, 3), Color(0.32, 0.78, 1.0, 0.16))
+		for gx in 30:
+			for gy in gx / 4 + 1:
+				if gy < 8 and gx < 30 - gy:
+					draw_rect(Rect2(w * 0.3 + gx * 11, 96 - gy * 11, 3, 3), Color(0.55, 0.3, 1.0, 0.2))
 		if icon == "title":
 			draw_colored_polygon(PackedVector2Array([Vector2(0, h * 0.93), Vector2(w, h * 0.81), Vector2(w, h * 0.86), Vector2(0, h * 0.98)]), tint)
 			draw_colored_polygon(PackedVector2Array([Vector2(0, h * 0.995), Vector2(w, h * 0.875), Vector2(w, h * 0.895), Vector2(0, h * 1.015)]), Color("#ff6f91"))

@@ -223,6 +223,7 @@ static func fold(s: String) -> String:
 
 static func fee(p: Dictionary, loan: bool) -> int:
 	var full := Game.price(p)
+	full = maxi(1, roundi(full * (1.0 - 0.04 * int(City.levels().scout)))) # شبكة الكشافين بتقلل السعر
 	if p.status == "free":
 		return maxi(1, full / 5)
 	return maxi(1, full / 6) if loan else full
@@ -237,7 +238,7 @@ static func sign_player(p: Dictionary, loan: bool) -> String:
 		return "الميزانية لا تكفي (%d مليون)" % cost
 	if c.squad.size() >= 30:
 		return "القائمة ممتلئة (30 لاعباً)"
-	c.budget -= cost
+	Boss.money("transfers", -cost)
 	var q := {"name": p.name, "pos": p.pos, "rating": p.rating, "age": p.age, "contract": 4, "wage": Boss.wage_of(p)}
 	if loan:
 		q.loan = true
@@ -285,7 +286,7 @@ static func release(i: int, loan: bool) -> String:
 		line = "أعرنا %s لنهاية الموسم" % p.name
 	else:
 		var got := maxi(1, roundi(Game.price(p) * 0.8))
-		c.budget += got
+		Boss.money("sales", got)
 		c.gone.append(p.name)
 		line = "بعنا %s مقابل %d مليون" % [p.name, got]
 	Game.news(line)
