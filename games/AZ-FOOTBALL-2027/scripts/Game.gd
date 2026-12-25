@@ -85,6 +85,7 @@ func new_career(role: String, li: int, ci: int, pname: String, pos: String) -> v
 		career.plan = 1
 		career.injury = 0
 	join_club(li, ci)
+	Plus.ensure()
 	news("وقّعت رسمياً مع %s. أهلاً بك!" % my_club().name)
 	save()
 
@@ -120,10 +121,16 @@ func submit(n: Dictionary) -> Dictionary:
 
 func sign_contract(n: Dictionary) -> void:
 	var m := me()
-	var moved: bool = n.kind == "transfer"
-	m.wage = n.wage
-	m.years = n.years
-	m.clause = n.clause
+	var moved: bool = n.kind == "transfer" or n.kind == "loan"
+	if n.kind == "loan":
+		if career.loan_from.is_empty():
+			career.loan_from = [int(career.league), int(career.club)]
+	else:
+		if moved:
+			career.loan_from = []
+		m.wage = n.wage
+		m.years = n.years
+		m.clause = n.clause
 	m.money += int(n.bonus * (100 - AGENTS[career.agent].fee) / 100.0)
 	career.offers = []
 	if moved:
@@ -134,6 +141,9 @@ func sign_contract(n: Dictionary) -> void:
 	news("توقيع رسمي مع %s لمدة %d سنوات براتب %d ألف أسبوعياً" % [my_club().name, n.years, n.wage])
 	var front := Press.article(2, "رسمياً", "رسمياً: %s ينضم إلى %s" % [m.name, my_club().name] if n.kind != "renew" else "%s يجدد عقده مع %s" % [m.name, my_club().name],
 		"وقّع اللاعب عقداً لمدة %d سنوات. وكيله: %s." % [n.years, AGENTS[career.agent].name], my_club())
+	if n.kind == "loan":
+		front.head = "إعارة: %s ينتقل مؤقتاً إلى %s" % [m.name, my_club().name]
+		front.body = "الإعارة حتى نهاية الموسم، ثم يعود اللاعب إلى ناديه."
 	front.date = Press.date(career.season, int(career.round))
 	career.press.push_front(front)
 	career.fresh = true
@@ -349,7 +359,7 @@ func _player_after(res: int, goals: int, minutes: int) -> String:
 	if career.injury > 0:
 		career.injury -= 1
 		return "ما زلت مصاباً. متبقي %d مباريات." % career.injury
-	if randf() < [0.008, 0.02, 0.05][career.plan] * (1.0 if minutes > 0 else 0.4) * (0.5 if "physio" in career.items else 1.0):
+	if randf() < (0.5 if "iron" in career.traits else 1.0) * [0.008, 0.02, 0.05][career.plan] * (1.0 if minutes > 0 else 0.4) * (0.5 if "physio" in career.items else 1.0):
 		career.injury = randi_range(1, 5)
 		news("إصابة! غياب %d مباريات" % career.injury)
 	if minutes <= 0:
@@ -366,17 +376,21 @@ func _player_after(res: int, goals: int, minutes: int) -> String:
 	m.xp += int((r - 4.0) * 13.0 * clampf(minutes / 90.0, 0.3, 1.0) * [0.7, 1.0, 1.35][career.plan] * (1.2 if "trainer" in career.items else 1.0)) * (2 if m.age < 21 else 1)
 	if "chef" in career.items:
 		career.morale = mini(100, career.morale + 1)
-	while m.xp >= xp_need() and m.rating < m.potential:
-		m.xp -= xp_need()
-		m.points += 1
+	Plus.after_match(goals, minutes, r)
 	return "تقييمك في المباراة: %.1f" % r
 
 # ---------- الهدافون والإيقاف ----------
 func random_scorer(ci: int) -> String:
 	var list: Array = career.squad.slice(0, 11) if ci == int(career.club) else league().clubs[ci].players
 	var pool := []
+	var moved := {}
+	if ci != int(career.club):
+		for q in career.squad:
+			moved[q.name] = true
+	for q in career.get("gone", []):
+		moved[q] = true
 	for p in list:
-		if p.has("me"):
+		if p.has("me") or moved.has(p.name):
 			continue
 		for i in int({"FW": 6, "MF": 3, "DF": 1, "GK": 0}[p.pos]) * (2 if p.rating >= 84 else 1):
 			pool.append(p.name)
@@ -399,6 +413,7 @@ func book(cards: int) -> void:
 		career.suspended += 1
 		news("طرد! إيقاف مباراة")
 	elif cards == 1:
+		career.stats.cards += 1
 		career.yellows += 1
 		if career.yellows % 4 == 0:
 			career.suspended += 1
@@ -633,6 +648,16 @@ func next_season() -> void:
 		if me().age <= 21 and me().apps >= 20:
 			award("أفضل لاعب شاب", 60, 8)
 		career.season_goals = 0
+		if not career.loan_from.is_empty():
+			join_club(career.loan_from[0], career.loan_from[1])
+			career.loan_from = []
+			news("انتهت الإعارة وعدت إلى %s" % my_club().name)
+	else:
+		career.squad = career.squad.filter(func(p): return not p.get("loan", false))
+		for p in career.loaned:
+			p.rating = mini(94, int(p.rating) + randi_range(1, 3))
+			career.squad.append(p)
+		career.loaned = []
 	career.history.append("موسم %d: %s — المركز %d" % [career.season, my_club().name, rank])
 	career.season += 1
 	career.budget += maxi(5, 40 - rank * 3)
@@ -683,6 +708,7 @@ func load_career() -> bool:
 	if not (d is Dictionary and d.has("role")):
 		return false
 	career = d
+	Plus.ensure()
 	if career.role == "player":
 		for i in career.squad.size():
 			if career.squad[i].has("me"):

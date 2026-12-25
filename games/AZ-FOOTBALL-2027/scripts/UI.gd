@@ -9,30 +9,37 @@ var last_note := ""
 var match_node: Node3D
 var scene3d: Control
 
-const ACCENT := Color("#c8ff2e")
+const ACCENT := Color("#ffdd00")
 const CYAN := Color("#27e0ff")
 const PINK := Color("#ff3d81")
 const GOLD := Color("#ffd54a")
-const MUTED := Color("#a3a9c7")
-const INK := Color("#0a0a14")
+const MUTED := Color("#a9b8e8")
+const INK := Color("#07103a")
+const NAVY := Color(0.05, 0.1, 0.33, 0.95)
 
+## أزرار مائلة بحافة مضيئة على طريقة ألعاب الكرة
 func _sb(bg: Color, border: Color, left := 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.set_corner_radius_all(16)
+	sb.set_corner_radius_all(4)
+	sb.skew = Vector2(0.16, 0)
 	sb.border_color = border
-	sb.set_border_width_all(1)
-	sb.border_width_left = maxi(1, left)
-	sb.border_width_right = maxi(1, left)
+	sb.border_width_bottom = 4
+	sb.border_width_left = left
 	sb.set_content_margin_all(10)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.shadow_color = Color(0, 0, 0, 0.3)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0, 3)
 	sb.anti_aliasing = true
 	return sb
 
 func _ready() -> void:
 	theme.default_font = load("res://fonts/ui.tres")
 	theme.default_font_size = 22
-	theme.set_stylebox("normal", "Button", _sb(Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.14)))
-	theme.set_stylebox("hover", "Button", _sb(Color(1, 1, 1, 0.12), Color(ACCENT, 0.7)))
+	theme.set_stylebox("normal", "Button", _sb(NAVY, Color("#2f7bff")))
+	theme.set_stylebox("hover", "Button", _sb(Color("#12309a"), ACCENT))
 	theme.set_stylebox("pressed", "Button", _sb(ACCENT, ACCENT))
 	theme.set_stylebox("disabled", "Button", _sb(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.06)))
 	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
@@ -41,7 +48,7 @@ func _ready() -> void:
 	theme.set_color("font_hover_pressed_color", "Button", INK)
 	if "--shots" in OS.get_cmdline_user_args():
 		add_child(load("res://scripts/Shots.gd").new())
-	main_menu()
+	title_screen()
 
 ## زر رئيسي بارز
 func primary(b: Button, col := ACCENT) -> Button:
@@ -146,15 +153,15 @@ func grid(cols: int, parent: Node = null) -> GridContainer:
 	(parent if parent else box).add_child(g)
 	return g
 
-func card(parent: Node, color := Color(0.09, 0.08, 0.17, 0.82)) -> VBoxContainer:
+func card(parent: Node, color := Color(0.03, 0.07, 0.24, 0.93)) -> VBoxContainer:
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = color
-	sb.set_corner_radius_all(22)
+	sb.set_corner_radius_all(6)
+	sb.border_width_top = 3
 	sb.shadow_color = Color(0, 0, 0, 0.35)
 	sb.shadow_size = 10
-	sb.border_color = Color(1, 1, 1, 0.12)
-	sb.set_border_width_all(1)
+	sb.border_color = Color("#2f7bff")
 	sb.set_content_margin_all(16)
 	p.add_theme_stylebox_override("panel", sb)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -205,15 +212,48 @@ func club_button(parent: Node, club: Dictionary, t: String, cb: Callable) -> voi
 	b.add_child(c)
 
 # ---------- القوائم ----------
+func title_screen() -> void:
+	_clear()
+	var bg := Look.make("title", ACCENT)
+	bg.theme = theme
+	layer.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	bg.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var heavy: Font = load("res://fonts/bold.tres")
+	for line in [["AZ FUTURE STUDIO", 22, CYAN], ["AZ FOOTBALL", 82, Color.WHITE], ["2027", 90, ACCENT]]:
+		var l := label(v, line[0], line[1], line[2])
+		l.add_theme_font_override("font", heavy)
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+		l.add_theme_constant_override("shadow_offset_y", 6)
+	var tap := label(v, "◀  اضغط للبدء  ▶", 30, Color.WHITE)
+	var tw := tap.create_tween().set_loops()
+	tw.tween_property(tap, "modulate:a", 0.25, 0.7)
+	tw.tween_property(tap, "modulate:a", 1.0, 0.7)
+	var all := Button.new()
+	all.flat = true
+	all.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed"]:
+		all.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	bg.add_child(all)
+	all.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	all.pressed.connect(main_menu)
+
 func main_menu() -> void:
-	screen("AZ FOOTBALL 2027", "AZ FUTURE STUDIO")
+	screen("القائمة الرئيسية", "AZ FOOTBALL 2027")
 	if Game.load_career():
-		club_button(box, Game.my_club(), "متابعة المسيرة — " + Game.my_club().name, hub)
-	var g := grid(4)
-	tile(g, "مسيرة لاعب", "player", create_player, 250)
-	tile(g, "مسيرة مدرب", "manager", func(): choose_league("manager"), 250, CYAN)
-	tile(g, "كأس العالم", "cup", choose_nation, 250, GOLD)
-	tile(g, "مباراة ودية", "ball", friendly, 250, PINK)
+		var go := primary(button("▶  متابعة المسيرة — " + Game.my_club().name, hub))
+		go.custom_minimum_size.y = 84
+		go.add_theme_font_size_override("font_size", 28)
+	var top := hbox()
+	tile(top, "كن أسطورة (لاعب)", "player", create_player, 230)
+	tile(top, "الدوري الأكبر (مدرب)", "manager", func(): choose_league("manager"), 230, CYAN)
+	var low := hbox()
+	tile(low, "كأس العالم", "cup", choose_nation, 150, GOLD)
+	tile(low, "مباراة ودية", "ball", friendly, 150, PINK)
 
 func choose_league(role: String) -> void:
 	screen("اختر الدوري")
@@ -507,8 +547,12 @@ func interview() -> void:
 # ---------- المركز ----------
 func hub() -> void:
 	var c := Game.career
+	Plus.ensure()
 	if c.talk != "":
 		interview()
+		return
+	if c.role == "player" and c.season_plan == "" and not Game.season_over():
+		plan_screen()
 		return
 	if c.events.size() > 0:
 		event_screen()
@@ -543,13 +587,22 @@ func hub() -> void:
 		var tick := button("عاجل  |  " + str(c.press[0].head), func(): press(0))
 		tick.clip_text = true
 		tick.add_theme_color_override("font_color", PINK)
-	var m_card := card(box)
+	var split := hbox()
+	var main_col := VBoxContainer.new()
+	main_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_col.add_theme_constant_override("separation", 10)
+	split.add_child(main_col)
+	mini_table(split)
+	var m_card := card(main_col)
 	if Game.season_over():
 		label(m_card, "انتهى الموسم", 28, GOLD)
 		label(m_card, "البطل: %s" % clubs[Game.standings()[0]].name)
-		primary(button("بدء موسم جديد", func():
-			Game.next_season()
-			hub(), m_card))
+		if c.role == "player":
+			primary(button("تقرير نهاية الموسم ونقاط التطوير", season_report, m_card))
+		else:
+			primary(button("بدء موسم جديد", func():
+				Game.next_season()
+				hub(), m_card))
 	else:
 		var is_cup := Game.cup_due()
 		var pair: Array
@@ -588,12 +641,46 @@ func hub() -> void:
 			sel = "مصاب (%d)" % c.injury
 		if c.suspended > 0:
 			sel = "موقوف"
-		var line := hbox()
+		var line := hbox(main_col)
 		for item in [["التقييم", str(p.rating)], ["الوضع", sel], ["ثقة المدرب", str(c.trust)], ["الأهداف", str(p.goals)]]:
 			var v := card(line)
 			label(v, item[1], 24, ACCENT)
 			label(v, item[0], 17, MUTED)
+		if not Game.season_over():
+			var wk := hbox(main_col)
+			if c.acted == Plus.week_key():
+				button("خطة الموسم وأهدافها", goals_screen, wk)
+			else:
+				primary(button("نشاط الأسبوع", activities, wk), CYAN)
+				button("أهداف الموسم", goals_screen, wk)
 	tabs(0)
+
+func mini_table(parent: Node) -> void:
+	var v := card(parent)
+	var holder: Control = v.get_parent()
+	holder.size_flags_horizontal = Control.SIZE_SHRINK_END
+	holder.custom_minimum_size.x = 390
+	label(v, "جدول الدوري", 21, ACCENT)
+	var ids: Array = Game.standings()
+	var me_i: int = ids.find(int(Game.career.club))
+	var show := [0, 1, 2, 3]
+	for i in [me_i - 1, me_i, me_i + 1, 4, 5]:
+		if i >= 0 and i < ids.size() and i not in show and show.size() < 6:
+			show.append(i)
+	show.sort()
+	var g := grid(5, v)
+	for h in ["#", "النادي", "لعب", "فرق", "نقاط"]:
+		_cell(g, h, MUTED)
+	for i in show:
+		var t: Dictionary = Game.career.table[ids[i]]
+		var col := ACCENT if i == me_i else Color.WHITE
+		_cell(g, str(i + 1), col)
+		var nm := label(g, Game.league().clubs[ids[i]].name, 17, col, false)
+		nm.custom_minimum_size.x = 190
+		nm.clip_text = true
+		for x in [t.p, t.gf - t.ga, t.pts]:
+			_cell(g, str(x), col)
+	button("الجدول كامل", table, v).custom_minimum_size.y = 36
 
 ## شريط من أربع تبويبات فقط
 func tabs(active_i: int) -> void:
@@ -611,6 +698,12 @@ func my_page() -> void:
 	if c.role == "player":
 		var p := Game.me()
 		var v := card(box)
+		var who := hbox(v)
+		who.add_child(Avatar.make(p.name, Game.my_club().color, 96))
+		var extra: Array = c.traits.map(func(t): return Plus.TRAITS[t].name)
+		if c.captain:
+			extra.push_front("كابتن الفريق")
+		label(who, "  •  ".join(extra) if extra else "لسه بتبني اسمك", 20, ACCENT)
 		label(v, "%s — %s — %d سنة — %s" % [p.name, Game.POS_AR[p.pos], p.age, c.nation], 24)
 		label(v, "عقد %d سنة • %d ألف أسبوعياً • رصيد %d ألف • فورمة %.1f • إنذارات %d" % [p.years, p.wage, p.money, Game.form(), c.yellows], 19, MUTED)
 		for a in Game.ATTRS:
@@ -624,9 +717,18 @@ func my_page() -> void:
 		_big(g, "وكيل أعمالي", agent_screen)
 		_big(g, "المتجر", shop)
 		_big(g, "الجوائز والمنتخب", trophies)
+		_big(g, "أهداف الموسم", goals_screen)
+		_big(g, "الرعاة", sponsors_screen)
+		_big(g, "المهارات الخاصة", traits_screen)
+		_big(g, "اطلب إعارة", func():
+			var n := Plus.loan_offers()
+			last_note = "وصلك %d عروض إعارة" % n
+			offers())
+		_big(g, "قاعدة اللاعبين", market)
 	else:
 		_big(g, "التشكيلة والخطة", squad)
 		_big(g, "سوق الانتقالات", market)
+		_big(g, "بيع وإعارة لاعبيك", my_players)
 	_big(g, "خروج للقائمة", main_menu)
 	tabs(2)
 
@@ -850,12 +952,15 @@ func sim_round() -> void:
 
 func offers() -> void:
 	screen("العروض والعقود", "راتبك الحالي %d ألف — المتبقي %d سنة" % [Game.me().wage, Game.me().years])
+	if last_note:
+		text(last_note, 22, GOLD)
+		last_note = ""
 	if Game.career.offers.is_empty():
 		text("لا توجد عروض الآن. العروض تصل في منتصف الموسم وبدايته حسب مستواك ووكيلك.", 22, MUTED)
 	for o in Game.career.offers:
 		var li := int(o.league)
 		var club: Dictionary = Game.world.leagues[li].clubs[int(o.club)]
-		var title: String = "تجديد العقد — " if o.kind == "renew" else "عرض من "
+		var title: String = {"renew": "تجديد العقد — ", "loan": "إعارة إلى "}.get(o.kind, "عرض من ")
 		club_button(box, club, "%s%s (%s) — %d ألف — %d سنوات — تفاوض" % [title, club.name, Game.world.leagues[li].name, o.wage, o.years], func():
 			if not o.has("nego"):
 				o.nego = Game.negotiation(o.kind, li, int(o.club), o.wage, o.years, Game.career.agent, Game.me().rating)
@@ -910,7 +1015,7 @@ func _cell(g: GridContainer, t: String, c: Color) -> void:
 
 func training() -> void:
 	var p := Game.me()
-	screen("تطوير اللاعب", "النقاط: %d  •  الخبرة %d/%d  •  التطور بطيء زي الحقيقة" % [p.points, p.xp, Game.xp_need()])
+	screen("تطوير اللاعب", "النقاط المتاحة: %d  •  النقاط بتنزل آخر الموسم" % p.points)
 	button("شدة التدريب: %s (المكثف أسرع لكن إصاباته أكتر)" % Game.PLANS[Game.career.plan], func():
 		Game.career.plan = (Game.career.plan + 1) % 3
 		Game.save()
@@ -949,42 +1054,224 @@ func squad(selected := -1) -> void:
 				squad(), list)
 	button("رجوع", hub)
 
-func market(list := []) -> void:
+var m_filter := {"q": "", "kind": "all", "pos": "", "page": 0}
+
+func market() -> void:
 	var c := Game.career
-	if list.is_empty():
-		var pool := []
-		for li in Game.world.leagues.size():
-			for ci in Game.world.leagues[li].clubs.size():
-				if li != int(c.league) or ci != int(c.club):
-					var club: Dictionary = Game.world.leagues[li].clubs[ci]
-					for p in club.players:
-						if p.rating >= Game.team_rating(c.squad) - 3:
-							var q: Dictionary = p.duplicate()
-							q.club = club.name
-							q.color = club.color
-							q.rating = int(q.rating)
-							q.age = int(q.age)
-							pool.append(q)
-		pool.shuffle()
-		list.append_array(pool.filter(func(p): return Game.price(p) <= c.budget).slice(0, 7))
-		list.append_array(pool.slice(0, 3))
-	screen("سوق الانتقالات", "الميزانية: %d مليون" % c.budget, Game.my_club())
-	text("اللاعب المشترى يحل محل أضعف لاعب في مركزه")
-	for o in list:
-		club_button(box, {"name": o.club, "color": o.color}, "شراء %s (%s) | %s | %d | عمر %d | %d م" % [o.name, o.club, Game.POS_AR[o.pos], o.rating, o.age, Game.price(o)], func():
-			if c.budget < Game.price(o):
-				return
-			var worst := -1
-			for i in c.squad.size():
-				if c.squad[i].pos == o.pos and (worst < 0 or c.squad[i].rating < c.squad[worst].rating):
-					worst = i
-			c.budget += int(Game.price(c.squad[worst]) / 2.0) - Game.price(o)
-			c.squad[worst] = o
-			list.erase(o)
-			Game.news("تعاقدنا مع %s" % o.name)
+	var manager: bool = c.role == "manager"
+	screen("سوق الانتقالات" if manager else "قاعدة اللاعبين", ("الميزانية: %d مليون" % c.budget) if manager else "دوّر على أي لاعب، وخلي وكيلك يكلم ناديه", Game.my_club())
+	if last_note:
+		text(last_note, 22, ACCENT)
+		last_note = ""
+	var search := LineEdit.new()
+	search.placeholder_text = "ابحث باسم اللاعب أو النادي (بالإنجليزي)"
+	search.text = m_filter.q
+	search.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	search.custom_minimum_size.y = 56
+	box.add_child(search)
+	var kinds := hbox()
+	for k in [["all", "الكل"], ["free", "أحرار"], ["loan", "للإعارة"], ["young", "مواهب"]]:
+		var b := button(k[1], func():
+			m_filter.kind = k[0]
+			m_filter.page = 0
+			market(), kinds)
+		if m_filter.kind == k[0]:
+			primary(b).custom_minimum_size.y = 54
+	var poss := hbox()
+	for k in [["", "كل المراكز"], ["GK", "حارس"], ["DF", "دفاع"], ["MF", "وسط"], ["FW", "هجوم"]]:
+		var b := button(k[1], func():
+			m_filter.pos = k[0]
+			m_filter.page = 0
+			market(), poss)
+		if m_filter.pos == k[0]:
+			primary(b, CYAN).custom_minimum_size.y = 54
+	var all := Plus.pool()
+	all.sort_custom(func(a, b): return a.rating > b.rating)
+	var results := VBoxContainer.new()
+	results.add_theme_constant_override("separation", 10)
+	box.add_child(results)
+	_market_results(results, all)
+	search.text_changed.connect(func(t):
+		m_filter.q = t
+		m_filter.page = 0
+		_market_results(results, all))
+	button("رجوع", my_page)
+
+func _market_results(results: VBoxContainer, all: Array) -> void:
+	for n in results.get_children():
+		n.queue_free()
+	var q := Plus.fold(m_filter.q.strip_edges())
+	var list := all.filter(func(p):
+		if m_filter.pos != "" and p.pos != m_filter.pos:
+			return false
+		if m_filter.kind == "free" and p.status != "free":
+			return false
+		if m_filter.kind == "loan" and p.status != "loan":
+			return false
+		if m_filter.kind == "young" and p.age > 21:
+			return false
+		return q == "" or q in Plus.fold(p.name) or q in Plus.fold(p.club))
+	var pages: int = maxi(1, ceili(list.size() / 8.0))
+	m_filter.page = clampi(m_filter.page, 0, pages - 1)
+	label(results, "%d لاعب  •  صفحة %d من %d" % [list.size(), m_filter.page + 1, pages], 18, MUTED)
+	var g := grid(2, results)
+	for p in list.slice(m_filter.page * 8, m_filter.page * 8 + 8):
+		_player_card(g, p)
+	var nav := hbox(results)
+	button("السابق", func():
+		m_filter.page -= 1
+		_market_results(results, all), nav)
+	button("التالي", func():
+		m_filter.page += 1
+		_market_results(results, all), nav)
+
+func _player_card(g: Node, p: Dictionary) -> void:
+	var v := card(g)
+	var row := hbox(v)
+	row.add_child(Avatar.make(p.name, p.color, 92))
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	var nm := label(info, p.name, 21, Color.WHITE, false)
+	nm.clip_text = true
+	nm.custom_minimum_size.x = 250
+	var cl := label(info, p.club, 17, MUTED, false)
+	cl.clip_text = true
+	label(info, "%s • %d سنة • %d مليون" % [Game.POS_AR[p.pos], p.age, Game.price(p)], 17, MUTED, false)
+	var badge := VBoxContainer.new()
+	row.add_child(badge)
+	label(badge, str(p.rating), 34, ACCENT, false)
+	label(badge, {"free": "حر", "loan": "للإعارة", "club": ""}[p.status], 15, CYAN, false)
+	var act := hbox(v)
+	var act_done := func(msg: String):
+		last_note = msg
+		market()
+	if Game.career.role == "manager":
+		if p.status == "free":
+			button("ضم مجاناً (%d م منحة)" % Plus.fee(p, false), func(): act_done.call(Plus.sign_player(p, false)), act)
+		else:
+			button("شراء %d م" % Plus.fee(p, false), func(): act_done.call(Plus.sign_player(p, false)), act)
+			if p.status == "loan":
+				button("استعارة %d م" % Plus.fee(p, true), func(): act_done.call(Plus.sign_player(p, true)), act)
+	elif p.status != "free":
+		button("خلي وكيلي يكلم النادي", func(): act_done.call(Plus.contact(p.li, p.ci)), act)
+
+func my_players() -> void:
+	var c := Game.career
+	screen("بيع وإعارة", "الميزانية: %d مليون • القائمة %d لاعب" % [c.budget, c.squad.size()], Game.my_club())
+	if last_note:
+		text(last_note, 22, ACCENT)
+		last_note = ""
+	for p in c.loaned:
+		text("معار للخارج: %s" % p.name, 20, MUTED)
+	var g := grid(2)
+	for i in c.squad.size():
+		var p: Dictionary = c.squad[i]
+		var v := card(g)
+		var row := hbox(v)
+		row.add_child(Avatar.make(p.name, Game.my_club().color, 72))
+		label(row, "%s\n%s • %d • %d سنة%s" % [p.name, Game.POS_AR[p.pos], p.rating, p.age, " • مستعار" if p.get("loan", false) else ""], 19)
+		var act := hbox(v)
+		button("بيع %d م" % maxi(1, roundi(Game.price(p) * 0.8)), func():
+			last_note = Plus.release(i, false)
+			my_players(), act)
+		button("إعارة", func():
+			last_note = Plus.release(i, true)
+			my_players(), act)
+	button("رجوع", my_page)
+
+# ---------- مسيرة اللاعب: خطة وأنشطة ----------
+func plan_screen() -> void:
+	screen("خطة الموسم %d" % Game.career.season, "اختار هدفك. كل ما تحقق أكتر، تاخد نقاط أكتر آخر الموسم", Game.my_club())
+	var g := grid(3)
+	for id in Plus.PLANS:
+		var pl: Dictionary = Plus.PLANS[id]
+		var v := card(g)
+		label(v, pl.name, 25, ACCENT)
+		label(v, pl.info, 17, MUTED)
+		for goal in pl.goals:
+			var t := Plus.target(goal)
+			label(v, "%s: %s" % [goal[1], str(snappedf(t, 0.1))], 18)
+		primary(button("أختار دي", func():
+			Game.career.season_plan = id
+			Game.career.stats = Plus.fresh_stats()
 			Game.save()
-			market(list))
+			hub(), v))
+
+func goals_screen() -> void:
+	var c := Game.career
+	screen("أهداف الموسم", Plus.PLANS[c.season_plan].name if c.season_plan != "" else "لسه مفيش خطة", Game.my_club())
+	if c.season_plan != "":
+		for o in Plus.objectives():
+			var v := card(box)
+			label(v, "%s %s:  %s من %s" % ["✔" if o[3] else "○", o[0], str(snappedf(o[1], 0.1)), str(snappedf(o[2], 0.1))], 23, ACCENT if o[3] else Color.WHITE)
+	text("النقاط المتوقعة لو الموسم خلص دلوقتي: %d" % Plus.report().total, 22, CYAN)
 	button("رجوع", hub)
+
+func season_report() -> void:
+	var r := Plus.report()
+	screen("تقرير نهاية الموسم", "متوسط تقييمك %.1f في %d مباراة" % [Plus.value("avg"), Game.career.stats.apps], Game.my_club())
+	if Game.career.season_plan != "":
+		var o := card(box)
+		for x in Plus.objectives():
+			label(o, "%s %s:  %s من %s" % ["✔" if x[3] else "✘", x[0], str(snappedf(x[1], 0.1)), str(snappedf(x[2], 0.1))], 20, ACCENT if x[3] else MUTED)
+	var v := card(box)
+	for l in r.lines:
+		label(v, "%s:  +%d" % [l[0], l[1]], 21)
+	label(v, "المجموع: %d نقطة" % r.total, 30, ACCENT)
+	primary(button("استلم النقاط ووزعها", func():
+		Plus.claim()
+		Game.next_season()
+		training()))
+
+func activities() -> void:
+	screen("نشاط الأسبوع", "اختار حاجة واحدة قبل المباراة", Game.my_club())
+	var g := grid(4)
+	for a in Plus.ACTIVITIES:
+		var v := card(g)
+		label(v, a.name, 22, ACCENT)
+		label(v, a.info, 16, MUTED)
+		var b := button("نفّذ", func():
+			last_note = Plus.do_activity(a)
+			hub(), v)
+		b.disabled = a.id == "ad" and Game.career.fans < 25
+	button("رجوع", hub)
+
+func sponsors_screen() -> void:
+	screen("الرعاة", "جماهيريتك %d" % Game.career.fans, Game.my_club())
+	var g := grid(3)
+	for sp in Plus.SPONSORS:
+		var v := card(g)
+		label(v, sp.name, 26, ACCENT)
+		label(v, "%d ألف للمباراة • %d ألف للهدف" % [sp.app, sp.goal], 18)
+		label(v, "يحتاج جماهيرية %d" % sp.fans, 17, MUTED)
+		if Game.career.sponsor.get("name", "") == sp.name:
+			label(v, "عقدك الحالي", 20, CYAN)
+		else:
+			var b := button("وقّع", func():
+				Game.career.sponsor = sp
+				Game.news("عقد رعاية مع " + sp.name)
+				Game.save()
+				sponsors_screen(), v)
+			b.disabled = Game.career.fans < sp.fans
+	button("رجوع", my_page)
+
+func traits_screen() -> void:
+	screen("المهارات الخاصة", "كل مهارة %d نقاط • معاك %d" % [Plus.TRAIT_COST, Game.me().points], Game.my_club())
+	var g := grid(3)
+	for id in Plus.TRAITS:
+		var t: Dictionary = Plus.TRAITS[id]
+		var v := card(g)
+		label(v, t.name, 26, ACCENT)
+		label(v, t.info, 18, MUTED)
+		if id in Game.career.traits:
+			label(v, "مفعّلة", 20, CYAN)
+		else:
+			var b := button("فعّل", func():
+				Plus.buy_trait(id)
+				traits_screen(), v)
+			b.disabled = Game.me().points < Plus.TRAIT_COST
+	button("رجوع", my_page)
 
 # ---------- المباريات ----------
 func start_match(cfg: Dictionary, on_end: Callable) -> void:

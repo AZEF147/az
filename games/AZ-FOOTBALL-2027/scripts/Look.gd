@@ -15,9 +15,18 @@ static func make(i: String, c := Color("#35d07f")) -> Look:
 func _draw() -> void:
 	var w := size.x
 	var h := size.y
-	if icon == "bg":
-		draw_rect(Rect2(0, 0, w, h), Color("#0d0f17"))
-		draw_rect(Rect2(0, 0, w, 5), tint)
+	if icon == "bg" or icon == "title":
+		var top := Color("#0a1a5c")
+		var bottom := Color("#030618")
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([top, top, bottom, bottom]))
+		for i in 6:
+			var x := w * (0.05 + i * 0.22)
+			var wd := w * (0.09 if i % 2 == 0 else 0.03)
+			draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + wd, 0), Vector2(x + wd - h * 0.55, h), Vector2(x - h * 0.55, h)]), Color(0.2, 0.45, 1.0, 0.07))
+		draw_rect(Rect2(0, 0, w, 6), tint)
+		if icon == "title":
+			draw_colored_polygon(PackedVector2Array([Vector2(0, h * 0.93), Vector2(w, h * 0.81), Vector2(w, h * 0.86), Vector2(0, h * 0.98)]), tint)
+			draw_colored_polygon(PackedVector2Array([Vector2(0, h * 0.995), Vector2(w, h * 0.875), Vector2(w, h * 0.895), Vector2(0, h * 1.015)]), Color("#2f7bff"))
 		return
 	var c := Vector2(w / 2.0, h / 2.0)
 	var r := minf(w, h) / 2.0

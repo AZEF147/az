@@ -11,6 +11,8 @@ func snap(n: String) -> void:
 
 func run() -> void:
 	var ui = get_parent()
+	await snap("s00_title")
+	ui.main_menu()
 	await snap("s01_menu")
 	ui.create_player()
 	await snap("s02_create")
@@ -55,7 +57,18 @@ func run() -> void:
 	await snap("s06_press")
 	Game.career.talk = ""
 	ui.hub()
+	await snap("s26_plan")
+	Game.career.season_plan = "scorer"
+	ui.hub()
 	await snap("s07_hub")
+	ui.activities()
+	await snap("s27_week")
+	ui.market()
+	await snap("s28_market")
+	ui.m_filter.q = "mbappe"
+	ui.market()
+	await snap("s29_search")
+	ui.m_filter.q = ""
 	Game.career.events = ["boot"]
 	ui.hub()
 	await snap("s11_event")
@@ -96,7 +109,12 @@ func run() -> void:
 	print("FULL MATCH RESULT ", result)
 	for i in 40:
 		if Game.season_over():
+			ui.season_report()
+			await snap("s30_report")
+			Plus.claim()
 			Game.next_season()
+			print("POINTS ", Game.me().points)
+		Game.career.season_plan = "scorer"
 		if Game.career.events.size() > 0:
 			Game.apply(Events.get_event("player", Game.career.events.pop_front())[3][0][1])
 		Game.career.talk = ""
@@ -125,6 +143,32 @@ func run() -> void:
 		print("GREEDY ", Game.submit(k.merged({"wage": 999}, true)).result)
 		Game.sign_contract(k)
 		print("SIGNED ", Game.my_club().name, " talk=", Game.career.talk, " mine=", Game.career.squad.filter(func(q): return q.has("me")).size())
+	Game.career.season_plan = "rock"
+	ui.my_page()
+	await snap("s31_me")
+	print("LOANREQ ", Plus.loan_offers())
+	var lo: Array = Game.career.offers.filter(func(o): return o.kind == "loan")
+	if lo.size() > 0:
+		var home: String = Game.my_club().name
+		var ln := Game.negotiation("loan", int(lo[0].league), int(lo[0].club), lo[0].wage, 1, 1, Game.me().rating)
+		Game.sign_contract(ln)
+		var away: String = Game.my_club().name
+		Game.next_season()
+		print("LOAN ", home, " -> ", away, " -> ", Game.my_club().name)
+	var keep := Game.career.duplicate(true)
+	Game.new_career("manager", 1, 0, "", "")
+	Game.career.budget = 500
+	var all := Plus.pool()
+	var free: Dictionary = all.filter(func(p): return p.status == "free")[0]
+	var lp: Dictionary = all.filter(func(p): return p.status == "loan")[0]
+	var before: int = Game.career.squad.size()
+	print("POOL ", all.size(), " | ", Plus.sign_player(free, false), " | ", Plus.sign_player(lp, true), " | ", Plus.release(14, false), " | ", Plus.release(14, true), " size ", before, "->", Game.career.squad.size())
+	ui.my_players()
+	await snap("s32_sell")
+	Game.next_season()
+	print("AFTER SEASON size ", Game.career.squad.size(), " loaned=", Game.career.loaned.size())
+	Game.career = keep
+	Game.save()
 	ui.choose_nation()
 	await snap("s10_nations")
 	print("LOAD ", Game.load_career(), " awards=", Game.career.awards.size(), " fans=", Game.career.fans)

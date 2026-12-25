@@ -18,12 +18,14 @@ func _ready() -> void:
 ## المفتاح: [المركز، نصف القطر، النص، اللون]
 func buttons() -> Dictionary:
 	var s := size
-	var all := {"shoot": [s + Vector2(-112, -128), 76.0, "تسديد", Color("#ff3d81")],
-		"pass": [s + Vector2(-268, -80), 62.0, "تمرير", Color("#27e0ff")],
-		"through": [s + Vector2(-252, -232), 52.0, "بينية", Color("#c8ff2e")],
-		"lob": [s + Vector2(-100, -290), 52.0, "عرضية", Color("#ffb020")],
-		"sprint": [s + Vector2(-398, -82), 54.0, "R1 جري", Color("#f4f6ff")],
-		"r2": [s + Vector2(-390, -212), 50.0, "R2 مهارة", Color("#a46bff")]}
+	# معين بأربع أزرار كأيدي التحكم، وفوقه R1 و R2
+	var c := s + Vector2(-204, -188)
+	var all := {"shoot": [c + Vector2(-114, 0), 62.0, "تسديد", Color("#ff5fa2")],
+		"pass": [c + Vector2(0, 114), 62.0, "تمرير", Color("#4d9bff")],
+		"through": [c + Vector2(0, -114), 62.0, "بينية", Color("#38e08a")],
+		"lob": [c + Vector2(114, 0), 62.0, "عرضية", Color("#ff6257")],
+		"sprint": [s + Vector2(-112, -440), 56.0, "R1", Color("#f4f6ff")],
+		"r2": [s + Vector2(-300, -440), 56.0, "R2", Color("#ffdd00")]}
 	for k in off_keys:
 		all.erase(k)
 	return all
@@ -120,6 +122,21 @@ func _icon(k: String, c: Vector2, r: float, col: Color) -> void:
 				star.append(c + d * r * (0.36 if i % 2 == 0 else 0.16))
 			draw_polyline(star, col, w, true)
 
+## زر كتف مستطيل
+func _shoulder(o: Vector2, r: float, col: Color, on: bool, title: String, sub: String) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col if on else Color(0.05, 0.07, 0.16, 0.9)
+	sb.border_color = col
+	sb.set_border_width_all(3)
+	sb.corner_radius_top_left = 28
+	sb.corner_radius_top_right = 28
+	sb.corner_radius_bottom_left = 10
+	sb.corner_radius_bottom_right = 10
+	draw_style_box(sb, Rect2(o - Vector2(r * 1.45, r * 0.7), Vector2(r * 2.9, r * 1.4)))
+	var fg := Color("#0a0a14") if on else Color.WHITE
+	draw_string(font, o + Vector2(-r, r * 0.05), title, HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.52), fg)
+	draw_string(font, o + Vector2(-r, r * 0.52), sub, HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.32), fg)
+
 func _draw() -> void:
 	var c := stick_origin if stick_id >= 0 else Vector2(170, size.y - 160)
 	_ellipse(c, 100, Color(0.03, 0.04, 0.1, 0.35))
@@ -137,14 +154,17 @@ func _draw() -> void:
 		var on := held(key)
 		var r: float = b[1] * (0.92 if on else 1.0)
 		var o: Vector2 = b[0]
-		_ellipse(o + Vector2(0, 5), r, Color(0, 0, 0, 0.3))
-		_ellipse(o, r, Color(col, 0.95) if on else Color(0.04, 0.05, 0.11, 0.72))
-		_ellipse(o - Vector2(0, r * 0.28), r * 0.66, Color(1, 1, 1, 0.07))
-		draw_arc(o, r - 1.5, 0, TAU, 64, col, 3.0, true)
-		draw_arc(o, r + 4.0, PI * 0.15, PI * 0.85, 24, Color(col, 0.45), 4.0, true)
+		if key == "sprint" or key == "r2":
+			_shoulder(o, r, col, on, b[2], "جري" if key == "sprint" else "مهارة")
+			continue
+		_ellipse(o + Vector2(0, 6), r + 3, Color(0, 0, 0, 0.35))
+		_ellipse(o, r + 3, Color(0.75, 0.8, 0.9, 0.55))
+		_ellipse(o, r - 3, col if on else Color(0.05, 0.07, 0.16, 0.9))
+		_ellipse(o - Vector2(0, r * 0.3), r * 0.6, Color(1, 1, 1, 0.08))
+		draw_arc(o, r - 9, 0, TAU, 64, Color(col, 0.55), 2.0, true)
 		var fg := Color("#0a0a14") if on else col
-		_icon(key, o - Vector2(0, r * 0.2), r, fg)
-		draw_string(font, o + Vector2(-r, r * 0.62), b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.3), Color("#0a0a14") if on else Color.WHITE)
+		_icon(key, o - Vector2(0, r * 0.18), r, fg)
+		draw_string(font, o + Vector2(-r, r * 0.6), b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.3), Color("#0a0a14") if on else Color.WHITE)
 	if shot_start >= 0:
 		var p := clampf((Time.get_ticks_msec() - shot_start) / 800.0, 0.0, 1.0)
 		var sb: Array = buttons().shoot
