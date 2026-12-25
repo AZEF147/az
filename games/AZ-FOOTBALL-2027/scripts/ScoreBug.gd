@@ -31,6 +31,9 @@ static func code(n: String) -> String:
 func setup(a: Dictionary, b: Dictionary) -> void:
 	home = code(a.name)
 	away = code(b.name)
+	if away == home: # نفس الاختصار (مثلاً ديبورتيفو): ناخد الكلمة المميزة
+		var words: PackedStringArray = b.name.split(" ", false)
+		away = words[words.size() - 1].substr(0, 3).to_upper()
 	colors = [Color(a.color), Color(b.color)]
 
 func _ready() -> void:

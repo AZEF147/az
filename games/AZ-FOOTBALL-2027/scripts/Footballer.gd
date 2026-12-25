@@ -22,6 +22,7 @@ var _kick := 0.0
 var _skill := 0.0
 var cheer := 0.0
 var energy := 100.0
+var boost := 1.0 # تأثير كلام المدرب
 var hold_up := 0.0 # رمية تماس
 var hold_one := 0.0 # الحكم يرفع الكارت
 var _jump := 0.0

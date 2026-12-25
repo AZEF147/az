@@ -59,4 +59,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 8"
+        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 9"

@@ -1,0 +1,231 @@
+class_name Touchline
+extends Control
+## فوق الملعب: شريط التعليق المكتوب، أزرار الكاميرا والتخطي، ولوحة المدرب
+
+const CAMS := ["بث", "بعيدة", "قريبة", "طولية", "من فوق"]
+const FILLER := [
+	"%s بيحاول يبني الهجمة بهدوء", "إيقاع المباراة عالي و%s مسيطر دلوقتي", "المدرجات بتشجع %s بكل قوة",
+	"%s بيدور على ثغرة في الدفاع", "تمريرات قصيرة ومتقنة من %s", "المدير الفني لـ%s واقف على الخط وبيوجه"]
+
+var m: Node
+var strip: Control
+var line: Label
+var queue: Array = []
+var busy := 0.0
+var quiet := 0.0
+var skip_btn: Button
+var cam_btn: Button
+var coach: Control
+var panel: Control
+var out_pick := -1
+var subs_left := 5
+var speed_btn: Button
+
+func _init(match_node: Node) -> void:
+	m = match_node
+
+func _pill(t: String, pos: Vector2, w: float, cb: Callable, col := Color(1, 1, 1, 0.35)) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.position = pos
+	b.custom_minimum_size = Vector2(w, 46)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 19)
+	for st in [["normal", Color(0.06, 0.06, 0.14, 0.72)], ["hover", Color(0.1, 0.1, 0.22, 0.85)], ["pressed", Color(0.18, 0.9, 0.62, 0.9)]]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = st[1]
+		sb.set_corner_radius_all(23)
+		sb.border_color = col
+		sb.set_border_width_all(2)
+		sb.content_margin_left = 16
+		sb.content_margin_right = 16
+		b.add_theme_stylebox_override(st[0], sb)
+	b.pressed.connect(cb)
+	add_child(b)
+	return b
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var view := get_viewport_rect().size
+	# شريط التعليق جنب النتيجة
+	strip = Panel.new()
+	strip.position = Vector2(410, 16)
+	strip.size = Vector2(view.x - 410 - 22, 44)
+	strip.clip_contents = true
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.05, 0.12, 0.82)
+	sb.border_color = Color("#2ff0a8")
+	sb.border_width_right = 6
+	sb.set_corner_radius_all(6)
+	strip.add_theme_stylebox_override("panel", sb)
+	add_child(strip)
+	line = Label.new()
+	line.add_theme_font_size_override("font_size", 23)
+	line.position = Vector2(-2000, 3)
+	strip.add_child(line)
+	_pill("تخطي المباراة  ⏩", Vector2(22, 88), 190, m._skip, Color("#ff6f91"))
+	cam_btn = _pill("كاميرا: " + CAMS[_cam()], Vector2(226, 88), 170, func():
+		Game.settings.cam = (_cam() + 1) % CAMS.size()
+		Game.save_settings()
+		cam_btn.text = "كاميرا: " + CAMS[_cam()])
+	skip_btn = _pill("تخطي اللقطة  ⏩", Vector2(view.x / 2 - 100, view.y - 72), 200, m.skip_scene, Color("#ffc857"))
+	if m.cfg.get("manager", false):
+		_build_coach(view)
+
+static func _cam() -> int:
+	return int(Game.settings.get("cam", 0))
+
+func push(t: String, urgent := false) -> void:
+	if urgent:
+		queue = [t]
+		busy = minf(busy, 0.3)
+	elif queue.size() < 2:
+		queue.append(t)
+
+func _process(delta: float) -> void:
+	skip_btn.visible = not m.done and (m.celeb_t > 0.0 or m.replay.size() > 0 or m.intro_t > 0.0)
+	busy -= delta
+	quiet += delta
+	if busy <= 0.0 and not queue.is_empty():
+		_show(queue.pop_front())
+	elif quiet > 9.0 and not m.done and m.owner_p and not m.cfg.get("drill", false):
+		push(FILLER[randi() % FILLER.size()] % m.cfg.teams[m.owner_p.side].name)
+
+## العبارة تدخل من الشمال (أول الجملة العربي يبان الأول) وتقف
+func _show(t: String) -> void:
+	quiet = 0.0
+	busy = 2.6
+	line.text = t
+	line.reset_size()
+	var w := line.get_minimum_size().x
+	line.position.x = -w
+	var target := strip.size.x - w - 20.0
+	if target < 8.0: # جملة أطول من الشريط: تتحرك كاملة
+		var tw := line.create_tween()
+		tw.tween_property(line, "position:x", target, 0.5)
+		tw.tween_interval(0.8)
+		tw.tween_property(line, "position:x", 8.0, 1.6)
+		busy = 3.4
+	else:
+		line.create_tween().tween_property(line, "position:x", target, 0.45).set_ease(Tween.EASE_OUT)
+
+# ---------- المدرب على الخط ----------
+func _build_coach(view: Vector2) -> void:
+	coach = Control.new()
+	coach.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(coach)
+	var y := view.y - 66.0
+	var styles := ["دفاعي", "متوازن", "هجومي"]
+	var side: int = m.cfg.human
+	_pill("التبديلات", Vector2(22, y), 140, open_subs, Color("#2ff0a8"))
+	var style_btn := _pill("الأسلوب: " + styles[int(m.cfg.teams[side].get("tactic", 1))], Vector2(174, y), 190, func(): pass)
+	style_btn.pressed.connect(func():
+		var t: int = (int(m.cfg.teams[side].get("tactic", 1)) + 1) % 3
+		m.cfg.teams[side].tactic = t
+		style_btn.text = "الأسلوب: " + styles[t]
+		push("المدرب يغير الأسلوب إلى " + styles[t], true))
+	speed_btn = _pill("السرعة ×1", Vector2(view.x - 172, y), 150, func():
+		m.sim_speed = {1: 2, 2: 4, 4: 1}[m.sim_speed]
+		speed_btn.text = "السرعة ×%d" % m.sim_speed)
+
+func open_subs() -> void:
+	if panel or m.done:
+		return
+	out_pick = -1
+	m.set_physics_process(false)
+	_subs_panel()
+
+func close_subs() -> void:
+	if panel:
+		panel.queue_free()
+		panel = null
+	m.set_physics_process(true)
+	if dressing: # نحدّث الوشوش بعد التبديل
+		var old := dressing
+		old.queue_free()
+		var fresh := Dressing.new(m)
+		fresh.team_said = old.team_said
+		fresh.talks_left = old.talks_left
+		fresh.reply = old.reply
+		dressing = fresh
+		add_child(fresh)
+		fresh.subs.connect(open_subs)
+		fresh.done.connect(func():
+			fresh.queue_free()
+			dressing = null
+			m.halted = false)
+
+func _subs_panel() -> void:
+	if panel:
+		panel.queue_free()
+	var view := get_viewport_rect().size
+	panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#0d0a26")
+	sb.border_color = Color("#2ff0a8")
+	sb.border_width_top = 5
+	sb.set_corner_radius_all(22)
+	sb.set_content_margin_all(14)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.position = Vector2(24, 20)
+	panel.size = view - Vector2(48, 40)
+	add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	panel.add_child(v)
+	var side: int = m.cfg.human
+	var team: Array = m.team(side)
+	v.add_child(PlayerCard._text("التبديلات  •  فاضل %d" % subs_left, 26, Color("#ffcb3d")))
+	v.add_child(PlayerCard._text("اختار الخارج من الملعب وبعدين البديل من الدكة" if out_pick < 0 else "مين ينزل بدل %s؟" % team[out_pick].data.name, 18, Color("#a9a4d6")))
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 16)
+	v.add_child(cols)
+	for half_i in 2:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols.add_child(col)
+		col.add_child(PlayerCard._text("▼ في الملعب" if half_i == 0 else "▲ دكة البدلاء", 20, Color("#ff6f91") if half_i == 0 else Color("#2ff0a8")))
+		var sc := ScrollContainer.new()
+		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		col.add_child(sc)
+		var list := VBoxContainer.new()
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(list)
+		var people: Array = team if half_i == 0 else m.bench(side)
+		for i in people.size():
+			var d: Dictionary = people[i].data if half_i == 0 else people[i]
+			var card := PlayerCard.make(d, m.cfg.teams[side].color, people[i].energy if half_i == 0 else 100.0, half_i == 0 and i == out_pick)
+			if half_i == 0:
+				card.pressed.connect(func():
+					out_pick = i
+					_subs_panel())
+			else:
+				card.pressed.connect(func():
+					if out_pick >= 0 and subs_left > 0:
+						m.substitute(side, out_pick, d)
+						subs_left -= 1
+						out_pick = -1
+						_subs_panel())
+			list.add_child(card)
+	var back := Button.new()
+	back.text = "تم  ✓"
+	back.custom_minimum_size.y = 56
+	back.focus_mode = Control.FOCUS_NONE
+	back.pressed.connect(close_subs)
+	v.add_child(back)
+
+# ---------- غرفة اللبس ----------
+var dressing: Dressing
+
+func open_dressing() -> void:
+	dressing = Dressing.new(m)
+	add_child(dressing)
+	dressing.subs.connect(open_subs)
+	dressing.done.connect(func():
+		dressing.queue_free()
+		dressing = null
+		m.halted = false)

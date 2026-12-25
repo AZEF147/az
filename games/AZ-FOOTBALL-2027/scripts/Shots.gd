@@ -69,6 +69,24 @@ func run() -> void:
 	await snap("s27_week")
 	ui.phone()
 	await snap("s33_phone")
+	Profile.phone(ui, "bank")
+	await snap("s40_bank")
+	Profile.show(ui)
+	await snap("s41_profile")
+	Game.career.titles = [{"kind": "league", "season": 1, "club": "x"}, {"kind": "cup", "season": 1, "club": "x"}, {"kind": "ucl", "season": 2, "club": "x"}, {"kind": "boot", "season": 2, "club": "x"}, {"kind": "ball", "season": 2, "club": "x"}, {"kind": "young", "season": 1, "club": "x"}]
+	Profile.show(ui)
+	await snap("s42_titles")
+	for sc in ui.find_children("*", "ScrollContainer", true, false):
+		sc.scroll_vertical = 420
+	await get_tree().process_frame
+	await snap("s42b_titles")
+	Game.career.titles = []
+	ui.celebrate("league")
+	await get_tree().create_timer(3.5).timeout
+	await snap("s43_party")
+	ui.league_tab = 2
+	ui.league_page()
+	await snap("s44_assists")
 	ui.play_career()
 	var sm = ui.match_node
 	sm.intro_t = 0.0
@@ -191,6 +209,62 @@ func run() -> void:
 	print("POOL ", all.size(), " | ", Plus.sign_player(free, false), " | ", Plus.sign_player(lp, true), " | ", Plus.release(14, false), " | ", Plus.release(14, true), " size ", before, "->", Game.career.squad.size())
 	ui.my_players()
 	await snap("s32_sell")
+	ui.hub()
+	Game.career.meeting = false
+	Game.career.talk = ""
+	Game.career.events = []
+	Game.career.fresh = false
+	ui.hub()
+	await snap("s45_mhub")
+	ui.squad(6)
+	await snap("s46_lineup")
+	ui.contracts()
+	await snap("s47_contracts")
+	Game.career.trust = 100
+	print("REQUEST ", Boss.request("signing"), " | ", Boss.request("budget"))
+	Game.career.asked_at = -99
+	ui.requests()
+	await snap("s62_requests")
+	Game.career.meeting = true
+	ui.hub()
+	await snap("s48_meeting")
+	Game.career.meeting = false
+	Boss.renew(Boss.expiring()[0] if Boss.expiring().size() > 0 else Game.career.squad[1], 3, 500)
+	ui.watch = true
+	ui.play_career()
+	var wm = ui.match_node
+	wm.intro_t = 0.0
+	wm.pause_t = 0.0
+	wm.sim_speed = 4
+	await get_tree().create_timer(6.0).timeout
+	await snap("s49_watch")
+	wm.sim_speed = 1
+	wm.line_up.open_subs()
+	await snap("s50_subs")
+	wm.substitute(wm.cfg.human, 9, wm.bench(wm.cfg.human)[0])
+	wm.line_up.close_subs()
+	wm._half_time()
+	await get_tree().create_timer(1.0).timeout
+	await snap("s60_dressing")
+	wm.line_up.dressing.team_talk("fire")
+	wm.line_up.dressing.refresh(3)
+	await get_tree().create_timer(0.5).timeout
+	await snap("s61_talk")
+	wm.line_up.dressing.player_talk(3, "trust")
+	await get_tree().create_timer(0.4).timeout
+	await snap("s63_after")
+	wm.line_up.open_subs()
+	wm.line_up.close_subs()
+	wm.line_up.dressing.done.emit()
+	wm.kickoff(1)
+	for cm in 4:
+		Game.settings.cam = cm + 1
+		await get_tree().create_timer(1.2).timeout
+		await snap("s5%d_cam%d" % [cm + 1, cm + 1])
+	Game.settings.cam = 0
+	wm._skip()
+	await get_tree().create_timer(0.3).timeout
+	print("MANAGER goals_log ", Game.top_scorers(2), " assists ", Game.top_assists(2), " record ", Game.career.record, " budget ", Game.career.budget)
 	Game.next_season()
 	print("AFTER SEASON size ", Game.career.squad.size(), " loaned=", Game.career.loaned.size())
 	Game.career = keep

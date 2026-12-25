@@ -19,7 +19,8 @@ static func ensure() -> void:
 	var c: Dictionary = Game.career
 	var d := {"season_plan": "", "stats": fresh_stats(), "acted": "", "traits": [], "sponsor": {}, "captain": false,
 		"free": [], "gone": [], "loaned": [], "loan_from": [], "contacted": "",
-		"energy": 100, "posted": "", "followers": 1200}
+		"energy": 100, "posted": "", "followers": 1200, "assists": {}, "motm": {}, "titles": [], "moves": [],
+		"party": "", "partied": 0, "ucl": {"alive": false, "stage": 0}, "meeting": false, "record": [0, 0, 0], "match_log": {}, "last_motm": ""}
 	for k in d:
 		if not c.has(k):
 			c[k] = d[k]
@@ -230,12 +231,14 @@ static func fee(p: Dictionary, loan: bool) -> int:
 static func sign_player(p: Dictionary, loan: bool) -> String:
 	var c: Dictionary = Game.career
 	var cost := fee(p, loan)
+	if Boss.wage_bill() + Boss.wage_of(p) > c.wage_cap:
+		return "الإدارة: الراتب يعدي سقف الرواتب (%d ألف)" % c.wage_cap
 	if c.budget < cost:
 		return "الميزانية لا تكفي (%d مليون)" % cost
 	if c.squad.size() >= 30:
 		return "القائمة ممتلئة (30 لاعباً)"
 	c.budget -= cost
-	var q := {"name": p.name, "pos": p.pos, "rating": p.rating, "age": p.age}
+	var q := {"name": p.name, "pos": p.pos, "rating": p.rating, "age": p.age, "contract": 4, "wage": Boss.wage_of(p)}
 	if loan:
 		q.loan = true
 	c.squad.append(q)
