@@ -57,8 +57,11 @@ static func show(ui: Node) -> void:
 	low.add_theme_constant_override("separation", 12)
 	bg.add_child(low)
 	low.position = Vector2(view.x - 450, view.y - 84)
-	var online: Button = ui.button("أونلاين: الترتيب والحفظ", ui.online, low)
-	online.custom_minimum_size = Vector2(280, 56)
+	var versus: Button = ui.button("العب مع صاحبك", func(): Lobby.page(ui), low)
+	ui.primary(versus)
+	versus.custom_minimum_size = Vector2(170, 56)
+	var online: Button = ui.button("الترتيب والحفظ", ui.online, low)
+	online.custom_minimum_size = Vector2(150, 56)
 	Shell.round_btn(ui, low, "gear", func():
 		var sizes := [0.85, 1.0, 1.15]
 		Game.settings.btn = sizes[(sizes.find(snappedf(Game.settings.btn, 0.01)) + 1) % 3]

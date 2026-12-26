@@ -226,6 +226,7 @@ func title_screen() -> void:
 	intro.start.connect(main_menu)
 
 var news_line := ""
+var net_link: NetLink
 
 func main_menu() -> void:
 	in_career = false
@@ -1327,6 +1328,10 @@ func start_match(cfg: Dictionary, on_end: Callable) -> void:
 	layer = null
 	match_node = load("res://scripts/Match.gd").new()
 	cfg.report = not cfg.get("drill", false) and not "--shots" in OS.get_cmdline_user_args()
+	cfg.lineups = cfg.report and not cfg.has("start_clock")
+	if cfg.has("net"):
+		cfg.report = true
+		cfg.lineups = true
 	match_node.cfg = cfg
 	add_child(match_node)
 	match_node.finished.connect(func(s, g):
@@ -1392,7 +1397,7 @@ func play_career() -> void:
 	var cfg := club_cfg(Game.league().clubs[m[1 - human]], human)
 	start_match(cfg, func(s, g):
 		var me_p: Footballer = match_node.locked()
-		var cards: int = me_p.data_cards if me_p else 0
+		var cards: int = maxi(match_node.my_cards, me_p.data_cards if me_p else 0)
 		var minutes := 30 if cfg.has("start_clock") else 90
 		var hurt: int = match_node.injured_games
 		var best: String = match_node.man_of_match()

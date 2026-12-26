@@ -67,7 +67,8 @@ func _ready() -> void:
 	line.add_theme_font_size_override("font_size", 17)
 	line.position = Vector2(-2000, 3)
 	strip.add_child(line)
-	_pill("تخطي المباراة  ⏩", Vector2(22, 88), 190, m._skip, Color("#ff6f91"))
+	if not m.cfg.has("net"):
+		_pill("تخطي المباراة  ⏩", Vector2(22, 88), 190, m._skip, Color("#ff6f91"))
 	cam_btn = _pill("كاميرا: " + CAMS[_cam()], Vector2(226, 88), 170, func():
 		Game.settings.cam = (_cam() + 1) % CAMS.size()
 		Game.save_settings()

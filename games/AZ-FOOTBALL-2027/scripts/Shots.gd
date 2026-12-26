@@ -143,11 +143,18 @@ func run() -> void:
 	m.cfg["auto"] = true
 	await get_tree().create_timer(1.5).timeout
 	await snap("s14_intro")
+	var pm := PreMatch.make(m.cfg, [0, 1].map(func(s): return m.team(s).map(func(p): return p.data)))
+	m.hud.add_child(pm)
+	m.lbl_msg.text = ""
+	await snap("s14b_lineups")
+	pm.queue_free()
 	m.intro_t = 0.0
 	for v in [Vector3.ZERO, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD]:
 		m.do_skill(m.locked(), v)
 	m.lbl_msg.text = ""
 	await get_tree().create_timer(4.0).timeout
+	m.bug.flash("%s  23'" % m.team(1)[6].data.name, Color(m.cfg.teams[1].color), "red")
+	m.bug.reds = [0, 1]
 	await snap("s08_match")
 	var result := []
 	m.finished.connect(func(sc, _g): result.append_array(sc))

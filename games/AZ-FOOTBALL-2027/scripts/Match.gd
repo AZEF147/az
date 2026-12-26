@@ -74,6 +74,15 @@ var save_n := [0, 0]
 var pass_n := [0, 0]
 var off_n := [0, 0]
 var appeared := {} # الاسم -> الجانب
+var yellow_n := [0, 0]
+var red_n := [0, 0]
+var my_cards := 0
+var prematch: PreMatch
+var net: NetSync
+var versus := false # لاعبين ضد بعض
+var active2: Footballer = null
+var marker2: MeshInstance3D
+var skill_cd2 := 0.0
 var heat: Array = []
 var heat_t := 0.0
 var offside_line: MeshInstance3D
@@ -84,6 +93,7 @@ var kickoff_side := 0
 var half := 1
 var done := false
 var cam: Camera3D
+var crowd_mat: ShaderMaterial
 var hud: CanvasLayer
 var lbl_msg: Label
 var lbl_name: Label
@@ -94,10 +104,20 @@ func _ready() -> void:
 	weather = cfg.get("weather", randi() % 4)
 	_build_world()
 	_build_weather(get_child(0).environment)
+	if cfg.has("seed"):
+		seed(cfg.seed) # نفس أشكال اللاعيبة عند الاتنين
 	_build_teams()
+	randomize()
+	for i in players.size():
+		players[i].set_meta("pid", i)
 	_build_referee()
 	_build_hud()
 	_build_audio()
+	if cfg.has("net"):
+		versus = true
+		net = NetSync.new()
+		add_child(net)
+		net.setup(self, cfg.link, cfg.net == "host")
 	if cfg.has("start_clock"):
 		clock = cfg.start_clock
 		half = 2
@@ -118,6 +138,10 @@ func _ready() -> void:
 	_sfx("whistle")
 	if not cfg.has("start_clock") and not cfg.get("drill", false):
 		intro_t = 4.5
+		if cfg.get("lineups", false):
+			intro_t = 8.0
+			prematch = PreMatch.make(cfg, [0, 1].map(func(s): return team(s).map(func(p): return p.data)))
+			hud.add_child(prematch)
 		lbl_msg.text = "%s  ×  %s\n%s" % [cfg.teams[0].name, cfg.teams[1].name, ["أجواء مشمسة", "مباراة ليلية", "تحت المطر", "وقت الغروب"][weather]]
 	if cfg.get("derby", false):
 		say("مباراة قمة! المدرجات مولعة")
@@ -167,6 +191,8 @@ func _drill_step(delta: float) -> void:
 	lbl_msg.text = ""
 
 func say(t: String, urgent := false) -> void:
+	if net:
+		net.event("say", [t, urgent])
 	if line_up:
 		line_up.push(t, urgent)
 
@@ -290,19 +316,31 @@ func _build_world() -> void:
 	env.background_color = Color("#0b1526")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#aab6c8")
-	env.ambient_light_energy = 0.5
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 28, 0)
-	sun.light_energy = 0.7
+	sun.light_energy = 0.85
+	sun.light_color = Color("#fff3df")
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 90.0
+	sun.shadow_opacity = 0.75
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
-	_box(Vector3(130, 0.2, 90), Vector3(0, -0.15, 0), Color("#2b5d2e"))
-	for i in 14:
-		_box(Vector3(7.5, 0.1, HW * 2), Vector3(-HL + 3.75 + i * 7.5, -0.05, 0), Color("#3c8f40") if i % 2 == 0 else Color("#347f38"))
+	var fill := DirectionalLight3D.new() # نور تعبئة من الناحية التانية
+	fill.rotation_degrees = Vector3(-28, -140, 0)
+	fill.light_energy = 0.22
+	fill.light_color = Color("#bcd2ff")
+	add_child(fill)
+	_box(Vector3(132, 0.2, 92), Vector3(0, -0.15, 0), Color("#1d3f22"))
+	Stadium.grass(self, weather == 2)
 	var w := Color("#eef2ee")
 	var line := func(x: float, z: float, sx: float, sz: float): _box(Vector3(sx, 0.01, sz), Vector3(x, 0.006, z), w)
 	for s in [-1.0, 1.0]:
@@ -370,37 +408,7 @@ func _ring(r0: float, r1: float, c: Color) -> MeshInstance3D:
 	return mi
 
 func _build_stands() -> void:
-	var seat := BoxMesh.new()
-	seat.size = Vector3(0.6, 0.85, 0.5)
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	seat.material = m
-	var xf: Array[Transform3D] = []
-	var cols: Array[Color] = []
-	var palette := [Color(cfg.teams[0].color), Color(cfg.teams[0].color), Color(cfg.teams[1].color), Color("#d9d9d9"), Color("#43506b"), Color("#8a6d52")]
-	for row in 10:
-		var y := 0.8 + row * 0.75
-		var back := row * 1.1
-		_box(Vector3(120, 0.8, 1.1), Vector3(0, y - 0.8, -HW - 6 - back), Color("#56607a"))
-		for i in 130:
-			xf.append(Transform3D(Basis(), Vector3(-58 + i * 0.9, y, -HW - 6 - back)))
-			cols.append(palette[randi() % palette.size()].darkened(randf() * 0.3))
-		for s in [-1.0, 1.0]:
-			_box(Vector3(1.1, 0.8, 70), Vector3(s * (HL + 8 + back), y - 0.8, 0), Color("#56607a"))
-			for i in 76:
-				xf.append(Transform3D(Basis(), Vector3(s * (HL + 8 + back), y, -34 + i * 0.9)))
-				cols.append(palette[randi() % palette.size()].darkened(randf() * 0.3))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = seat
-	mm.instance_count = xf.size()
-	for i in xf.size():
-		mm.set_instance_transform(i, xf[i])
-		mm.set_instance_color(i, cols[i])
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	add_child(mi)
+	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box)
 	for i in 14:
 		_box(Vector3(7.6, 1.0, 0.2), Vector3(-49.4 + i * 7.6, 0.5, -HW - 3.5), Color("#0e7a4a") if i % 2 == 0 else Color("#123a75"))
 		var l := Label3D.new()
@@ -490,7 +498,14 @@ func _build_audio() -> void:
 	sounds.crowd.finished.connect(sounds.crowd.play)
 	sounds.crowd.play()
 
+func _flash(t: String, c: Color, icon: String, secs := 5.0) -> void:
+	bug.flash(t, c, icon, secs)
+	if net:
+		net.event("flash", [t, "#" + c.to_html(false), icon, secs])
+
 func _sfx(n: String) -> void:
+	if net:
+		net.event("sfx", [n])
 	if sounds.has(n):
 		sounds[n].play()
 
@@ -540,11 +555,12 @@ func _physics_process(delta: float) -> void:
 		_step(delta)
 
 func _step(delta: float) -> void:
-	if halted:
+	if halted or cfg.get("net", "") == "guest":
 		return
 	var cinematic := intro_t > 0.0 or celeb_t > 0.0 or replay.size() > 0 or done
 	pad.visible = not cinematic and (sub_minute < 0.0) and not cfg.get("auto", false)
 	radar.visible = not cinematic
+	crowd_mat.set_shader_parameter("excite", 1.0 if celeb_t > 0.0 else (0.35 if shot_live else 0.0))
 	bug.score = score
 	bug.clock = clock
 	bug.half = half
@@ -558,9 +574,13 @@ func _step(delta: float) -> void:
 		intro_t -= delta
 		for p in players:
 			p.animate(delta)
-		var t := 1.0 - intro_t / 4.5
+		var t := clampf(1.0 - intro_t / 4.5, 0.0, 1.0)
 		cam.position = Vector3(lerpf(-30.0, 8.0, t), lerpf(3.5, 16.0, t), lerpf(22.0, 34.0, t))
 		cam.look_at(Vector3(lerpf(-12.0, 0.0, t), 1.0, 0))
+		if is_instance_valid(prematch):
+			lbl_msg.text = ""
+			if intro_t <= 0.0:
+				prematch.queue_free()
 		if intro_t <= 0.0:
 			lbl_msg.text = ""
 			_sfx("whistle")
@@ -605,7 +625,9 @@ func _step(delta: float) -> void:
 			break
 		var want := Vector3.ZERO
 		if p == active and not cfg.get("auto", false):
-			want = _human(p)
+			want = _human(p, pad)
+		elif versus and p == active2:
+			want = _human(p, net.remote)
 		else:
 			want = _ai(p, chasers[p.side], delta)
 		if p.busy():
@@ -638,42 +660,78 @@ func _step(delta: float) -> void:
 	if active:
 		marker.position = active.position + Vector3(0, 0.04, 0)
 
+## رسم شاشة الضيف (من غير أي حسابات للماتش)
+func net_view(delta: float) -> void:
+	var cinematic := intro_t > 0.0 or celeb_t > 0.0 or done
+	pad.visible = not cinematic
+	radar.visible = not cinematic
+	bug.score = score
+	bug.clock = clock
+	bug.half = half
+	if is_instance_valid(prematch) and intro_t <= 0.0:
+		prematch.queue_free()
+	if is_instance_valid(scorer):
+		cam.fov = 24.0
+		var at := scorer.position
+		cam.position = cam.position.lerp(at + Vector3(0, 5.5, 17), minf(1.0, delta * 3.0))
+		cam.look_at(at + Vector3(0, 1, 0))
+	else:
+		_camera(delta)
+	radar.queue_redraw()
+	pad.defending = owner_p != null and active != null and owner_p.side != active.side
+	name_tag.visible = owner_p != null
+	if owner_p:
+		name_tag.text = owner_p.data.name
+		name_tag.position = owner_p.position + Vector3(0, 2.5, 0)
+	lbl_name.text = "%s (%d)" % [active.data.name, int(active.data.rating)] if active else ""
+	marker.visible = active != null
+	if active:
+		marker.position = active.position + Vector3(0, 0.04, 0)
+
 func speed_of(p: Footballer, sprint: bool) -> float:
 	var s := 4.6 + attr(p, "pace") * 0.028
 	sprint = sprint and p.energy > 15.0
 	return s * (1.3 if sprint else 1.0) * (0.9 if owner_p == p else 1.0) * (0.72 + 0.28 * minf(1.0, p.energy / 70.0)) * p.boost
 
-func _human(p: Footballer) -> Vector3:
-	var d: Vector2 = pad.direction()
-	var v := stick(d)
+## pd: أزرار الموبايل ده، أو أزرار الضيف (واتجاهه جاي جاهز على أرض الملعب)
+func _human(p: Footballer, pd) -> Vector3:
+	var d: Vector2 = pd.direction()
+	var far: bool = pd is RemotePad
+	var v := Vector3(d.x, 0, d.y) if far else stick(d)
 	if cfg.get("drill", false):
 		for k in ["pass", "through", "lob"]:
-			pad.take(k)
-	if pad.take("pass"):
+			pd.take(k)
+	if pd.take("pass"):
 		if owner_p == p:
 			do_pass(p, v)
 		elif owner_p and owner_p.side == p.side and cfg.get("lock", false):
 			do_pass(owner_p, p.position - owner_p.position, p) # اطلب الكرة
 		elif owner_p and p.position.distance_to(owner_p.position) < 2.6:
 			_try_steal(p, 0.55) # تدخل
-	if pad.take("through") and owner_p == p:
+	if pd.take("through") and owner_p == p:
 		do_pass(p, v if v.length() > 0.1 else Vector3(dir(p.side), 0, 0), null, 9.0)
-	if pad.take("lob") and owner_p == p:
+	if pd.take("lob") and owner_p == p:
 		_cross(p, v)
-	skill_cd -= get_physics_process_delta_time()
-	if pad.take("r2") and owner_p == p and skill_cd <= 0.0:
+	if far:
+		skill_cd2 -= get_physics_process_delta_time()
+	else:
+		skill_cd -= get_physics_process_delta_time()
+	if pd.take("r2") and owner_p == p and (skill_cd2 if far else skill_cd) <= 0.0:
 		# مهارة: مراوغة خاطفة تحمي الكرة
 		do_skill(p, v)
-		skill_cd = 1.4
-	var power: float = pad.take_shot()
+		if far:
+			skill_cd2 = 1.4
+		else:
+			skill_cd = 1.4
+	var power: float = pd.take_shot()
 	if power >= 0.0 and owner_p and owner_p.side != p.side and p.cooldown <= 0.0 and p.position.distance_to(owner_p.position) < 3.6:
 		_slide(p)
 	if power >= 0.0 and owner_p == p:
-		if pad.held("r2"):
+		if pd.held("r2"):
 			shoot(p, power * 0.8, v.z, true)
 		else:
 			shoot(p, power, v.z)
-	return v * speed_of(p, pad.held("sprint"))
+	return v * speed_of(p, pd.held("sprint"))
 
 func _nearest(side: int) -> Footballer:
 	var best: Footballer = null
@@ -687,7 +745,19 @@ func _nearest(side: int) -> Footballer:
 			best = p
 	return best
 
+func _pick(side: int, now: Footballer) -> Footballer:
+	if owner_p and owner_p.side == side:
+		return owner_p
+	var n := _nearest(side)
+	if not is_instance_valid(now) or now.side != side or n.position.distance_to(ball.position) + 2.5 < now.position.distance_to(ball.position):
+		return n
+	return now
+
 func _choose_active() -> void:
+	if versus:
+		active = _pick(human_side(), active)
+		active2 = _pick(1 - human_side(), active2)
+		return
 	var l := locked()
 	if l:
 		active = l
@@ -1075,6 +1145,7 @@ func _check_out() -> void:
 				say("صناعة رائعة من %s" % helper)
 			scorer = who if who and who.side == att_side else team(att_side)[-1]
 			celeb_t = 3.2
+			_flash("%s  %d'" % [by if by else "هدف عكسي", clampi(ceili(clock), 1, 90)], Color(cfg.teams[att_side].color), "goal", 6.0)
 			_confetti(Vector3(HL * s, 1.0, 0), Color(cfg.teams[att_side].color))
 			say("جووووول! %s يهز الشباك في الدقيقة %d" % [scorer.data.name, int(clock) + 1], true)
 		elif last_touch and last_touch.side == att_side:
@@ -1133,16 +1204,41 @@ func _foul(bad: Footballer, victim: Footballer) -> void:
 	var roll := randf()
 	var side := victim.side
 	var spot := victim.position
-	if roll < 0.24:
-		var red := roll < 0.012 or bad.data_cards >= 1
-		bad.data_cards = 2 if red else bad.data_cards + 1
-		_show_card(Color("#e8212e") if red else Color("#ffd400"))
-		text = ("طرد!  " if red else "إنذار  ") + bad.data.name
-		if red and not bad.data.has("me") and not bad.keeper:
-			players.erase(bad)
-			bad.queue_free()
-			if active == bad:
-				active = null
+	var booked := roll < 0.3
+	if booked:
+		var red := not bad.keeper and (roll < 0.015 or bad.data_cards == 1)
+		var second := red and bad.data_cards == 1
+		if bad.keeper and bad.data_cards >= 1:
+			booked = false
+		else:
+			bad.data_cards = 2 if red else 1
+			if bad.data.has("me"):
+				my_cards = bad.data_cards
+			_show_card(Color("#e8212e") if red else Color("#ffd400"))
+			text = ("إنذار تاني وطرد!  " if second else ("طرد!  " if red else "إنذار  ")) + bad.data.name
+			if red:
+				red_n[bad.side] += 1
+				bug.reds = red_n
+			else:
+				yellow_n[bad.side] += 1
+			_flash("%s  %d'" % [bad.data.name, clampi(ceili(clock), 1, 90)], Color(cfg.teams[bad.side].color), "red" if red else "yellow")
+			say("الحكم يشهر الكارت %s في وش %s" % ["الأحمر" if red else "الأصفر", bad.data.name], true)
+			# الحكم بيجري على مكان الخطأ
+			if is_instance_valid(referee):
+				referee.position = Vector3(spot.x, 0, spot.z) + Vector3(1.4, 0, 1.2)
+				referee.facing = (bad.position - referee.position).normalized()
+			if red:
+				if bad.data.has("me"):
+					cfg.auto = true
+					sub_minute = clock
+				players.erase(bad)
+				bad.queue_free()
+				if active == bad:
+					active = null
+				if receiver == bad:
+					receiver = null
+	if not booked and roll < 0.55:
+		say("الحكم بيحذّر %s شفوياً" % bad.data.name)
 	if victim.data.has("me") and injured_games == 0 and randf() < (0.16 if victim.energy < 35.0 else 0.05):
 		injured_games = randi_range(1, 4)
 		sub_minute = clock
@@ -1233,8 +1329,10 @@ func _set_piece(type: String, side: int, pos: Vector3) -> void:
 			spots[p] = Vector3((HL - 0.5) * d, 0, 0.0 if type != "corner" else signf(pos.z) * 1.0)
 	var back := pos - (goal - pos).normalized() * (2.2 if type == "penalty" else (1.4 if type == "free" else 0.55))
 	spots[taker] = pos if type == "throw" else back
-	var human: bool = not cfg.get("auto", false) and side == human_side() and (not cfg.get("lock", false) or taker == locked())
-	if human:
+	var human: bool = versus or (not cfg.get("auto", false) and side == human_side() and (not cfg.get("lock", false) or taker == locked()))
+	if versus and side != human_side():
+		active2 = taker
+	elif human:
 		active = taker
 	owner_p = taker
 	last_touch = taker
@@ -1295,18 +1393,19 @@ func _set_piece_step(delta: float) -> void:
 	if sp.human:
 		if sp.t < 1.4:
 			say("اختار: تمرير أو عرضية أو تسديد")
-		var power: float = pad.take_shot()
-		var aim: Vector2 = pad.direction()
+		var pd = net.remote if versus and sp.side != human_side() else pad
+		var power: float = pd.take_shot()
+		var aim: Vector2 = pd.direction()
 		var how := ""
 		if power >= 0.0:
 			how = "shoot"
 		for k in ["pass", "through", "lob"]:
-			if pad.take(k):
+			if pd.take(k):
 				how = k
 		if how == "" and sp.t > 8.0:
 			how = "auto"
 		if how != "":
-			_execute(how, stick(aim), maxf(power, 0.5))
+			_execute(how, Vector3(aim.x, 0, aim.y) if pd is RemotePad else stick(aim), maxf(power, 0.5))
 	elif sp.t >= sp.wait and (sp.t >= 5.0 or _in_place()):
 		_execute("auto", Vector3.ZERO, randf_range(0.45, 0.75))
 
@@ -1395,7 +1494,17 @@ func _execute(how: String, aim: Vector3, power: float) -> void:
 func _build_referee() -> void:
 	referee = Footballer.new()
 	referee.data = {"name": "الحكم"}
-	referee.build(Color("#15161a"), Color("#15161a"))
+	referee.build(Color("#ff7a00"), Color("#141418"))
+	var tag := Label3D.new()
+	tag.text = "الحكم"
+	tag.font = load("res://fonts/bold.tres")
+	tag.font_size = 40
+	tag.outline_size = 12
+	tag.pixel_size = 0.008
+	tag.modulate = Color("#ffb45e")
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.position = Vector3(0, 2.35, 0)
+	referee.add_child(tag)
 	referee.position = Vector3(6, 0, 9)
 	add_child(referee)
 	card_mesh = _box(Vector3(0.05, 0.34, 0.24), Vector3.ZERO, Color.YELLOW)
@@ -1531,6 +1640,9 @@ func ratings() -> Array:
 
 ## شاشة التقرير، وبعدها نرجع للمسيرة
 func _show_report(final_score: Array, simulated: bool) -> void:
+	if net and net.host:
+		net.report()
+		net.ended = true
 	var goals := my_goals
 	if not cfg.get("report", false):
 		finished.emit(final_score, goals)
@@ -1580,7 +1692,7 @@ func _camera(delta: float) -> void:
 				zk = 0.85
 	var tx := clampf(focus.x, -45 if not sp.is_empty() else -40, 45 if not sp.is_empty() else 40)
 	var tz := focus.z * zk
-	var offset := Vector3(0, 19, 33)
+	var offset := Vector3(0, 16.5, 29.5)
 	match mode:
 		1: # بعيدة
 			offset = Vector3(0, 31, 49)

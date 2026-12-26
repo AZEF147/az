@@ -171,7 +171,7 @@ func _summary(h: Node) -> void:
 	var total := maxf(m.poss[0] + m.poss[1], 0.1)
 	var rows := [["الاستحواذ %", roundi(m.poss[0] / total * 100), 100 - roundi(m.poss[0] / total * 100)],
 		["التسديدات", m.shot_n[0], m.shot_n[1]], ["على المرمى", m.target_n[0], m.target_n[1]], ["تصديات", m.save_n[0], m.save_n[1]],
-		["تمريرات صحيحة", m.pass_n[0], m.pass_n[1]], ["ركنيات", m.corners[0], m.corners[1]], ["أخطاء", m.fouls[0], m.fouls[1]], ["تسلل", m.off_n[0], m.off_n[1]]]
+		["تمريرات صحيحة", m.pass_n[0], m.pass_n[1]], ["ركنيات", m.corners[0], m.corners[1]], ["أخطاء", m.fouls[0], m.fouls[1]], ["تسلل", m.off_n[0], m.off_n[1]], ["إنذارات", m.yellow_n[0], m.yellow_n[1]], ["طرد", m.red_n[0], m.red_n[1]]]
 	var top := HBoxContainer.new()
 	stats.add_child(top)
 	_text(top, "تقييم الفريق %.1f" % _team_avg(list, 1), 17, MINT)

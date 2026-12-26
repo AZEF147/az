@@ -17,10 +17,16 @@ var _arms: Array[Node3D] = []
 var _elbows: Array[Node3D] = []
 var _body: Node3D
 var _head: Node3D
+var _chest: Node3D
+var _feet: Array[Node3D] = []
+var _prev: Array = []
+var _lean := 0.0
+var _last_speed := 0.0
 var _t := 0.0
 var _kick := 0.0
 var _skill := 0.0
 var cheer := 0.0
+const KICK := 0.42
 var energy := 100.0
 var boost := 1.0 # تأثير كلام المدرب
 var hold_up := 0.0 # رمية تماس
@@ -43,6 +49,32 @@ func fall() -> void:
 func dive(s: float) -> void:
 	_dive = 0.8
 	_dive_side = signf(s + 0.001)
+
+## حالة الحركة اللي بتتبعت للضيف في الأونلاين
+var _net := 0
+
+func net_state() -> int:
+	return int(_kick > 0.0) | int(_slide > 0.0) << 1 | int(_fall > 0.0) << 2 | int(_dive > 0.0) << 3 | int(_jump > 0.0) << 4 \
+		| int(_skill > 0.0) << 5 | int(cheer > 0.0) << 6 | int(hold_up > 0.0) << 7 | int(hold_one > 0.0) << 8 | int(_dive_side < 0.0) << 9
+
+func net_apply(s: int) -> void:
+	var new := s & ~_net
+	_net = s
+	if new & 1:
+		kick()
+	if new & 2:
+		slide()
+	if new & 4:
+		fall()
+	if new & 8:
+		dive(-1.0 if s & 512 else 1.0)
+	if new & 16:
+		jump()
+	if new & 32:
+		skill()
+	cheer = 0.2 if s & 64 else 0.0
+	hold_up = 0.2 if s & 128 else 0.0
+	hold_one = 0.1 if s & 256 else 0.0
 
 func busy() -> bool:
 	return _slide > 0.0 or _fall > 0.0 or _dive > 0.0
@@ -199,12 +231,14 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	var trim := Color("#ffffff") if shirt.get_luminance() < 0.6 else Color("#16213a")
 	var sleeve := second if pattern == 4 else shirt
 	_body = _pivot(self, Vector3.ZERO)
-	_lp(_body, loft("torso", [[0.98, .098, .142, 0], [1.08, .092, .138, 0], [1.2, .112, .168, .006], [1.33, .132, .205, .01],
+	var spine := _pivot(_body, Vector3(0, 1.0, 0))
+	_chest = _pivot(spine, Vector3(0, -1.0, 0))
+	_lp(_chest, loft("torso", [[0.98, .098, .142, 0], [1.08, .092, .138, 0], [1.2, .112, .168, .006], [1.33, .132, .205, .01],
 		[1.43, .118, .232, 0], [1.49, .085, .19, -.006], [1.535, .055, .08, -.004]], shirt, second, pattern, 20))
 	_lp(_body, loft("hips", [[0.84, .09, .14, 0], [0.91, .115, .17, -.008], [0.99, .102, .146, 0], [1.02, .098, .142, 0]], shorts))
-	_lp(_body, loft("neck", [[1.5, .056, .062, 0], [1.6, .048, .052, .006], [1.66, .05, .052, .01]], skin), Vector3.ZERO, false)
-	_lp(_body, loft("collar", [[1.515, .07, .09, -.003], [1.545, .06, .072, 0]], trim), Vector3.ZERO, false)
-	_head = _pivot(_body, Vector3(0, 1.72, 0))
+	_lp(_chest, loft("neck", [[1.5, .056, .062, 0], [1.6, .048, .052, .006], [1.66, .05, .052, .01]], skin), Vector3.ZERO, false)
+	_lp(_chest, loft("collar", [[1.515, .07, .09, -.003], [1.545, .06, .072, 0]], trim), Vector3.ZERO, false)
+	_head = _pivot(_chest, Vector3(0, 1.72, 0))
 	_lp(_head, loft("head", [[-.135, .03, .028, .045], [-.11, .075, .062, .025], [-.06, .102, .088, .008], [0, .11, .102, 0],
 		[.06, .11, .1, -.004], [.11, .085, .078, -.01], [.14, .03, .03, -.012]], skin))
 	var style := randi() % 5
@@ -253,12 +287,16 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 		if not detail:
 			_lp(knee, loft("sock", [[-.415, .04, .038, 0], [-.3, .048, .046, -.006], [-.14, .071, .062, -.018], [-.09, .067, .06, -.012]], sock))
 			_lp(knee, loft("socktop", [[-.11, .072, .064, -.015], [-.078, .069, .062, -.011]], trim), Vector3.ZERO, false)
-		_part(knee, _sphere(0.062), boot, Vector3(0.045, -0.43, 0), Vector3(2.0, 0.72, 0.9))
-		_part(knee, _cube(Vector3(0.22, 0.018, 0.085)), Color("#202020"), Vector3(0.05, -0.47, 0))
+		var ankle := _pivot(knee, Vector3(0, -0.41, 0))
+		_part(ankle, _sphere(0.062), boot, Vector3(0.045, -0.02, 0), Vector3(2.0, 0.72, 0.9))
+		_part(ankle, _sphere(0.042), sock if not detail else boot, Vector3(0.0, 0.004, 0))
+		_part(ankle, _cube(Vector3(0.22, 0.018, 0.085)), Color("#202020"), Vector3(0.05, -0.06, 0))
+		_feet.append(ankle)
 		_legs.append(hip)
 		_knees.append(knee)
-		var shoulder := _pivot(_body, Vector3(0, 1.43, 0.232 * s))
+		var shoulder := _pivot(_chest, Vector3(0, 1.43, 0.232 * s))
 		shoulder.rotation.x = -0.14 * s
+		_part(shoulder, _sphere(0.064), sleeve, Vector3(0, -0.012, -0.008 * s), Vector3(0.95, 1.0, 1.0))
 		_lp(shoulder, loft("upper", [[-.29, .042, .04, 0], [-.16, .053, .05, 0], [-.04, .06, .058, 0], [.035, .048, .05, 0]], sleeve if detail or keeper else skin))
 		if not detail and not keeper:
 			_lp(shoulder, loft("sleeve", [[-.16, .059, .056, 0], [-.04, .067, .065, 0], [.042, .052, .054, 0]], sleeve))
@@ -267,6 +305,53 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 		_part(elbow, _sphere(0.042 if not keeper else 0.062), Color("#f4f4f4") if keeper else skin, Vector3(0, -0.295, 0), Vector3(1, 1.25, 0.6))
 		_arms.append(shoulder)
 		_elbows.append(elbow)
+	_merge(_body)
+
+## بندمج قطع كل مفصل في مجسم واحد عشان الموبايل يرسم أسرع
+func _merge(node: Node3D) -> void:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var index := PackedInt32Array()
+	var shadowed := false
+	for c in node.get_children():
+		if not c is MeshInstance3D:
+			_merge(c)
+			continue
+		var arr: Array = c.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nr: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var own = arr[Mesh.ARRAY_COLOR]
+		var flat: Color = Color.WHITE if c.material_override == vmat() else c.material_override.albedo_color
+		var tr: Transform3D = c.transform
+		var nb := tr.basis.inverse().transposed()
+		var base := verts.size()
+		for i in v.size():
+			verts.append(tr * v[i])
+			norms.append((nb * nr[i]).normalized())
+			cols.append(own[i] if c.material_override == vmat() and own != null else flat)
+		var idx = arr[Mesh.ARRAY_INDEX]
+		if idx == null or idx.size() == 0:
+			for i in v.size():
+				index.append(base + i)
+		else:
+			for i in idx:
+				index.append(base + i)
+		if c.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			shadowed = true
+		node.remove_child(c)
+		c.free()
+	if verts.is_empty():
+		return
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = verts
+	out[Mesh.ARRAY_NORMAL] = norms
+	out[Mesh.ARRAY_COLOR] = cols
+	out[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	_lp(node, mesh, Vector3.ZERO, shadowed)
 
 func number(n: int, col: Color) -> void:
 	var l := Label3D.new()
@@ -278,10 +363,10 @@ func number(n: int, col: Color) -> void:
 	l.position = Vector3(-0.145, 1.3, 0)
 	l.font = load("res://fonts/bold.tres")
 	l.rotation.y = -PI / 2
-	_body.add_child(l)
+	_chest.add_child(l)
 
 func kick() -> void:
-	_kick = 0.25
+	_kick = KICK
 
 func skill() -> void:
 	_skill = 0.45
@@ -300,35 +385,61 @@ func idle(time: float, talk: bool) -> void:
 	_elbows[1].rotation.z = 1.0 + (maxf(0.0, sin(time * 3.0)) * 0.7 if talk else 0.0)
 	_arms[1].rotation.z = 0.35 + (maxf(0.0, sin(time * 3.0)) * 0.35 if talk else 0.0)
 
+func _joints() -> Array:
+	return _legs + _knees + _feet + _arms + _elbows + [_chest.get_parent(), _head, _body]
+
+## حركة بشرية: خطوة بكعب ومشط، وسط وكتف عكس بعض، وكل وضع بيدخل على اللي بعده بنعومة
 func animate(delta: float) -> void:
+	var joints := _joints()
+	if _prev.size() != joints.size():
+		_prev = joints.map(func(j): return j.rotation)
 	var speed := vel.length()
-	_t += delta * (2.0 + speed * 1.7)
-	var amp := clampf(speed / 7.0, 0.0, 1.0)
+	var prev_t := _t
+	_t = prev_t + delta * (2.2 + speed * 1.45)
+	var amp := clampf(speed / 6.5, 0.0, 1.0)
+	var run := clampf((speed - 2.5) / 4.0, 0.0, 1.0) # مشي → جري
+	var accel := (speed - _last_speed) / maxf(delta, 0.001)
+	_last_speed = speed
+	_lean = lerpf(_lean, clampf(accel * 0.012, -0.12, 0.16), minf(1.0, delta * 6.0))
+	var breathe := sin(_t * 0.9) * (1.0 - amp)
+	var spine: Node3D = _chest.get_parent()
 	for i in 2:
 		var ph := _t + PI * i
-		_legs[i].rotation.z = sin(ph) * 0.9 * amp
-		_knees[i].rotation.z = -maxf(0.0, cos(ph)) * 1.4 * amp
-		_arms[i].rotation.z = -sin(ph) * 0.8 * amp
-		_elbows[i].rotation.z = 0.25 + 1.1 * amp
-	if _kick > 0.0:
+		var swing := sin(ph)
+		var lift := maxf(0.0, cos(ph)) # الرجل وهي راجعة لقدام
+		_legs[i].rotation = Vector3(0, 0, swing * lerpf(0.5, 0.95, run) * amp + 0.12 * run + 0.03 * (1.0 - amp))
+		_knees[i].rotation = Vector3(0, 0, -(lift * lerpf(0.9, 1.9, run) + maxf(0.0, -sin(ph + 0.6)) * 0.25) * amp - 0.07)
+		_feet[i].rotation = Vector3(0, 0, (swing * 0.28 - lift * 0.35) * amp + 0.04)
+		_arms[i].rotation = Vector3((0.14 if i == 0 else -0.14), 0, -swing * lerpf(0.45, 0.95, run) * amp + 0.05 * breathe)
+		_elbows[i].rotation = Vector3(0, 0, 0.22 + amp * lerpf(0.35, 1.25, run) + maxf(0.0, -swing) * 0.35 * amp)
+	spine.rotation = Vector3(0, sin(_t) * 0.16 * amp, -(0.05 + 0.13 * run) * amp - _lean + 0.012 * breathe)
+	_head.rotation = Vector3(0, -sin(_t) * 0.12 * amp + sin(_t * 0.23) * 0.2 * (1.0 - amp), (0.05 + 0.08 * run) * amp)
+	_body.rotation = Vector3(0, -sin(_t) * 0.07 * amp, -_lean * 0.5)
+	_body.position = Vector3(0, (absf(cos(_t)) * lerpf(0.025, 0.075, run) - 0.02 * run) * amp + 0.004 * breathe, 0)
+	var quick := 18.0
+	if _kick > 0.0: # مرجحة للخلف، ضربة، ومتابعة
 		_kick -= delta
-		_legs[1].rotation.z = 1.3 * sin((0.25 - _kick) / 0.25 * PI)
-	_body.rotation.z = -0.18 * amp
-	_body.rotation.y = 0.0
-	if _skill > 0.0: # مراوغة: دوران كامل
-		_skill -= delta
-		_body.rotation.y = (0.45 - _skill) / 0.45 * TAU
-	_body.position.y = absf(sin(_t)) * 0.06 * amp
-	_arms[0].rotation.x = 0.14
-	_arms[1].rotation.x = -0.14
+		var k := clampf(1.0 - _kick / KICK, 0.0, 1.0)
+		var hip := lerpf(0.0, -0.75, k / 0.3) if k < 0.3 else (lerpf(-0.75, 1.35, (k - 0.3) / 0.35) if k < 0.65 else lerpf(1.35, 0.3, (k - 0.65) / 0.35))
+		_legs[1].rotation.z = hip
+		_knees[1].rotation.z = -1.5 * clampf(1.0 - absf(k - 0.3) / 0.3, 0.0, 1.0) - 0.1
+		_feet[1].rotation.z = -0.5
+		_legs[0].rotation.z = 0.12
+		_knees[0].rotation.z = -0.28
+		spine.rotation = Vector3(0, lerpf(-0.3, 0.45, k), 0.1 - 0.3 * k)
+		_arms[0].rotation = Vector3(0.9, 0, 0.3)
+		_arms[1].rotation = Vector3(-0.5, 0, -0.5)
+		quick = 32.0
 	if cheer > 0.0: # احتفال
 		cheer -= delta
-		_arms[0].rotation.x = 2.5
-		_arms[1].rotation.x = -2.5
-		_body.position.y = absf(sin(_t * 2.2)) * 0.28
 		_t += delta * 3.0
-	rotation.y = lerp_angle(rotation.y, atan2(-facing.z, facing.x), minf(1.0, delta * 12.0))
-	_body.rotation.x = 0.0
+		_arms[0].rotation = Vector3(2.5, 0, sin(_t * 2.0) * 0.2)
+		_arms[1].rotation = Vector3(-2.5, 0, sin(_t * 2.0) * 0.2)
+		_elbows[0].rotation.z = 0.25
+		_elbows[1].rotation.z = 0.25
+		_head.rotation.z = 0.2
+		_body.position.y = absf(sin(_t * 2.2)) * 0.28
+	rotation.y = lerp_angle(rotation.y, atan2(-facing.z, facing.x), minf(1.0, delta * 10.0))
 	if hold_up > 0.0:
 		hold_up -= delta
 		for i in 2:
@@ -340,20 +451,31 @@ func animate(delta: float) -> void:
 		_elbows[1].rotation.z = 0.0
 	if _jump > 0.0:
 		_jump -= delta
-		_body.position.y = sin(clampf(1.0 - _jump / 0.55, 0.0, 1.0) * PI) * 0.55
+		var up := sin(clampf(1.0 - _jump / 0.55, 0.0, 1.0) * PI)
+		_body.position.y = up * 0.55
 		for i in 2:
-			_knees[i].rotation.z = -0.6
+			_knees[i].rotation.z = -0.9 * up
+			_feet[i].rotation.z = -0.6 * up
+			_arms[i].rotation.z = 1.2 * up
 	if _slide > 0.0:
 		_slide -= delta
 		_body.rotation.z = 1.15
 		_body.position.y = -0.3
 		_legs[0].rotation.z = 0.5
+		_knees[0].rotation.z = -0.1
 		_legs[1].rotation.z = 0.2
+		_knees[1].rotation.z = -1.3
+		_arms[0].rotation = Vector3(0.8, 0, -0.8)
+		_arms[1].rotation = Vector3(-0.5, 0, -0.4)
+		spine.rotation.z = -0.35
 	if _fall > 0.0:
 		_fall -= delta
 		var k := clampf((1.6 - _fall) * 5.0, 0.0, 1.0) * clampf(_fall * 3.0, 0.0, 1.0)
 		_body.rotation.z = -1.5 * k
 		_body.position.y = 0.18 * k
+		for i in 2:
+			_arms[i].rotation.z = 1.6 * k
+			_knees[i].rotation.z = -(0.4 + 0.7 * i) * k
 	if _dive > 0.0:
 		_dive -= delta
 		var k := sin(clampf(1.0 - _dive / 0.8, 0.0, 1.0) * PI)
@@ -362,3 +484,12 @@ func animate(delta: float) -> void:
 		for i in 2:
 			_arms[i].rotation.z = 2.8
 			_elbows[i].rotation.z = 0.1
+	var mix := 1.0 - exp(-quick * delta)
+	for i in joints.size():
+		var j: Node3D = joints[i]
+		var from: Vector3 = _prev[i]
+		j.rotation = Vector3(lerp_angle(from.x, j.rotation.x, mix), lerp_angle(from.y, j.rotation.y, mix), lerp_angle(from.z, j.rotation.z, mix))
+		_prev[i] = j.rotation
+	if _skill > 0.0: # مراوغة: دوران كامل (برّه التنعيم)
+		_skill -= delta
+		_body.rotation.y = (0.45 - _skill) / 0.45 * TAU

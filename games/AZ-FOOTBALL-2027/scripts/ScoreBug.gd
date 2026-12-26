@@ -15,6 +15,20 @@ var clock := 0.0
 var half := 1
 var note := "" # بدل النتيجة في التمرين
 var font: Font = load("res://fonts/bold.tres")
+var reds := [0, 0]
+var _flash := ""
+var _flash_color := Color.WHITE
+var _flash_icon := "" # goal | yellow | red
+var _flash_t := 0.0
+var _flash_len := 5.0
+
+## شريط مؤقت تحت النتيجة: هدف أو كارت
+func flash(text: String, color: Color, icon: String, secs := 5.0) -> void:
+	_flash = text
+	_flash_color = color
+	_flash_icon = icon
+	_flash_t = secs
+	_flash_len = secs
 
 static func code(n: String) -> String:
 	for k in CODES:
@@ -40,14 +54,35 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	position = Vector2(22, 16)
 
-func _process(_d: float) -> void:
+func _process(delta: float) -> void:
+	_flash_t = maxf(0.0, _flash_t - delta)
 	queue_redraw()
+
+func _draw_flash() -> void:
+	if _flash_t <= 0.0:
+		return
+	var inn := clampf((_flash_len - _flash_t) * 5.0, 0.0, 1.0)
+	var a := minf(inn, clampf(_flash_t * 2.0, 0.0, 1.0))
+	var x := -30.0 * (1.0 - inn)
+	var y := 134.0
+	draw_rect(Rect2(x, y, 376, 38), Color(0.04, 0.05, 0.11, 0.92 * a))
+	draw_rect(Rect2(x, y, 7, 38), Color(_flash_color, a))
+	var c := Vector2(x + 30, y + 19)
+	if _flash_icon == "goal":
+		draw_circle(c, 11, Color(1, 1, 1, a), true, -1.0, true)
+		draw_circle(c, 4.5, Color(0.08, 0.08, 0.12, a), true, -1.0, true)
+		for i in 5:
+			draw_circle(c + Vector2.UP.rotated(i * TAU / 5) * 9.0, 2.2, Color(0.08, 0.08, 0.12, a))
+	else:
+		draw_rect(Rect2(c - Vector2(8, 12), Vector2(16, 24)), Color(Color("#ffd400") if _flash_icon == "yellow" else Color("#e8212e"), a))
+	draw_string(font, Vector2(x + 52, y + 27), _flash, HORIZONTAL_ALIGNMENT_CENTER, 316, 20, Color(1, 1, 1, a))
 
 func _txt(t: String, x: float, w: float, y: float, fs: int, c: Color) -> void:
 	draw_string(font, Vector2(x, y), t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, c)
 
 func _draw() -> void:
 	var h := 44.0
+	_draw_flash()
 	draw_rect(Rect2(4, 5, 372, h), Color(0, 0, 0, 0.3))
 	# الوقت
 	draw_rect(Rect2(0, 0, 82, h), Color("#c8ff2e"))
@@ -70,3 +105,6 @@ func _draw() -> void:
 	draw_rect(Rect2(0, h, 150, 20), Color(0.04, 0.04, 0.1, 0.85))
 	_txt("الشوط الأول" if half == 1 else "الشوط الثاني", 0, 82, h + 15, 13, Color.WHITE)
 	_txt("● LIVE", 82, 68, h + 15, 12, Color("#ff3d81"))
+	for i in 2: # كارت أحمر جنب اسم الفريق
+		for k in reds[i]:
+			draw_rect(Rect2((166.0 if i == 0 else 276.0) + (-10.0 if i == 0 else 10.0) * k, 6, 8, 12), Color("#e8212e"))
