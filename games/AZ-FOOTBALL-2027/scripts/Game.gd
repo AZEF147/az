@@ -19,7 +19,7 @@ const YOUTH_L := ["Junior", "Silva", "Martin", "Hassan", "Costa", "Rossi", "Webe
 
 var world: Dictionary
 var career := {}
-var settings := {"btn": 1.0, "quality": 2, "vibrate": true}
+var settings := {"btn": 1.0, "quality": 2, "vibrate": true, "voice": true, "level": 0}
 const SETTINGS := "user://settings.cfg"
 
 func save_settings() -> void:

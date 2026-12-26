@@ -33,6 +33,7 @@ var sounds := {}
 var intro_t := 0.0
 var celeb_t := 0.0
 var scorer: Footballer
+var talk_at := 0
 var comm: Label
 var comm_t := 0.0
 var weather := 0 # 0 نهار، 1 ليل، 2 مطر، 3 غروب
@@ -65,6 +66,7 @@ var goal_log: Array = [] # [الجانب، الهداف، صانع الهدف]
 var assist_by: Array = ["", ""]
 var rating_pts := {}
 var used_subs: Array = []
+var events: Array = [] # [الدقيقة، الجانب، النوع، الاسم] للكروت والتبديلات
 # إحصائيات تقرير المباراة (لكل فريق)
 const HEAT_W := 24
 const HEAT_H := 15
@@ -100,6 +102,9 @@ var lbl_msg: Label
 var lbl_name: Label
 var marker: MeshInstance3D
 var pad: Control
+
+func _exit_tree() -> void:
+	Voice.stop()
 
 func _ready() -> void:
 	weather = cfg.get("weather", randi() % 4)
@@ -200,6 +205,39 @@ func say(t: String, urgent := false) -> void:
 		net.event("say", [t, urgent])
 	if line_up:
 		line_up.push(t, urgent)
+	if not t.begins_with("اختار") and sim_speed == 1:
+		Voice.speak(spoken(t), urgent)
+
+## نفس الجملة بس بأسماء اللعيبة بالعربي
+func spoken(t: String) -> String:
+	for p in players:
+		var n: String = p.data.name
+		if t.contains(n):
+			t = t.replace(n, call_name(p))
+	return t
+
+func call_name(p: Footballer) -> String:
+	return Voice.arabic(p.data.name if p.data.has("me") else PreMatch.surname(p.data.name))
+
+## تعليق على اللي معاه الكرة (صوت بس)
+func _chatter(p: Footballer) -> void:
+	var now := Time.get_ticks_msec()
+	var me_p: bool = p.data.has("me")
+	if sim_speed > 1 or done or now - talk_at < (1600 if me_p else 3800) or Voice.busy():
+		return
+	talk_at = now
+	var n := call_name(p)
+	var near_goal := p.position.x * dir(p.side) > HL - 24.0
+	var lines: Array
+	if near_goal:
+		lines = ["%s على حدود المنطقة!", "فرصة خطيرة مع %s!", "%s قدام المرمى!"]
+	elif me_p:
+		lines = ["الكرة مع %s، والجماهير بتنادي عليه", "%s، النجم الصاعد!", "%s بيستلم بثقة"]
+	elif p.keeper:
+		lines = ["الحارس %s", "%s ماسك الكرة وبيهدي اللعب"]
+	else:
+		lines = ["%s", "الكرة مع %s", "%s بيبني الهجمة", "%s يستلم"]
+	Voice.speak(lines[randi() % lines.size()] % n)
 
 func _praise(who: String, pts: float) -> void:
 	rating_pts[who] = rating_pts.get(who, 0.0) + pts
@@ -595,6 +633,7 @@ func _step(delta: float) -> void:
 		if intro_t <= 0.0:
 			lbl_msg.text = ""
 			_sfx("whistle")
+			say("ضربة البداية! مباراة %s و %s" % [cfg.teams[0].name, cfg.teams[1].name], true)
 		return
 	if celeb_t > 0.0:
 		_celebrate(delta)
@@ -646,7 +685,7 @@ func _step(delta: float) -> void:
 		# الطاقة تقل مع الجري
 		var effort := p.vel.length() / 7.0
 		p.energy = maxf(5.0, p.energy - delta * (0.03 + 0.2 * effort * effort))
-		p.vel = p.vel.move_toward(want, 28.0 * delta)
+		p.vel = p.vel.move_toward(want, (40.0 if p == active or p == active2 else 28.0) * delta)
 		p.position += p.vel * delta
 		p.position.x = clampf(p.position.x, -HL - 1, HL + 1)
 		p.position.z = clampf(p.position.z, -HW - 1, HW + 1)
@@ -702,7 +741,16 @@ func net_view(delta: float) -> void:
 func speed_of(p: Footballer, sprint: bool) -> float:
 	var s := 4.6 + attr(p, "pace") * 0.028
 	sprint = sprint and p.energy > 15.0
+	if not versus and foe(p):
+		s *= [0.89, 1.0, 1.04][level()]
 	return s * (1.3 if sprint else 1.0) * (0.9 if owner_p == p else 1.0) * (0.72 + 0.28 * minf(1.0, p.energy / 70.0)) * p.boost
+
+## 0 سهل، 1 عادي، 2 صعب. بيأثر بس على ماتش بتلعبه ضد الكمبيوتر
+func level() -> int:
+	return 1 if versus or cfg.get("auto", false) else int(Game.settings.get("level", 0))
+
+func foe(p: Footballer) -> bool:
+	return p.side != human_side()
 
 ## pd: أزرار الموبايل ده، أو أزرار الضيف (واتجاهه جاي جاهز على أرض الملعب)
 func _human(p: Footballer, pd) -> Vector3:
@@ -742,7 +790,8 @@ func _human(p: Footballer, pd) -> Vector3:
 			shoot(p, power * 0.8, v.z, true)
 		else:
 			shoot(p, power, v.z)
-	return v * speed_of(p, pd.held("sprint"))
+	# في السهل: العصاية للآخر = جري من غير زرار
+	return v * speed_of(p, pd.held("sprint") or (level() == 0 and d.length() > 0.96))
 
 func _nearest(side: int) -> Footballer:
 	var best: Footballer = null
@@ -826,7 +875,7 @@ func _ai(p: Footballer, chaser: Footballer, delta: float) -> Vector3:
 				return _to(p, Vector3(p.position.x, 0, clampf(ball.position.z + bvel.z * tt, -4, 4)), true)
 		return _to(p, Vector3(gx + att * 1.6, 0, z))
 	var ours := owner_p != null and owner_p.side == p.side
-	if p == chaser and not ours and owner_p != null and not owner_p.keeper and p.cooldown <= 0.0 and p.position.distance_to(owner_p.position) < 2.6 and randf() < delta * 0.1:
+	if p == chaser and not ours and owner_p != null and not owner_p.keeper and p.cooldown <= 0.0 and p.position.distance_to(owner_p.position) < 2.6 and randf() < delta * (([0.035, 0.1, 0.16][level()]) if foe(p) else 0.1):
 		_slide(p)
 		return Vector3.ZERO
 	if p == receiver and owner_p == null:
@@ -898,6 +947,8 @@ func do_pass(p: Footballer, aim: Vector3, forced: Footballer = null, lead := 0.0
 		if o.side != p.side and o.position.distance_to(p.position) < 2.4:
 			err *= 1.8
 			break
+	if not foe(p) and level() == 0:
+		err *= 0.45
 	var v := dv.normalized().rotated(Vector3.UP, randf_range(-err, err)) * clampf(dv.length() * 0.7 + 7.0, 9.0, 24.0)
 	v.y = 6.0 if dv.length() > 30.0 else 0.0
 	_release(p, v)
@@ -966,6 +1017,8 @@ func shoot(p: Footballer, power: float, aim_z: float, finesse := false) -> void:
 	receiver = null
 	var goal := Vector3(HL * dir(p.side), 0, clampf(aim_z, -1, 1) * 3.0)
 	var err := (108.0 - attr(p, "shoot")) * 0.13 * (0.45 + power) * (0.55 if finesse else 1.0)
+	if not foe(p) and level() == 0:
+		err *= 0.6
 	goal.z += randf_range(-err, err)
 	var dv := goal - ball.position
 	dv.y = 0
@@ -993,6 +1046,12 @@ func _try_steal(p: Footballer, chance: float) -> void:
 		return
 	var c := chance + (attr(p, "rating") - attr(owner_p, "dribble")) * 0.006
 	p.cooldown = 0.6
+	if foe(p):
+		c *= [0.5, 1.0, 1.25][level()]
+		if level() == 0:
+			p.cooldown = 1.1
+	elif level() == 0:
+		c *= 1.35
 	if randf() < (0.13 if p.data.has("me") else 0.11) and not owner_p.keeper:
 		_foul(p, owner_p)
 		return
@@ -1069,17 +1128,22 @@ func _gain(p: Footballer) -> void:
 			assist_by[p.side] = last_touch.data.name
 	assist_by[1 - p.side] = ""
 	owner_p = p
-	shield = 0.8
+	shield = 1.3 if level() == 0 and not foe(p) else 0.8
 	receiver = null
 	last_touch = p
 	shot_live = false
 	cross_t = 0.0
 	p.cooldown = 0.15
+	_chatter(p)
 
 ## محاولة تصدي واحدة لكل تسديدة: السرعة والزاوية والارتفاع بيحددوا
 func _keeper_save(p: Footballer, flat: float, speed: float) -> void:
 	keeper_tried = true
 	var chance := 0.9 + (attr(p, "rating") - 76.0) * 0.007 - (speed - 22.0) * 0.018 - (flat / 1.9) * 0.34 - maxf(0.0, ball.position.y - 1.5) * 0.28
+	if foe(p):
+		chance += [-0.16, 0.0, 0.05][level()]
+	elif level() == 0:
+		chance += 0.05
 	var side_z := signf(ball.position.z - p.position.z + 0.001)
 	if flat > 0.55:
 		p.dive(side_z * signf(p.facing.x + 0.001))
@@ -1236,6 +1300,7 @@ func _foul(bad: Footballer, victim: Footballer) -> void:
 				bug.reds = red_n
 			else:
 				yellow_n[bad.side] += 1
+			events.append([clampi(ceili(clock), 1, 90), bad.side, "red" if red else "yellow", bad.data.name])
 			_flash("%s  %d'" % [bad.data.name, clampi(ceili(clock), 1, 90)], Color(cfg.teams[bad.side].color), "red" if red else "yellow")
 			say("الحكم يشهر الكارت %s في وش %s" % ["الأحمر" if red else "الأصفر", bad.data.name], true)
 			# الحكم بيجري على مكان الخطأ
@@ -1357,6 +1422,10 @@ func _set_piece(type: String, side: int, pos: Vector3) -> void:
 	curl = 0.0
 	bvel = Vector3.ZERO
 	ball.position = pos + Vector3(0, 0.16, 0)
+	if type in ["corner", "penalty"]:
+		say(("ركنية، %s هينفذها" if type == "corner" else "ضربة جزاء! %s على الكرة") % taker.data.name, type == "penalty")
+	elif direct:
+		say("ضربة حرة خطيرة، %s واقف على الكرة" % taker.data.name)
 	for p in players:
 		p.vel = Vector3.ZERO
 	sp = {"type": type, "side": side, "pos": pos, "taker": taker, "spots": spots, "wall": wall, "t": 0.0,
@@ -1616,6 +1685,7 @@ func _half_time() -> void:
 		p.home.x = -p.home.x
 	kickoff(1)
 	lbl_msg.text = "نهاية الشوط الأول"
+	say("نهاية الشوط الأول، النتيجة %d - %d" % [score[0], score[1]], true)
 	pause_t = 2.5
 	if cfg.get("manager", false) and not cfg.get("drill", false):
 		halted = true
@@ -1668,6 +1738,9 @@ func _show_report(final_score: Array, simulated: bool) -> void:
 	r.m = self
 	r.final_score = final_score
 	r.simulated = simulated
+	name_tag.visible = false
+	marker.visible = false
+	lbl_msg.text = ""
 	hud.add_child(r)
 	r.done.connect(func(): finished.emit(final_score, goals))
 
@@ -1827,6 +1900,9 @@ func bench(side: int) -> Array:
 func substitute(side: int, index: int, incoming: Dictionary) -> void:
 	var p: Footballer = team(side)[index]
 	used_subs.append(p.data.name)
+	var at := clampi(ceili(clock), 1, 90)
+	events.append([at, side, "in", incoming.name])
+	events.append([at, side, "out", p.data.name])
 	appeared[incoming.name] = side
 	say("تبديل: %s بدلاً من %s" % [incoming.name, p.data.name], true)
 	p.data = incoming

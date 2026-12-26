@@ -373,15 +373,27 @@ func run() -> void:
 	wm.score = [2, 1]
 	wm.goal_log = [[0, wm.team(0)[9].data.name, wm.team(0)[7].data.name, 23], [1, wm.team(1)[10].data.name, "", 51], [0, wm.team(0)[10].data.name, "", 77]]
 	wm._praise(wm.team(0)[9].data.name, 3.0)
+	wm.events = [[34, 1, "yellow", wm.team(1)[5].data.name], [60, 0, "in", wm.team(0)[8].data.name], [60, 0, "out", wm.team(0)[6].data.name]]
+	wm.shot_n = [9, 4]
+	wm.target_n = [5, 2]
+	wm.corners = [4, 1]
+	wm.poss = [58.0, 42.0]
 	wm.clock = 89.9
 	wm._skip()
 	await get_tree().create_timer(0.4).timeout
 	var rep: Report = wm.hud.get_children().filter(func(n): return n is Report)[0]
+	await snap("r00_cover")
+	rep.open()
+	await get_tree().create_timer(0.4).timeout
 	await snap("r01_summary")
 	rep.show_tab(1)
-	await snap("r02_ratings")
+	await snap("r02_lineups")
 	rep.show_tab(2)
-	await snap("r03_heat")
+	await snap("r03_ratings")
+	rep.show_tab(3)
+	await snap("r04_stats")
+	rep.show_tab(4)
+	await snap("r05_heat")
 	rep.done.emit()
 	await get_tree().create_timer(0.3).timeout
 	print("MANAGER goals_log ", Game.top_scorers(2), " assists ", Game.top_assists(2), " record ", Game.career.record, " budget ", Game.career.budget)

@@ -1366,6 +1366,8 @@ func play_ucl() -> void:
 	var o: Array = Game.ucl_opponent()
 	var cfg := club_cfg(Game.world.leagues[o[0]].clubs[o[1]], 0)
 	cfg.derby = true
+	cfg.comp = "دوري الأبطال"
+	cfg.date = Press.date(int(Game.career.season), int(Game.career.round))
 	cfg.lock = Game.career.role == "player" and Game.selection() != "out"
 	start_match(cfg, func(s, _g):
 		Game.ucl_result(s[0], s[1])
@@ -1414,6 +1416,8 @@ func play_career() -> void:
 	var m := Game.my_match()
 	var human := 0 if m[0] == int(c.club) else 1
 	var cfg := club_cfg(Game.league().clubs[m[1 - human]], human)
+	cfg.comp = str(Game.league().name)
+	cfg.date = Press.date(int(c.season), int(c.round))
 	start_match(cfg, func(s, g):
 		var me_p: Footballer = match_node.locked()
 		var cards: int = maxi(match_node.my_cards, me_p.data_cards if me_p else 0)
@@ -1442,6 +1446,8 @@ func play_cup() -> void:
 	if Game.career.role == "player":
 		Game.place_me()
 	var cfg := club_cfg(Game.league().clubs[Game.cup_opponent()], 0)
+	cfg.comp = Game.cup_name()
+	cfg.date = Press.date(int(Game.career.season), int(Game.career.round))
 	cfg.lock = Game.career.role == "player" and Game.selection() != "out"
 	start_match(cfg, func(s, _g):
 		Game.cup_result(s[0], s[1])

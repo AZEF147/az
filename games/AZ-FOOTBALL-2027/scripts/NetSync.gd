@@ -166,7 +166,7 @@ func _show(delta: float) -> void:
 func report() -> void:
 	link.send({"t": "end", "score": m.score, "poss": m.poss, "shot": m.shot_n, "target": m.target_n, "save": m.save_n,
 		"pass": m.pass_n, "off": m.off_n, "corners": m.corners, "fouls": m.fouls, "yellow": m.yellow_n, "red": m.red_n,
-		"goals": m.goal_log, "pts": m.rating_pts, "app": m.appeared, "heat": m.heat.map(func(g): return Array(g))})
+		"goals": m.goal_log, "ev": m.events, "pts": m.rating_pts, "app": m.appeared, "heat": m.heat.map(func(g): return Array(g))})
 
 func _ints(a: Array) -> Array:
 	return [int(a[0]), int(a[1])]
@@ -186,6 +186,7 @@ func _finish(d: Dictionary) -> void:
 	m.yellow_n = _ints(d.yellow)
 	m.red_n = _ints(d.red)
 	m.goal_log = d.goals.map(func(g): return [int(g[0]), str(g[1]), str(g[2]), int(g[3])])
+	m.events = d.get("ev", []).map(func(e): return [int(e[0]), int(e[1]), str(e[2]), str(e[3])])
 	m.rating_pts = d.pts
 	m.appeared = {}
 	for n in d.app:
