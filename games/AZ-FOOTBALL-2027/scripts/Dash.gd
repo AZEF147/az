@@ -13,8 +13,10 @@ static func fixture() -> Dictionary:
 	var clubs: Array = Game.league().clubs
 	if Game.season_over():
 		return {}
+	if Game.pre_due():
+		return {"kind": "pre", "pair": [mine, Game.pre_opponent()], "title": Game.pre_title()}
 	if Game.cup_due():
-		return {"kind": "cup", "pair": [mine, clubs[Game.cup_opponent()]], "title": "الكأس — " + Game.cup_name()}
+		return {"kind": "cup", "pair": [mine, clubs[Game.cup_opponent()]], "title": Game.cup_name()}
 	if Game.ucl_due():
 		var o: Array = Game.ucl_opponent()
 		return {"kind": "ucl", "pair": [mine, Game.world.leagues[o[0]].clubs[o[1]]], "title": "دوري الأبطال — " + ["دور الـ16", "ربع النهائي", "نصف النهائي", "النهائي"][int(c.ucl.stage)]}
@@ -29,7 +31,7 @@ static func play(ui: Node, watch := false) -> void:
 	if f.is_empty():
 		return
 	ui.watch = watch
-	var go: Callable = ui.play_ucl if f.kind == "ucl" else (ui.play_cup if f.kind == "cup" else ui.play_career)
+	var go: Callable = ui.play_pre if f.kind == "pre" else ui.play_ucl if f.kind == "ucl" else (ui.play_cup if f.kind == "cup" else ui.play_career)
 	go.call()
 
 static func simulate(ui: Node) -> void:
@@ -41,7 +43,9 @@ static func simulate(ui: Node) -> void:
 		ui.sim_round()
 		return
 	var sc := Game.sim_score(Game.team_rating(c.squad), int(f.pair[1].str))
-	if f.kind == "ucl":
+	if f.kind == "pre":
+		Game.pre_result(sc[0], sc[1])
+	elif f.kind == "ucl":
 		Game.ucl_result(sc[0], sc[1])
 	else:
 		Game.cup_result(sc[0], sc[1])
@@ -111,6 +115,10 @@ static func home(ui: Node) -> void:
 	# صف الاختصارات وشريط الأخبار
 	var top := row(ui.box, 8)
 	var quick := [["الأهداف", ui.goals_screen], ["تدريب", ui.team_training], ["طلباتي", ui.requests]] if manager else [["الأهداف", ui.goals_screen], ["نشاط", ui.activities], ["موبايلي", ui.phone]]
+	if Game.pre_due() and Game.career.pre.games[0].kind != "super":
+		quick.append(["تخطي التحضيري", func():
+			Game.pre_skip()
+			ui.hub()])
 	for q in quick:
 		if q[0] == "تدريب" and (c.acted == Plus.week_key() or Game.season_over()):
 			continue
@@ -140,7 +148,7 @@ static func home(ui: Node) -> void:
 	_match_card(ui, left)
 	# الصف التاني: الوارد، المدرب أو اللاعب، المسابقات
 	var mid := row(left, 10)
-	var inbox := tap_card(ui, mid, "صندوق الوارد", ui.news_screen, Vector2(0, 138))
+	var inbox := tap_card(ui, mid, "صندوق الوارد" + ("  (%d)" % Screens.unread() if Screens.unread() else ""), ui.news_screen, Vector2(0, 138))
 	for t in c.news.slice(0, 4 if c.news.size() > 3 else 3):
 		var l := line(inbox, "● " + str(t).get_slice(": ", 1), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
 		l.text_direction = Control.TEXT_DIRECTION_RTL
@@ -344,9 +352,7 @@ static func rewards(ui: Node) -> void:
 		v.add_child(ic)
 		line(v, ("%d مليون" % PRIZES_M[i]) if manager else ("%d ألف" % PRIZES_P[i]), 22, GOLD)
 		if now:
-			ui.primary(ui.button("استلم", func():
-				ui.last_note = claim()
-				rewards(ui), v)).custom_minimum_size.y = 46
+			ui.primary(ui.button("استلم", func(): Screens.gift(ui), v)).custom_minimum_size.y = 46
 		else:
 			line(v, "✓ استلمتها" if got else "مقفولة", 16, MINT if got else MUTED)
 	ui.button("رجوع", ui.hub)

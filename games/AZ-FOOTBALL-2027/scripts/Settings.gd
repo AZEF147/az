@@ -29,7 +29,7 @@ static func page(ui) -> void:
 		Voice.speak("أهلاً بيكم في إيه زد فوتبول", true))
 	if Game.settings.voice and not Voice.available():
 		ui.label(v, "مفيش صوت عربي على الموبايل ده. نزّله من إعدادات الموبايل: تحويل النص إلى كلام ← العربية.", 16, ui.GOLD)
-	_choice(ui, v, "جودة الجرافيك", QUALITY[int(Game.settings.quality)], func():
+	_choice(ui, v, "الجرافيك", QUALITY[int(Game.settings.quality)], func():
 		Game.settings.quality = (int(Game.settings.quality) + 1) % 3)
 	_choice(ui, v, "حجم أزرار اللعب", {0.85: "صغير", 1.0: "وسط", 1.15: "كبير"}[snappedf(Game.settings.btn, 0.01)], func():
 		Game.settings.btn = BUTTONS[(BUTTONS.find(snappedf(Game.settings.btn, 0.01)) + 1) % 3])

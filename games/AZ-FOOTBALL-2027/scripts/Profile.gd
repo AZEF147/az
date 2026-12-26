@@ -70,7 +70,7 @@ static func show(ui) -> void:
 	if c.titles.is_empty():
 		ui.label(tr, "الدولاب لسه فاضي. أول لقب في انتظارك.", 20, ui.MUTED)
 		var ghost: Node = ui.hbox(tr)
-		for k in ["league", "cup", "ucl", "boot", "ball", "young"]:
+		for k in ["league", "cup", "super", "ucl", "boot", "ball", "young"]:
 			var col := VBoxContainer.new()
 			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			ghost.add_child(col)

@@ -996,12 +996,7 @@ func agent_screen() -> void:
 	button("رجوع", hub)
 
 func news_screen() -> void:
-	screen("الأخبار والسجل")
-	for t in Game.career.history:
-		text(t, 24, GOLD)
-	for t in Game.career.news:
-		text(t, 21)
-	button("رجوع", hub)
+	Screens.inbox(self)
 
 func _cell(g: GridContainer, t: String, c: Color) -> void:
 	label(g, t, 20, c, false).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1052,16 +1047,7 @@ func finances() -> void:
 	Tables.finances(self)
 
 func team_training() -> void:
-	screen("تدريب الأسبوع", "اختار تركيز الفريق", Game.my_club())
-	var g := grid(4)
-	for d in Boss.DRILLS:
-		var v := card(g)
-		label(v, d[0], 22, ACCENT)
-		label(v, d[1], 17, MUTED)
-		button("ابدأ", func():
-			last_note = Boss.train(d)
-			hub(), v)
-	button("رجوع", hub)
+	Screens.training(self)
 
 func requests() -> void:
 	var c := Game.career
@@ -1440,6 +1426,19 @@ func play_career() -> void:
 			Game.book(cards)
 		if c.role == "player":
 			Game.place_me()
+		hub())
+
+## السوبر وبطولة الصيف: ماتشات قصيرة قبل الموسم
+func play_pre() -> void:
+	if Game.career.role == "player":
+		Game.place_me()
+	var cfg := club_cfg(Game.pre_opponent(), 0)
+	cfg.comp = Game.pre_title()
+	cfg.date = Press.date(int(Game.career.season), 0)
+	cfg.minutes = 3
+	cfg.lock = Game.career.role == "player" and Game.selection() != "out"
+	start_match(cfg, func(s, _g):
+		Game.pre_result(s[0], s[1])
 		hub())
 
 func play_cup() -> void:

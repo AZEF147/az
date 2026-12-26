@@ -264,8 +264,72 @@ func my_match() -> Array:
 func cup_due() -> bool:
 	return career.cup.alive and career.cup.stage < 4 and int(career.round) >= (career.cup.stage + 1) * 5
 
+# أسماء البطولات الحقيقية: [الكأس، السوبر]
+const CUPS := {"en": ["كأس الاتحاد الإنجليزي", "الدرع الخيرية"], "es": ["كأس ملك إسبانيا", "كأس السوبر الإسباني"],
+	"de": ["كأس ألمانيا", "كأس السوبر الألماني"], "it": ["كأس إيطاليا", "كأس السوبر الإيطالي"], "fr": ["كأس فرنسا", "كأس الأبطال الفرنسي"],
+	"nl": ["كأس هولندا", "درع يوهان كرويف"], "pt": ["كأس البرتغال", "كأس السوبر البرتغالي"], "eg": ["كأس مصر", "كأس السوبر المصري"],
+	"sa": ["كأس خادم الحرمين الشريفين", "كأس السوبر السعودي"], "tr": ["كأس تركيا", "كأس السوبر التركي"]}
+
+func cup_title() -> String:
+	return CUPS[league().id][0]
+
 func cup_name() -> String:
-	return ["دور الـ16", "ربع النهائي", "نصف النهائي", "النهائي"][int(career.cup.stage)]
+	return cup_title() + " — " + ["دور الـ16", "ربع النهائي", "نصف النهائي", "النهائي"][int(career.cup.stage)]
+
+# ---------- قبل الموسم: السوبر وبطولة تحضيرية قصيرة ----------
+func pre_due() -> bool:
+	if int(career.round) > 0:
+		return false
+	if int(career.get("pre", {}).get("season", -1)) != int(career.season):
+		_pre_make()
+	return not career.pre.games.is_empty()
+
+func _pre_make() -> void:
+	var games := []
+	var last: int = int(career.season) - 1
+	if career.titles.any(func(t): return int(t.season) == last and t.kind in ["league", "cup"] and t.club == my_club().name):
+		var ids: Array = range(league().clubs.size())
+		ids.erase(int(career.club))
+		ids.sort_custom(func(a, b): return int(league().clubs[a].str) > int(league().clubs[b].str))
+		games.append({"kind": "super", "opp": [int(career.league), pick(ids.slice(0, 3))]})
+	var near := []
+	for li in world.leagues.size():
+		for ci in world.leagues[li].clubs.size():
+			if li != int(career.league) and absi(int(world.leagues[li].clubs[ci].str) - int(my_club().str)) <= 5 and world.leagues[li].clubs[ci].players.size() >= 11:
+				near.append([li, ci])
+	near.shuffle()
+	if near.size() >= 2:
+		games.append({"kind": "semi", "opp": near[0]})
+		games.append({"kind": "final", "opp": near[1]})
+	career.pre = {"season": career.season, "games": games}
+
+func pre_opponent() -> Dictionary:
+	var o: Array = career.pre.games[0].opp
+	return world.leagues[int(o[0])].clubs[int(o[1])]
+
+func pre_title() -> String:
+	var k: String = career.pre.games[0].kind
+	if k == "super":
+		return CUPS[league().id][1]
+	return "بطولة الصيف الودية — " + ("نصف النهائي" if k == "semi" else "النهائي")
+
+func pre_result(gf: int, ga: int) -> void:
+	var won := gf > ga or (gf == ga and randf() < 0.5)
+	var name_ := pre_title()
+	var g: Dictionary = career.pre.games.pop_front()
+	news("%s: %s (%d - %d)" % [name_, "فزنا" if won else "خسرنا", gf, ga])
+	if g.kind == "semi" and not won:
+		career.pre.games = []
+	elif won and g.kind in ["super", "final"]:
+		career.trophies += 1
+		add_title(g.kind if g.kind == "super" else "pre")
+		career.budget += 3
+		career.party = "super" if g.kind == "super" else "pre"
+	save()
+
+func pre_skip() -> void:
+	career.pre.games = career.pre.games.filter(func(g): return g.kind == "super")
+	save()
 
 func cup_opponent() -> int:
 	if not career.cup.has("opp"):
@@ -362,6 +426,7 @@ func record(h: int, a: int, hg: int, ag: int) -> void:
 func news(t: String) -> void:
 	career.news.push_front("ج%d م%d: %s" % [int(career.get("round", 0)) + 1, career.season, t])
 	career.news = career.news.slice(0, 30)
+	Screens.mail(t)
 
 ## minutes: دقائق لعب لاعبي (0 لو لم يشارك)
 func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
@@ -457,6 +522,7 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	for art in fresh:
 		art.date = Press.date(career.season, int(career.round) - 1)
 	career.press = fresh + career.press.slice(0, 30)
+	Screens.add_wire()
 	career.fresh = true
 	if career.role == "player" and career.talk == "":
 		if my_goals >= 2 or (my_goals == 1 and randf() < 0.3):

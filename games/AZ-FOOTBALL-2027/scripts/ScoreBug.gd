@@ -77,12 +77,30 @@ func _draw_flash() -> void:
 		draw_rect(Rect2(c - Vector2(8, 12), Vector2(16, 24)), Color(Color("#ffd400") if _flash_icon == "yellow" else Color("#e8212e"), a))
 	draw_string(font, Vector2(x + 52, y + 27), _flash, HORIZONTAL_ALIGNMENT_CENTER, 316, 20, Color(1, 1, 1, a))
 
+## مربع ثابت جنب النتيجة بنفس الأسلوب
+func _draw_prayer(h: float) -> void:
+	var x := 388.0
+	draw_rect(Rect2(x + 4, 5, 318, h), Color(0, 0, 0, 0.3))
+	draw_rect(Rect2(x, 0, 318, h), Color("#f4f5fb"))
+	# ألوان علم فلسطين
+	draw_rect(Rect2(x, 0, 9, h / 3.0), Color("#111111"))
+	draw_rect(Rect2(x, h / 3.0, 9, h / 3.0), Color("#ffffff"))
+	draw_rect(Rect2(x, h * 2.0 / 3.0, 9, h / 3.0), Color("#149954"))
+	draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + 20, h / 2.0), Vector2(x, h)]), Color("#d8242f"))
+	var t := "الرجاء الدعاء لإخواتنا في فلسطين"
+	var fs := 18
+	while fs > 12 and font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 284.0:
+		fs -= 1
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, Vector2(x + 24 + (290.0 - w) / 2.0, 29), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#0a0a14"))
+
 func _txt(t: String, x: float, w: float, y: float, fs: int, c: Color) -> void:
 	draw_string(font, Vector2(x, y), t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, c)
 
 func _draw() -> void:
 	var h := 44.0
 	_draw_flash()
+	_draw_prayer(h)
 	draw_rect(Rect2(4, 5, 372, h), Color(0, 0, 0, 0.3))
 	# الوقت
 	draw_rect(Rect2(0, 0, 82, h), Color("#c8ff2e"))

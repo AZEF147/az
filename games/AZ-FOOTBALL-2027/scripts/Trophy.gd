@@ -2,7 +2,7 @@ class_name Trophy
 extends Control
 ## رسومات الألقاب (تصميمنا)
 
-const NAMES := {"league": "بطل الدوري", "cup": "بطل الكأس", "ucl": "دوري الأبطال", "boot": "الحذاء الذهبي", "ball": "الكرة الذهبية", "young": "أفضل شاب"}
+const NAMES := {"league": "بطل الدوري", "cup": "بطل الكأس", "ucl": "دوري الأبطال", "boot": "الحذاء الذهبي", "ball": "الكرة الذهبية", "young": "أفضل شاب", "super": "كأس السوبر", "pre": "بطولة الصيف"}
 
 var kind := "cup"
 
@@ -26,12 +26,22 @@ func _draw() -> void:
 		gold = Color("#dfe6f2")
 		dark = Color("#8a93a8")
 		shine = Color.WHITE
+	elif kind == "pre":
+		gold = Color("#d99a62")
+		dark = Color("#8f5b30")
+		shine = Color("#ffdcb8")
 	for i in 6:
 		draw_circle(p.call(0.5, 0.42), s * (0.2 + i * 0.05), Color(gold, 0.045))
 	# القاعدة
 	poly.call([Vector2(0.3, 0.94), Vector2(0.7, 0.94), Vector2(0.64, 0.82), Vector2(0.36, 0.82)], Color("#2a2140"))
 	draw_rect(Rect2(p.call(0.4, 0.855), Vector2(0.2, 0.05) * s), gold)
 	match kind:
+		"super": # طبق السوبر
+			draw_circle(p.call(0.5, 0.42), s * 0.33, dark, true, -1.0, true)
+			draw_circle(p.call(0.5, 0.42), s * 0.29, gold, true, -1.0, true)
+			draw_arc(p.call(0.5, 0.42), s * 0.2, 0, TAU, 40, dark, s * 0.02, true)
+			draw_circle(p.call(0.5, 0.42), s * 0.09, shine, true, -1.0, true)
+			poly.call([Vector2(0.45, 0.72), Vector2(0.55, 0.72), Vector2(0.6, 0.83), Vector2(0.4, 0.83)], dark)
 		"ball":
 			draw_circle(p.call(0.5, 0.45), s * 0.3, gold, true, -1.0, true)
 			var pts := []

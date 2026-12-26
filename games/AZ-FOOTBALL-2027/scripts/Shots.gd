@@ -328,6 +328,34 @@ func run() -> void:
 	ui.market()
 	await snap("u09_market")
 	Dash.rewards(ui)
+	await get_tree().create_timer(0.3).timeout
+	Screens.world(ui, 2)
+	Screens.add_wire()
+	Screens.world(ui, 2)
+	await snap("u1_world")
+	Screens.world(ui, 1)
+	await snap("u2_stats")
+	Game.news("وصلك 2 عرض انتقال!")
+	Screens.inbox(ui)
+	await snap("u3_inbox")
+	Screens.training(ui)
+	await snap("u4_training")
+	Screens._run_drill(ui)
+	await snap("u5_drill")
+	Screens.fixtures(ui)
+	await snap("u6_fixtures")
+	Screens.channel(ui)
+	await snap("u7_channel")
+	Screens.gift(ui)
+	await snap("u8_gift")
+	var keep_round: int = Game.career.round
+	Game.career.round = 0
+	Game.career.pre = {}
+	ui.hub()
+	await snap("u9_pre")
+	print("PRE ", Game.pre_due(), " ", Game.career.pre.games.map(func(g): return g.kind), " ", Game.cup_name())
+	Game.career.round = keep_round
+	Dash.rewards(ui)
 	await snap("u10_rewards")
 	ui.hub()
 	Shell.drawer(ui)
@@ -371,7 +399,7 @@ func run() -> void:
 	Game.settings.cam = 0
 	wm.cfg.report = true
 	wm.score = [2, 1]
-	wm.goal_log = [[0, wm.team(0)[9].data.name, wm.team(0)[7].data.name, 23], [1, wm.team(1)[10].data.name, "", 51], [0, wm.team(0)[10].data.name, "", 77]]
+	wm.goal_log = [[0, wm.team(0)[9].data.name, wm.team(0)[7].data.name, 23], [1, wm.team(1)[-1].data.name, "", 51], [0, wm.team(0)[-1].data.name, "", 77]]
 	wm._praise(wm.team(0)[9].data.name, 3.0)
 	wm.events = [[34, 1, "yellow", wm.team(1)[5].data.name], [60, 0, "in", wm.team(0)[8].data.name], [60, 0, "out", wm.team(0)[6].data.name]]
 	wm.shot_n = [9, 4]

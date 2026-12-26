@@ -52,7 +52,7 @@ func _ready() -> void:
 	strip = Panel.new()
 	strip.position = Vector2(410, 16)
 	strip.size = Vector2(400, 34)
-	strip.position.y = 21
+	strip.position.y = 70 # تحت مربع الدعاء
 	strip.modulate.a = 0.0
 	strip.clip_contents = true
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
