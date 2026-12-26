@@ -446,13 +446,16 @@ func show_trial_offers() -> void:
 			trial.step = 0
 			trial.erase("offers")
 			academy_hub()))
+	var g := grid(clampi(list.size(), 1, 3))
 	for o in list:
 		var lg: Dictionary = Game.world.leagues[o.league]
 		var club: Dictionary = lg.clubs[o.club]
-		club_button(box, club, "%s (%s) — تقييم %d — %d ألف أسبوعياً — %d سنوات" % [club.name, lg.name, club.str, o.wage, o.years], func():
-			if not o.has("nego"):
-				o.nego = Game.negotiation("first", o.league, o.club, o.wage, o.years, trial.agent, 60)
-			negotiate(o.nego, trial))
+		OfferCard.make(self, g, club, str(lg.name), "عرض أول عقد احترافي", "%d ألف أسبوعياً" % o.wage,
+			[["مدة العقد", "%d سنوات" % o.years], ["دورك", OfferCard.role_for(int(club.str), 60)], ["منحة التوقيع", "%d ألف" % maxi(5, o.wage * 4)], ["قوة الفريق", int(club.str)]],
+			OfferCard.quote(int(club.str), 60), "تفاوض", func():
+				if not o.has("nego"):
+					o.nego = Game.negotiation("first", o.league, o.club, o.wage, o.years, trial.agent, 60)
+				negotiate(o.nego, trial))
 
 func choose_agent() -> void:
 	screen("اختر وكيل أعمالك", "الوكيل يفاوض عنك ويجيب العروض وياخد نسبة")
@@ -728,6 +731,7 @@ func my_page() -> void:
 		_big(g, "بيع وإعارة لاعبيك", my_players)
 		_big(g, "العقود والتجديد", contracts)
 		_big(g, "طلباتي من الإدارة", requests)
+		_big(g, "عروض التدريب (%d)" % c.get("job_offers", []).size(), func(): Jobs.page(self))
 		_big(g, "المالية", finances)
 		_big(g, "سجلي وألقابي", func(): Profile.show(self))
 	_big(g, "خروج للقائمة", main_menu)
@@ -761,11 +765,20 @@ func _rule(parent: Node, col: Color, h := 2) -> void:
 	parent.add_child(r)
 
 ## صفحة أولى لكل خبر، والتقليب بالأزرار أو بالسحب
+var press_cat := ""
+
 func press(i: int) -> void:
-	var list: Array = Game.career.press
+	var list: Array = Game.career.press.filter(func(x): return press_cat == "" or x.get("cat", "match") == press_cat)
 	screen("صحافة الرياضة")
+	var cats := hbox()
+	for t in [["", "الكل"], ["match", "المباريات"], ["opinion", "آراء الصحف"], ["offers", "العروض والميركاتو"]]:
+		var tab := button(t[1], func():
+			press_cat = t[0]
+			press(0), cats)
+		if press_cat == t[0]:
+			primary(tab)
 	if list.is_empty():
-		text("مفيش أخبار لسه. العب أول مباراة.", 24, MUTED)
+		text("مفيش أخبار في القسم ده لسه.", 24, MUTED)
 		tabs(1)
 		return
 	i = posmod(i, list.size())
@@ -796,6 +809,8 @@ func press(i: int) -> void:
 		photo.add_child(Crest.make(a.crest, a.color, 72))
 		row.add_child(photo)
 	_ink(row, a.body, 22, ink).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if a.has("radar"):
+		page.add_child(Radar.make(a.radar))
 	var nav := hbox()
 	button("الخبر السابق", func(): press(i - 1), nav)
 	primary(button("الخبر التالي", func(): press(i + 1), nav))
@@ -948,14 +963,18 @@ func offers() -> void:
 		last_note = ""
 	if Game.career.offers.is_empty():
 		text("لا توجد عروض الآن. العروض تصل في منتصف الموسم وبدايته حسب مستواك ووكيلك.", 22, MUTED)
+	var g := grid(clampi(Game.career.offers.size(), 1, 3))
 	for o in Game.career.offers:
 		var li := int(o.league)
 		var club: Dictionary = Game.world.leagues[li].clubs[int(o.club)]
-		var title: String = {"renew": "تجديد العقد — ", "loan": "إعارة إلى "}.get(o.kind, "عرض من ")
-		club_button(box, club, "%s%s (%s) — %d ألف — %d سنوات — تفاوض" % [title, club.name, Game.world.leagues[li].name, o.wage, o.years], func():
-			if not o.has("nego"):
-				o.nego = Game.negotiation(o.kind, li, int(o.club), o.wage, o.years, Game.career.agent, Game.me().rating)
-			negotiate(o.nego))
+		var title: String = {"renew": "تجديد العقد", "loan": "عرض إعارة"}.get(o.kind, "عرض انتقال")
+		var rating := int(Game.me().rating)
+		OfferCard.make(self, g, club, str(Game.world.leagues[li].name), title, "%d ألف أسبوعياً" % o.wage,
+			[["مدة العقد", "%d سنوات" % o.years], ["دورك", OfferCard.role_for(int(club.str), rating)], ["منحة التوقيع", "%d ألف" % maxi(5, o.wage * 4)], ["الشرط الجزائي", "%d مليون" % maxi(10, rating - 45)]],
+			OfferCard.quote(int(club.str), rating), "تفاوض", func():
+				if not o.has("nego"):
+					o.nego = Game.negotiation(o.kind, li, int(o.club), o.wage, o.years, Game.career.agent, Game.me().rating)
+				negotiate(o.nego))
 	button("رجوع", hub)
 
 func agent_screen() -> void:
@@ -1402,6 +1421,10 @@ func play_career() -> void:
 		var hurt: int = match_node.injured_games
 		var best: String = match_node.man_of_match()
 		c.match_log = {"goals": match_node.goal_log.duplicate(true), "motm": best}
+		var total: float = maxf(match_node.poss[0] + match_node.poss[1], 0.1)
+		var both := [0, 1].map(func(k): return [match_node.poss[k] / total, match_node.shot_n[k], match_node.target_n[k], match_node.pass_n[k], match_node.corners[k], match_node.fouls[k]])
+		if both[0][1] + both[1][1] + both[0][3] + both[1][3] > 0:
+			c.match_log.stats = both if human == 0 else [both[1], both[0]]
 		if match_node.sub_minute >= 0.0:
 			minutes = maxi(1, int(match_node.sub_minute) - (60 if cfg.has("start_clock") else 0))
 		last_note = "%d - %d  %s" % [s[0], s[1], Game.finish_round(s, g, minutes)]

@@ -7,41 +7,23 @@ static func show(ui: Node) -> void:
 	var bg: Control = ui.layer.get_child(0)
 	var view: Vector2 = bg.get_viewport_rect().size
 	var has := Game.load_career()
-	var ghost := Label.new()
-	ghost.text = "AZ\nFOOTBALL"
-	ghost.position = Vector2(-10, 40)
-	ghost.add_theme_font_override("font", load("res://fonts/bold.tres"))
-	ghost.add_theme_font_size_override("font_size", 190)
-	ghost.add_theme_color_override("font_color", Color(1, 1, 1, 0.07))
-	ghost.add_theme_constant_override("line_spacing", -90)
-	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.add_child(ghost)
 	var art := MenuPlayers.new()
 	art.shirt = Color(Game.my_club().color) if has else Color("#2f6bff")
 	bg.add_child(art)
 	art.position = Vector2(20, 40)
-	art.size = Vector2(view.x * 0.55, view.y - 130)
-	var bold: Font = load("res://fonts/bold.tres")
-	var word := Label.new()
-	word.text = "AZ FOOTBALL"
-	word.position = Vector2(46, view.y - 190)
-	word.add_theme_font_override("font", bold)
-	word.add_theme_font_size_override("font_size", 74)
-	word.add_theme_color_override("font_outline_color", Color("#05070f"))
-	word.add_theme_constant_override("outline_size", 12)
-	word.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.add_child(word)
-	var year := Label.new()
-	year.text = "  2027  "
-	year.position = Vector2(52, view.y - 88)
-	year.add_theme_font_override("font", bold)
-	year.add_theme_font_size_override("font_size", 46)
-	year.add_theme_color_override("font_color", Color("#1a0f4a"))
-	var yb := StyleBoxFlat.new()
-	yb.bg_color = Color("#2ff0a8")
-	year.add_theme_stylebox_override("normal", yb)
-	year.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.add_child(year)
+	art.size = Vector2(view.x * 0.55, view.y - 200)
+	var logo := TextureRect.new()
+	logo.texture = load("res://art/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.size = Vector2(500, 196)
+	logo.position = Vector2(36, view.y - 214)
+	bg.add_child(logo)
+	var sign := PlayerCard._text("Az future studio", 16, Color("#57d7ff"))
+	sign.position = Vector2(44, view.y - 28)
+	sign.size = Vector2(300, 24)
+	bg.add_child(sign)
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", 12)
 	bg.add_child(side)
@@ -62,12 +44,7 @@ static func show(ui: Node) -> void:
 	versus.custom_minimum_size = Vector2(170, 56)
 	var online: Button = ui.button("الترتيب والحفظ", ui.online, low)
 	online.custom_minimum_size = Vector2(150, 56)
-	Shell.round_btn(ui, low, "gear", func():
-		var sizes := [0.85, 1.0, 1.15]
-		Game.settings.btn = sizes[(sizes.find(snappedf(Game.settings.btn, 0.01)) + 1) % 3]
-		Game.save_settings()
-		ui.news_line = "حجم أزرار اللعب: " + {0.85: "صغير", 1.0: "وسط", 1.15: "كبير"}[snappedf(Game.settings.btn, 0.01)]
-		show(ui))
+	Shell.round_btn(ui, low, "gear", func(): Settings.page(ui))
 	Shell.round_btn(ui, low, "news", func():
 		if has:
 			ui.news_screen())

@@ -24,7 +24,7 @@ static func pick(a: Array) -> String:
 	return a[randi() % a.size()]
 
 ## results: [[home, away, hg, ag], ...]
-static func round_news(results: Array, mine: Array, my_goals: int, minutes: int) -> Array:
+static func round_news(results: Array, mine: Array, my_goals: int, minutes: int, stats := []) -> Array:
 	var c: Dictionary = Game.career
 	var clubs: Array = Game.league().clubs
 	var my_club: Dictionary = Game.my_club()
@@ -45,6 +45,12 @@ static func round_news(results: Array, mine: Array, my_goals: int, minutes: int)
 		head = pick(["صدمة! %s يسقط أمام %s", "ليلة للنسيان.. %s ينهزم من %s"]) % [my_club.name, opp.name]
 	out.append(article(0, "تقرير المباراة", head, "صافرة النهاية: %s سجل %d، و%s سجل %d. المركز الحالي %d برصيد %d نقطة بعد %d مباريات." % [
 		my_club.name, gf, opp.name, ga, Game.standings().find(int(c.club)) + 1, c.table[int(c.club)].pts, c.table[int(c.club)].p], my_club))
+	out[0].cat = "match"
+	out.append_array(opinions(gf, ga, opp.name, my_club, stats))
+	if c.role == "manager" and not c.get("job_offers", []).is_empty() and int(c.round) + 1 == c.fixtures.size() / 2:
+		var j := article(0, "عروض", "أندية بتفكر في التعاقد مع مدرب %s" % my_club.name, "وصل %d عرض تدريب، تقدر تشوفها من صفحة النادي." % c.job_offers.size(), my_club)
+		j.cat = "offers"
+		out.append(j)
 	# لاعبي
 	if c.role == "player":
 		var m: Dictionary = Game.me()
@@ -80,6 +86,57 @@ static func round_news(results: Array, mine: Array, my_goals: int, minutes: int)
 	var half: int = c.fixtures.size() / 2
 	if int(c.round) + 1 == half:
 		out.append(article(4, "الميركاتو", "سوق الانتقالات الشتوي يفتح أبوابه", "الأندية تبحث عن تدعيمات للنصف الثاني من الموسم."))
+		out[-1].cat = "offers"
 	if c.role == "player" and c.offers.size() > 0 and int(c.round) + 1 == half:
 		out.append(article(0, "الميركاتو", "عيون الأندية على %s" % Game.me().name, "علمت «كورة اليوم» بوصول %d عرض للاعب عبر وكيله." % c.offers.size(), my_club))
+		out[-1].cat = "offers"
+	return out
+
+## رادار الماتش من الإحصائيات (فريقي قدام الخصم)، أو رادار اللاعب لو الماتش اتحاكى
+static func radar_of(stats: Array) -> Dictionary:
+	if stats.size() == 2:
+		var names := ["استحواذ", "تسديد", "على المرمى", "تمرير", "ركنيات", "انضباط"]
+		var out := [[], []]
+		for i in 6:
+			var x := float(stats[0][i])
+			var y := float(stats[1][i])
+			if i == 5: # أخطاء أقل = انضباط أعلى
+				x = 1.0 / (1.0 + x)
+				y = 1.0 / (1.0 + y)
+			var top := maxf(maxf(x, y), 0.001)
+			out[0].append(x / top)
+			out[1].append(y / top)
+		return {"labels": names, "a": out[0], "b": out[1]}
+	if Game.career.role != "player":
+		return {}
+	var m: Dictionary = Game.me()
+	return {"labels": ["السرعة", "التسديد", "التمرير", "المراوغة", "التقييم"],
+		"a": [m.pace / 99.0, m.shoot / 99.0, m["pass"] / 99.0, m.dribble / 99.0, m.rating / 99.0]}
+
+## آراء الصحف والجماهير بعد الماتش حسب النتيجة
+static func opinions(gf: int, ga: int, opp: String, club: Dictionary, stats: Array) -> Array:
+	var res := signi(gf - ga)
+	var lines: Array = {
+		1: [["الفوز مستحق", "أداء ناضج وقراءة كويسة للماتش. %s ماعرفش يجاري الإيقاع."], ["ثلاث نقاط وكلام", "الفريق كسب %s، بس الدفاع لسه محتاج شغل قبل الماتشات الكبيرة."]],
+		0: [["نقطة ولا خسارة نقطتين؟", "الفرص كانت موجودة قدام %s والمشكلة في اللمسة الأخيرة."], ["تعادل عادل", "ماتش متقفل مع %s، وكل مدرب خرج بحاجة يشتغل عليها."]],
+		-1: [["أسئلة كتير بعد الخسارة", "%s استغل المساحات، ورد الفعل جه متأخر."], ["إنذار بدري", "الهزيمة من %s لازم تفتح ملف التشكيلة والخطة."]]}[res]
+	var out := []
+	var papers := [0, 1, 4]
+	papers.shuffle()
+	for i in 2:
+		var score: int = clampi(6 + res * 2 + randi_range(-1, 1), 3, 10)
+		var a := article(papers[i], "رأي الصحيفة", lines[i][0], (lines[i][1] % opp) + "\n\nتقييم الصحيفة للفريق: %d / 10" % score, club)
+		a.cat = "opinion"
+		out.append(a)
+	var fans: Array = {1: ["«ده الفريق اللي عايزين نشوفه!»", "«مبروك.. كملوا كده»"], 0: ["«كان ممكن أحسن من كده»", "«نقطة مش وحشة بس عايزين أكتر»"], -1: ["«مش مقبول الأداء ده»", "«لسه الموسم طويل، ارجعوا أقوى»"]}[res]
+	var f := article(3, "صوت الجماهير", "المدرجات بتتكلم بعد ماتش %s" % opp, "%s\n%s" % [fans[0], fans[1]], club)
+	f.cat = "opinion"
+	out.append(f)
+	var radar := radar_of(stats)
+	if not radar.is_empty():
+		var r := article(2, "رادار المباراة" if stats.size() == 2 else "رادار اللاعب", "الأرقام بتقول إيه؟",
+			("الأخضر %s والأحمر %s" % [club.name, opp]) if stats.size() == 2 else "مستواك الحالي في خمس محاور.", club)
+		r.radar = radar
+		r.cat = "match"
+		out.append(r)
 	return out

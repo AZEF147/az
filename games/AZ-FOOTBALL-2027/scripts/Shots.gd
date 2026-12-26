@@ -31,6 +31,12 @@ func run() -> void:
 	await snap("art_clean")
 	ui.main_menu()
 	await snap("s01_menu")
+	Settings.page(ui)
+	await snap("x1_settings")
+	Settings.privacy(ui)
+	await snap("x2_privacy")
+	Settings.about(ui)
+	await snap("x3_about")
 	ui.online()
 	await get_tree().create_timer(1.0).timeout
 	await snap("s01b_online")
@@ -193,6 +199,27 @@ func run() -> void:
 	Game.career.events = []
 	ui.hub()
 	await snap("s20_press")
+	ui.press_cat = "opinion"
+	ui.press(0)
+	await snap("x4_opinion")
+	ui.press_cat = ""
+	var radar_at := 0
+	for k in Game.career.press.size():
+		if Game.career.press[k].has("radar"):
+			radar_at = k
+			break
+	ui.press(radar_at)
+	ui.layer.get_child(0).get_child(0).set_deferred("scroll_vertical", 300)
+	await snap("x5_radar")
+	ui.offers()
+	await snap("x6_offers")
+	var was: Dictionary = Game.career.duplicate(true)
+	Game.career.role = "manager"
+	Game.career.trust = 80
+	Jobs.make()
+	Jobs.page(ui)
+	await snap("x7_jobs")
+	Game.career = was
 	ui.press(1)
 	await snap("s21_press2")
 	ui.hub()
@@ -341,7 +368,7 @@ func run() -> void:
 	print("MANAGER goals_log ", Game.top_scorers(2), " assists ", Game.top_assists(2), " record ", Game.career.record, " budget ", Game.career.budget)
 	Game.next_season()
 	print("AFTER SEASON size ", Game.career.squad.size(), " loaned=", Game.career.loaned.size())
-	Game.career = keep
+	Game.career = was
 	Game.save()
 	ui.choose_nation()
 	await snap("s10_nations")

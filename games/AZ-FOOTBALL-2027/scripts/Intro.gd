@@ -29,29 +29,28 @@ func _ready() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	var view := get_viewport_rect().size
-	var emblem := TextureRect.new()
-	emblem.texture = load("res://icon.png")
-	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	emblem.size = Vector2(170, 170)
-	emblem.position = Vector2(36, -200)
-	emblem.pivot_offset = emblem.size / 2
-	add_child(emblem)
-	var title := _text("AZ FOOTBALL", 92, Color.WHITE, view.y - 250)
-	var year := _text("2027", 70, Color("#2ff0a8"), view.y - 148)
-	var studio := _text("AZ FUTURE STUDIO", 24, Color("#57d7ff"), 24)
-	var tap := _text("اضغط للبدء", 28, Color("#ffcb3d"), view.y - 58)
-	for l in [title, year, studio, tap]:
+	var lw := minf(760.0, view.x * 0.62)
+	var logo := TextureRect.new()
+	logo.texture = load("res://art/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.size = Vector2(lw, lw * 0.39)
+	logo.position = Vector2((view.x - lw) / 2.0, view.y - lw * 0.39 - 64)
+	logo.pivot_offset = logo.size / 2.0
+	logo.scale = Vector2.ONE * 2.4
+	logo.modulate.a = 0.0
+	add_child(logo)
+	var studio := _text("AZ FUTURE STUDIO تقدّم", 28, Color("#57d7ff"), view.y * 0.42)
+	var tap := _text("اضغط للبدء", 26, Color("#c8ff2e"), view.y - 54)
+	for l in [studio, tap]:
 		l.modulate.a = 0.0
-	title.position.x = -view.x
-	year.position.x = view.x
 	var tw := create_tween()
-	tw.tween_property(studio, "modulate:a", 1.0, 0.6)
-	tw.tween_interval(0.9)
-	tw.tween_property(emblem, "position:y", 28.0, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(title, "position:x", 0.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(title, "modulate:a", 1.0, 0.3)
-	tw.parallel().tween_property(year, "position:x", 0.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(year, "modulate:a", 1.0, 0.3)
+	tw.tween_property(studio, "modulate:a", 1.0, 0.5)
+	tw.tween_interval(0.5)
+	tw.tween_property(studio, "modulate:a", 0.0, 0.3)
+	tw.tween_property(logo, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(logo, "modulate:a", 1.0, 0.25)
 	tw.tween_callback(func():
 		ready_to_go = true
 		var blink := tap.create_tween().set_loops()

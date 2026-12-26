@@ -1,71 +1,117 @@
 class_name PreMatch
 extends Control
-## لوحة بداية المباراة: شعار كل فريق وتشكيلته
+## لوحة بداية المباراة: شعار كل فريق وتشكيلته مرسومة على ملعب
+
+static func surname(n: String) -> String:
+	var w: PackedStringArray = n.split(" ", false)
+	if w.size() < 2:
+		return n
+	var last := w[w.size() - 1]
+	return (w[w.size() - 2] + " " + last) if w[w.size() - 2].to_lower() in ["de", "van", "el", "al", "da", "le", "di"] else last
 
 static func make(cfg: Dictionary, squads: Array) -> PreMatch:
 	var p := PreMatch.new()
 	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bold: Font = load("res://fonts/bold.tres")
-	var text := func(parent: Node, t: String, size_: int, c: Color, strong := false) -> Label:
-		var l := Label.new()
-		l.text = t
-		l.add_theme_font_size_override("font_size", size_)
-		l.add_theme_color_override("font_color", c)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if strong:
-			l.add_theme_font_override("font", bold)
-		parent.add_child(l)
-		return l
-	var panel := func(c: Color) -> StyleBoxFlat:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.03, 0.05, 0.11, 0.9)
-		sb.border_color = c
-		sb.border_width_top = 5
-		sb.set_corner_radius_all(12)
-		sb.set_content_margin_all(12)
-		return sb
-	var row := HBoxContainer.new()
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 30
-	row.offset_right = -30
-	row.offset_top = 116
-	row.offset_bottom = -100
-	row.add_theme_constant_override("separation", 220)
-	p.add_child(row)
+	var veil := ColorRect.new()
+	veil.color = Color(0.02, 0.03, 0.08, 0.82)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(veil)
+	var board := Board.new()
+	board.cfg = cfg
+	board.squads = squads
+	board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(board)
+	var view: Vector2 = Engine.get_main_loop().root.get_visible_rect().size
 	for side in 2:
 		var team: Dictionary = cfg.teams[side]
-		var box := PanelContainer.new()
-		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_theme_stylebox_override("panel", panel.call(Color(team.color)))
-		row.add_child(box)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		box.add_child(v)
-		var head := HBoxContainer.new()
-		head.alignment = BoxContainer.ALIGNMENT_CENTER
-		head.add_theme_constant_override("separation", 12)
-		v.add_child(head)
-		head.add_child(Crest.make(team.name, team.color, 64))
-		var names := VBoxContainer.new()
-		names.add_theme_constant_override("separation", -4)
-		head.add_child(names)
-		text.call(names, team.name, 22, Color.WHITE, true)
-		text.call(names, str(team.get("formation", "4-4-2")), 16, Color("#c8ff2e"))
-		for i in squads[side].size():
-			var d: Dictionary = squads[side][i]
-			var line := HBoxContainer.new()
-			line.add_theme_constant_override("separation", 10)
-			v.add_child(line)
-			var rating: Label = text.call(line, str(int(d.rating)), 15, Color("#8fa0c4"))
-			rating.custom_minimum_size.x = 30
-			var n: Label = text.call(line, d.name, 16, Color("#ffd54a") if d.has("me") else Color.WHITE)
-			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			n.clip_text = true
-			var num: Label = text.call(line, str(Stadium.NUMBERS[i]), 16, Color("#c8ff2e"), true)
-			num.custom_minimum_size.x = 30
-	var vs: Label = text.call(p, "التشكيلة", 26, Color.WHITE, true)
-	vs.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	vs.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		var c := Crest.make(team.name, team.color, 76)
+		c.position = Vector2(28 if side == 0 else view.x - 104, 14)
+		p.add_child(c)
+	board.modulate.a = 0.0
+	board.ready.connect(func(): board.create_tween().tween_property(board, "modulate:a", 1.0, 0.35))
 	return p
+
+class Board extends Control:
+	var cfg := {}
+	var squads := []
+	var t := 0.0
+	var bold: Font = load("res://fonts/bold.tres")
+	var font: Font = load("res://fonts/ui.tres")
+
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
+
+	func _text(f: Font, s: String, center: Vector2, w: float, fs: int, c: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+		var x := center.x - w / 2.0 if align == HORIZONTAL_ALIGNMENT_CENTER else (center.x if align == HORIZONTAL_ALIGNMENT_LEFT else center.x - w)
+		var size_ := fs
+		while size_ > 9 and f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > w:
+			size_ -= 1
+		draw_string(f, Vector2(x, center.y + size_ * 0.36), s, align, w, size_, c)
+
+	func _draw() -> void:
+		var half := size.x / 2.0
+		for side in 2:
+			var team: Dictionary = cfg.teams[side]
+			var col := Color(team.color)
+			var x0 := 16.0 if side == 0 else half + 8.0
+			var w := half - 24.0
+			var total := 0.0
+			for d in squads[side]:
+				total += float(d.rating)
+			var avg := roundi(total / maxi(1, squads[side].size()))
+			# الترويسة
+			draw_rect(Rect2(x0, 10, w, 84), Color(0.06, 0.08, 0.18, 0.95))
+			draw_rect(Rect2(x0, 90, w, 4), col)
+			var tx := x0 + 100.0 if side == 0 else x0 + w - 100.0
+			var al := HORIZONTAL_ALIGNMENT_LEFT if side == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+			_text(bold, team.name, Vector2(tx, 38), w - 190.0, 27, Color.WHITE, al)
+			_text(font, "الخطة %s" % team.get("formation", "4-4-2"), Vector2(tx, 70), w - 190.0, 17, Color("#c8ff2e"), al)
+			var rx := x0 + w - 48.0 if side == 0 else x0 + 48.0
+			draw_circle(Vector2(rx, 52), 30, Color("#c8ff2e"), true, -1.0, true)
+			_text(bold, str(avg), Vector2(rx, 52), 56, 26, Color("#0a0a14"))
+			# الملعب
+			var r := Rect2(x0, 102, w, size.y - 102 - 62)
+			draw_rect(r, Color("#14532d"))
+			for i in 8:
+				if i % 2 == 0:
+					draw_rect(Rect2(r.position.x, r.position.y + r.size.y * i / 8.0, r.size.x, r.size.y / 8.0), Color("#17602f"))
+			var line := Color(1, 1, 1, 0.35)
+			draw_rect(r.grow(-8), line, false, 2.0)
+			draw_arc(Vector2(r.get_center().x, r.position.y + 8), r.size.x * 0.12, 0.0, PI, 32, line, 2.0, true)
+			var by := r.end.y - 8.0
+			draw_rect(Rect2(r.get_center().x - r.size.x * 0.22, by - r.size.y * 0.16, r.size.x * 0.44, r.size.y * 0.16), line, false, 2.0)
+			# اللاعيبة: الحارس تحت والهجوم فوق
+			var f: Array = Game.FORMATIONS.get(team.get("formation", "4-4-2"), [4, 4, 2])
+			var spots := [Vector2(0.5, 0.9)]
+			var ys := [0.68, 0.43, 0.17]
+			for k in 3:
+				var n: int = f[k]
+				for i in n:
+					var u := 0.5 if n == 1 else lerpf(0.11, 0.89, float(i) / (n - 1))
+					if n == 2:
+						u = 0.33 if i == 0 else 0.67
+					spots.append(Vector2(u, ys[k] + (0.025 if n > 2 and (i == 0 or i == n - 1) else 0.0) * -1.0))
+			for i in mini(spots.size(), squads[side].size()):
+				var d: Dictionary = squads[side][i]
+				var pop := clampf(t * 4.0 - i * 0.22, 0.0, 1.0)
+				if pop <= 0.0:
+					continue
+				var at := r.position + Vector2(spots[i].x, spots[i].y) * r.size + Vector2(0, (1.0 - pop) * 24.0)
+				var shirt := Color("#c7f000") if i == 0 else col
+				var ink := Color("#10122a") if shirt.get_luminance() > 0.55 else Color.WHITE
+				var sh := PackedVector2Array()
+				for q in [Vector2(-13, -24), Vector2(-5, -27), Vector2(5, -27), Vector2(13, -24), Vector2(27, -14), Vector2(20, -3), Vector2(15, -7), Vector2(15, 18), Vector2(-15, 18), Vector2(-15, -7), Vector2(-20, -3), Vector2(-27, -14)]:
+					sh.append(at + q * pop)
+				draw_colored_polygon(sh, shirt)
+				sh.append(sh[0])
+				draw_polyline(sh, Color(1, 1, 1, 0.75), 1.5, true)
+				_text(bold, str(Stadium.NUMBERS[i]), at + Vector2(0, -4), 30, 18, ink)
+				var nw := minf(128.0, r.size.x / 4.4)
+				draw_rect(Rect2(at.x - nw / 2.0, at.y + 22, nw, 22), Color(0.02, 0.03, 0.08, 0.88))
+				_text(font, PreMatch.surname(d.name), at + Vector2(0, 33), nw - 6, 15, Color("#ffd54a") if d.has("me") else Color.WHITE)
+				draw_rect(Rect2(at.x + 17, at.y - 34, 30, 18), Color("#c8ff2e") if int(d.rating) >= 80 else (Color("#ffd54a") if int(d.rating) >= 70 else Color("#cfd6ea")))
+				_text(bold, str(int(d.rating)), at + Vector2(32, -25), 28, 13, Color("#0a0a14"))

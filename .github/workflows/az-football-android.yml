@@ -61,7 +61,13 @@ jobs:
         run: |
           curl -sS -m 20 -w '\nHTTP %{http_code}\n' https://az-football-api.az-future-studio.workers.dev/v1/config
           curl -sS -m 20 -w '\nHTTP %{http_code}\n' https://az-football-api.az-future-studio.workers.dev/v1/top
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check online rooms server
+        continue-on-error: true
+        run: node server/check.mjs
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 13"
+        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 14"

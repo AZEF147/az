@@ -19,7 +19,7 @@ const YOUTH_L := ["Junior", "Silva", "Martin", "Hassan", "Costa", "Rossi", "Webe
 
 var world: Dictionary
 var career := {}
-var settings := {"btn": 1.0}
+var settings := {"btn": 1.0, "quality": 2, "vibrate": true}
 const SETTINGS := "user://settings.cfg"
 
 func save_settings() -> void:
@@ -32,6 +32,14 @@ func _ready() -> void:
 		var d = FileAccess.open(SETTINGS, FileAccess.READ).get_var()
 		if d is Dictionary:
 			settings.merge(d, true)
+	apply_quality()
+
+## خفيف / متوسط / عالي: تنعيم الحواف ودقة الرسم
+func apply_quality() -> void:
+	var q := int(settings.quality)
+	var root := get_tree().root
+	root.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	root.scaling_3d_scale = 0.75 if q == 0 else 1.0
 
 func pick(a: Array):
 	return a[randi() % a.size()]
@@ -414,6 +422,7 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	var ga: int = my_score[1] if home else my_score[0]
 	var res := 1 if gf > ga else (0 if gf == ga else -1)
 	var summary := ""
+	var stats: Array = career.match_log.get("stats", [])
 	career.match_log = {}
 	if not career.has("results"):
 		career.results = {}
@@ -443,11 +452,11 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	_events(res)
 	_life(my_goals)
 	career.round -= 1
-	var fresh: Array = Press.round_news(results, my_result, my_goals, minutes)
+	var fresh: Array = Press.round_news(results, my_result, my_goals, minutes, stats)
 	career.round += 1
 	for art in fresh:
 		art.date = Press.date(career.season, int(career.round) - 1)
-	career.press = fresh + career.press.slice(0, 18)
+	career.press = fresh + career.press.slice(0, 30)
 	career.fresh = true
 	if career.role == "player" and career.talk == "":
 		if my_goals >= 2 or (my_goals == 1 and randf() < 0.3):
@@ -649,6 +658,8 @@ func form() -> float:
 
 func _events(_res: int) -> void:
 	var half: int = career.fixtures.size() / 2
+	if career.role == "manager" and int(career.round) == half:
+		Jobs.make()
 	if career.role == "player":
 		if int(career.round) == half:
 			make_offers()
@@ -830,6 +841,8 @@ func next_season() -> void:
 			m.years = 1
 			news("عقدك انتهى. النادي مدّه سنة لحين توقيع عقد جديد.")
 		place_me()
+	else:
+		Jobs.make()
 	save()
 
 func recalc() -> void:

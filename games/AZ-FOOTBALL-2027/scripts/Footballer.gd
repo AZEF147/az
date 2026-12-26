@@ -272,7 +272,9 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 			_part(_head, _cube(Vector3(0.012, 0.012, 0.044)), hair, Vector3(0.105, 0.042, 0.039 * s))
 		_part(_head, _sphere(0.019), skin.darkened(0.08), Vector3(0.11, -0.02, 0), Vector3(0.9, 1.3, 0.9))
 		_part(_head, _cube(Vector3(0.012, 0.012, 0.046)), Color("#8e3f38"), Vector3(0.097, -0.065, 0))
-		scale = Vector3.ONE * randf_range(0.96, 1.06)
+		var tall := randf_range(0.95, 1.07)
+		var wide := tall * randf_range(0.94, 1.07)
+		scale = Vector3(wide, tall, wide)
 	if detail:
 		_part(_head, _sphere(0.02), skin, Vector3(0.11, -0.022, 0), Vector3(0.9, 1.35, 0.9))
 		_part(_head, _cube(Vector3(0.012, 0.011, 0.05)), Color("#96463f"), Vector3(0.096, -0.066, 0))
@@ -364,6 +366,22 @@ func number(n: int, col: Color) -> void:
 	l.font = load("res://fonts/bold.tres")
 	l.rotation.y = -PI / 2
 	_chest.add_child(l)
+
+## اسم اللاعب على ضهر الفانلة وشارة الكابتن
+func shirt_name(n: String, col: Color) -> void:
+	var l := Label3D.new()
+	l.text = PreMatch.surname(n).to_upper()
+	l.font = load("res://fonts/bold.tres")
+	l.font_size = 40
+	l.pixel_size = 0.0017 * minf(1.0, 10.0 / maxf(l.text.length(), 1.0))
+	l.modulate = col
+	l.outline_size = 0
+	l.position = Vector3(-0.15, 1.42, 0)
+	l.rotation.y = -PI / 2
+	_chest.add_child(l)
+
+func armband() -> void:
+	_part(_arms[0], _capsule(0.066, 0.17), Color("#ffe14d"), Vector3(0, -0.11, 0), Vector3(1.0, 0.55, 1.0))
 
 func kick() -> void:
 	_kick = KICK

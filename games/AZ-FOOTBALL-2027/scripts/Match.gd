@@ -329,7 +329,7 @@ func _build_world() -> void:
 	sun.rotation_degrees = Vector3(-52, 28, 0)
 	sun.light_energy = 0.85
 	sun.light_color = Color("#fff3df")
-	sun.shadow_enabled = true
+	sun.shadow_enabled = int(Game.settings.quality) > 0
 	sun.shadow_opacity = 0.75
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 80.0
@@ -484,7 +484,11 @@ func _build_teams() -> void:
 				pat = 0
 			p.build(kit, Color("#17181c") if kit.get_luminance() > 0.5 else Color("#f2f2f2"), false, second, pat)
 			p.home = spots[i] * Vector3(1.0 if side == 0 else -1.0, 1, 1)
-			p.number(int([1, 2, 4, 5, 3, 7, 8, 6, 11, 9, 10][i]), Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE)
+			var ink := Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE
+			p.shirt_name(p.data.name, ink)
+			if i == 7:
+				p.armband()
+			p.number(int(Stadium.NUMBERS[i]), ink)
 			add_child(p)
 			players.append(p)
 
@@ -1128,6 +1132,8 @@ func _check_out() -> void:
 		var att_side := 0 if dir(0) == s else 1
 		if absf(b.z) < GOAL_HW and b.y < GOAL_H:
 			score[att_side] += 1
+			if Game.settings.vibrate:
+				Input.vibrate_handheld(350)
 			var who := last_touch
 			if who and who.data.has("me") and who.side == att_side:
 				my_goals += 1
