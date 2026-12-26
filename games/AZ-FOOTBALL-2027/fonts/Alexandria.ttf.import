@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cm0bj5ebx6d17"
-path="res://.godot/imported/Tajawal-ExtraBold.ttf-58d074ab9f43a7cab5a6c9f9269924e5.fontdata"
+uid="uid://k0opl5t32ker"
+path="res://.godot/imported/Alexandria.ttf-08b3f2c3cd09adf69dc8399399597d62.fontdata"
 
 [deps]
 
-source_file="res://fonts/Tajawal-ExtraBold.ttf"
-dest_files=["res://.godot/imported/Tajawal-ExtraBold.ttf-58d074ab9f43a7cab5a6c9f9269924e5.fontdata"]
+source_file="res://fonts/Alexandria.ttf"
+dest_files=["res://.godot/imported/Alexandria.ttf-08b3f2c3cd09adf69dc8399399597d62.fontdata"]
 
 [params]
 

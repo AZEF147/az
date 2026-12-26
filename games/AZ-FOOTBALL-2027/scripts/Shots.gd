@@ -11,6 +11,11 @@ func snap(n: String) -> void:
 
 func run() -> void:
 	var ui = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--nettest="):
+			await nettest(ui, a.trim_prefix("--nettest="))
+			get_tree().quit()
+			return
 	if "--balance" in OS.get_cmdline_user_args():
 		await balance(ui)
 		get_tree().quit()
@@ -384,3 +389,62 @@ func balance(ui) -> void:
 		await get_tree().process_frame
 		ui.match_node = null
 	print("BALANCE per 12 matches ", tot)
+
+## ماتش أونلاين بين نسختين من اللعبة (محتاج سيرفر: --server=ws://...)
+func nettest(ui, role: String) -> void:
+	Engine.max_fps = 60
+	RenderingServer.render_loop_enabled = false # من غير رسم إلا وقت الصور
+	await get_tree().create_timer(1.0 if role == "host" else 4.0).timeout
+	if role == "host":
+		seed(1)
+		Lobby.host(ui, 0, 0)
+		var code := ""
+		await get_tree().create_timer(0.5).timeout
+		code = ui.layer.get_child(0).find_children("*", "Label", true, false).filter(func(l): return l.text.length() == 5 and l.text.is_valid_int())[0].text
+		var f := FileAccess.open("/tmp/az_room", FileAccess.WRITE)
+		f.store_string(code)
+		f.close()
+	else:
+		Lobby.guest(ui, FileAccess.get_file_as_string("/tmp/az_room"), 0, 1)
+	var wait := 0
+	while not is_instance_valid(ui.match_node) and wait < 200:
+		await get_tree().create_timer(0.1).timeout
+		wait += 1
+	print("NET ", role, " match=", is_instance_valid(ui.match_node))
+	if not is_instance_valid(ui.match_node):
+		return
+	var m = ui.match_node
+	await get_tree().create_timer(2.0).timeout
+	await netsnap("n_%s_lineups" % role)
+	await get_tree().create_timer(14.0).timeout
+	# نضغط جري وتمرير وتسديد ونتأكد إنها وصلت
+	m.pad.stick_vec = Vector2(1.0 if role == "host" else -1.0, 0.0)
+	for i in 6:
+		m.pad.tapped["pass"] = true
+		m.pad.shot_power = 0.6
+		await get_tree().create_timer(1.0).timeout
+	m.pad.stick_vec = Vector2.ZERO
+	await netsnap("n_%s_play" % role)
+	var at: Array = m.players.slice(0, 3).map(func(p): return Vector2(p.position.x, p.position.z).snapped(Vector2.ONE))
+	print("NET ", role, " clock=", snappedf(m.clock, 1.0), " score=", m.score, " players=", m.players.size(), " ball=", m.ball.position.snapped(Vector3.ONE), " p=", at)
+	if role == "host":
+		m.half = 2
+		m.clock = 89.9
+	var until := 0
+	while is_instance_valid(ui.match_node) and until < 250 and not _report(m):
+		await get_tree().create_timer(0.2).timeout
+		until += 1
+	await get_tree().create_timer(0.5).timeout
+	await netsnap("n_%s_end" % role)
+	print("NET ", role, " end report=", _report(m), " score=", m.score if is_instance_valid(m) else [])
+	await get_tree().create_timer(3.0).timeout
+
+func _report(m) -> bool:
+	return is_instance_valid(m) and m.hud.get_children().any(func(c): return c is Report)
+
+func netsnap(n: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://%s.png" % n)
+	RenderingServer.render_loop_enabled = false
