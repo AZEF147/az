@@ -1326,6 +1326,7 @@ func start_match(cfg: Dictionary, on_end: Callable) -> void:
 	layer.queue_free()
 	layer = null
 	match_node = load("res://scripts/Match.gd").new()
+	cfg.report = not cfg.get("drill", false) and not "--shots" in OS.get_cmdline_user_args()
 	match_node.cfg = cfg
 	add_child(match_node)
 	match_node.finished.connect(func(s, g):

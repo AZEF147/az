@@ -65,6 +65,17 @@ var goal_log: Array = [] # [الجانب، الهداف، صانع الهدف]
 var assist_by: Array = ["", ""]
 var rating_pts := {}
 var used_subs: Array = []
+# إحصائيات تقرير المباراة (لكل فريق)
+const HEAT_W := 24
+const HEAT_H := 15
+var shot_n := [0, 0]
+var target_n := [0, 0]
+var save_n := [0, 0]
+var pass_n := [0, 0]
+var off_n := [0, 0]
+var appeared := {} # الاسم -> الجانب
+var heat: Array = []
+var heat_t := 0.0
 var offside_line: MeshInstance3D
 var offside_t := 0.0
 var clock := 0.0
@@ -614,6 +625,7 @@ func _step(delta: float) -> void:
 	_check_sub()
 	if owner_p:
 		poss[owner_p.side] += delta
+	_sample_heat(delta)
 	_record()
 	radar.queue_redraw()
 	pad.defending = owner_p != null and active != null and owner_p.side != active.side
@@ -866,6 +878,7 @@ func _cross(p: Footballer, aim: Vector3) -> void:
 
 func shoot(p: Footballer, power: float, aim_z: float, finesse := false) -> void:
 	shots += 1
+	shot_n[p.side] += 1
 	if cfg.get("drill", false):
 		drill_t = 3.0
 	say(("تسديدة مقوسة من %s!" if finesse else "%s يسدد!") % p.data.name)
@@ -884,6 +897,7 @@ func shoot(p: Footballer, power: float, aim_z: float, finesse := false) -> void:
 	keeper_tried = false
 	if absf(goal.z) < GOAL_HW:
 		on_target += 1
+		target_n[p.side] += 1
 	if finesse: # انحناء نحو الزاوية
 		var c := 1.0 if goal.z >= ball.position.z else -1.0
 		var side_v := v.normalized().cross(Vector3.UP)
@@ -964,8 +978,12 @@ func _touches() -> void:
 			return
 
 func _gain(p: Footballer) -> void:
+	if owner_p == null and last_touch != null and last_touch.side != p.side and not done:
+		_praise(p.data.name, 0.15)
 	if p == receiver:
 		completed += 1
+		pass_n[p.side] += 1
+		_praise(p.data.name, 0.08)
 		if last_touch and last_touch.side == p.side and last_touch != p:
 			assist_by[p.side] = last_touch.data.name
 	assist_by[1 - p.side] = ""
@@ -988,6 +1006,7 @@ func _keeper_save(p: Footballer, flat: float, speed: float) -> void:
 		p.cooldown = 1.3
 		return
 	saves += 1
+	save_n[p.side] += 1
 	_praise(p.data.name, 1.1)
 	say("تصدي رائع من %s!" % p.data.name, true)
 	last_touch = p
@@ -1015,6 +1034,7 @@ func _header(p: Footballer) -> void:
 		say("رأسية من %s!" % p.data.name)
 		_release(p, v)
 		shots += 1
+		shot_n[p.side] += 1
 		shot_live = true
 		shot_t = 0.0
 		keeper_tried = false
@@ -1047,7 +1067,7 @@ func _check_out() -> void:
 			after_replay = 1 - att_side
 			var by: String = who.data.name if who and who.side == att_side else ""
 			var helper: String = assist_by[att_side] if assist_by[att_side] != by else ""
-			goal_log.append([att_side, by, helper])
+			goal_log.append([att_side, by, helper, clampi(ceili(clock), 1, 90)])
 			if by:
 				_praise(by, 3.0)
 			if helper:
@@ -1067,6 +1087,7 @@ func _check_out() -> void:
 		_set_piece("throw", 1 - (last_touch.side if last_touch else 0), Vector3(clampf(b.x, -HL + 0.5, HL - 0.5), 0, (HW + 0.25) * signf(b.z)))
 
 func _call_offside(p: Footballer, to: Footballer) -> void:
+	off_n[p.side] += 1
 	_sfx("whistle")
 	var spot := to.position
 	var xs: Array = team(1 - p.side).map(func(o): return o.position.x * dir(p.side))
@@ -1477,6 +1498,52 @@ func _half_time() -> void:
 		pad.visible = false
 		line_up.open_dressing()
 
+## كل نص ثانية بنسجل أماكن اللاعيبة، وكل فريق متوجه ناحية اليمين
+func _sample_heat(delta: float) -> void:
+	heat_t -= delta
+	if heat_t > 0.0:
+		return
+	heat_t = 0.5
+	if heat.is_empty():
+		for side in 2:
+			var grid := PackedFloat32Array()
+			grid.resize(HEAT_W * HEAT_H)
+			heat.append(grid)
+	for p in players:
+		if not appeared.has(p.data.name):
+			appeared[p.data.name] = p.side
+		if p.keeper:
+			continue
+		var d := dir(p.side)
+		var x := clampi(int((p.position.x * d + HL) / (HL * 2.0) * HEAT_W), 0, HEAT_W - 1)
+		var y := clampi(int((p.position.z * d + HW) / (HW * 2.0) * HEAT_H), 0, HEAT_H - 1)
+		heat[p.side][y * HEAT_W + x] += 4.0 if p == owner_p else 1.0
+
+## تقييم كل لاعب من 10
+func ratings() -> Array:
+	var out := []
+	for n in appeared:
+		var side: int = appeared[n]
+		var res := signi(score[side] - score[1 - side])
+		out.append({"name": n, "side": side, "rating": clampf(6.2 + res * 0.3 + rating_pts.get(n, 0.0) * 0.35, 4.5, 10.0)})
+	out.sort_custom(func(a, b): return a.rating > b.rating)
+	return out
+
+## شاشة التقرير، وبعدها نرجع للمسيرة
+func _show_report(final_score: Array, simulated: bool) -> void:
+	var goals := my_goals
+	if not cfg.get("report", false):
+		finished.emit(final_score, goals)
+		return
+	halted = true
+	pad.visible = false
+	var r := Report.new()
+	r.m = self
+	r.final_score = final_score
+	r.simulated = simulated
+	hud.add_child(r)
+	r.done.connect(func(): finished.emit(final_score, goals))
+
 func _full_time() -> void:
 	done = true
 	sim_speed = 1
@@ -1484,8 +1551,8 @@ func _full_time() -> void:
 	say("نهاية المباراة %d - %d" % [score[0], score[1]], true)
 	var total := maxf(poss[0] + poss[1], 0.1)
 	lbl_msg.text = "انتهت المباراة  %d - %d\nالاستحواذ %d%% - %d%%\nالأخطاء %d - %d" % [score[0], score[1], roundi(poss[0] / total * 100), roundi(poss[1] / total * 100), fouls[0], fouls[1]]
-	await get_tree().create_timer(3.0).timeout
-	finished.emit(score, my_goals)
+	await get_tree().create_timer(2.5).timeout
+	_show_report(score.duplicate(), false)
 
 ## اتجاه العصا حسب الكاميرا
 func stick(aim: Vector2) -> Vector3:
@@ -1626,6 +1693,7 @@ func bench(side: int) -> Array:
 func substitute(side: int, index: int, incoming: Dictionary) -> void:
 	var p: Footballer = team(side)[index]
 	used_subs.append(p.data.name)
+	appeared[incoming.name] = side
 	say("تبديل: %s بدلاً من %s" % [incoming.name, p.data.name], true)
 	p.data = incoming
 	p.keeper = incoming.pos == "GK" and index == 0
@@ -1641,4 +1709,4 @@ func _skip() -> void:
 		return
 	var left := clampf(1.0 - clock / 90.0, 0.0, 1.0)
 	var s := Game.sim_score(Game.team_rating(cfg.teams[0].squad), Game.team_rating(cfg.teams[1].squad))
-	finished.emit([score[0] + roundi(s[0] * left), score[1] + roundi(s[1] * left)], my_goals)
+	_show_report([score[0] + roundi(s[0] * left), score[1] + roundi(s[1] * left)], left > 0.05)

@@ -311,7 +311,20 @@ func run() -> void:
 		await get_tree().create_timer(1.2).timeout
 		await snap("s5%d_cam%d" % [cm + 1, cm + 1])
 	Game.settings.cam = 0
+	wm.cfg.report = true
+	wm.score = [2, 1]
+	wm.goal_log = [[0, wm.team(0)[9].data.name, wm.team(0)[7].data.name, 23], [1, wm.team(1)[10].data.name, "", 51], [0, wm.team(0)[10].data.name, "", 77]]
+	wm._praise(wm.team(0)[9].data.name, 3.0)
+	wm.clock = 89.9
 	wm._skip()
+	await get_tree().create_timer(0.4).timeout
+	var rep: Report = wm.hud.get_children().filter(func(n): return n is Report)[0]
+	await snap("r01_summary")
+	rep.show_tab(1)
+	await snap("r02_ratings")
+	rep.show_tab(2)
+	await snap("r03_heat")
+	rep.done.emit()
 	await get_tree().create_timer(0.3).timeout
 	print("MANAGER goals_log ", Game.top_scorers(2), " assists ", Game.top_assists(2), " record ", Game.career.record, " budget ", Game.career.budget)
 	Game.next_season()
