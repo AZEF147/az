@@ -20,10 +20,21 @@ void fragment() {
 	float fine = texture(grain, world.xz * 0.23).r;
 	float wide = texture(grain, world.xz * 0.019).r;
 	col *= 0.80 + 0.32 * fine;
+	// عشب رفيع: خيوط ممدودة في اتجاه القص، بتختفي من بعيد
+	float near = 1.0 - smoothstep(25.0, 70.0, length(VERTEX));
+	float blade = texture(grain, vec2(world.x * 2.3, world.z * 0.55)).r;
+	float tuft = texture(grain, world.zx * vec2(1.7, 0.9) + 0.37).r;
+	col *= 1.0 + near * ((blade - 0.5) * 0.55 + (tuft - 0.5) * 0.35);
 	col = mix(col, col * vec3(1.18, 1.08, 0.75), smoothstep(0.58, 0.85, wide) * 0.45);
+	// نجيلة متاكلة قدام المرمى ونص الملعب
+	float goal = 1.0 - smoothstep(1.5, 8.0, length(vec2((abs(world.x) - 50.5) * 1.3, world.z * 0.8)));
+	float mid = 1.0 - smoothstep(0.5, 4.5, length(world.xz));
+	float worn = clamp(goal + mid * 0.6, 0.0, 1.0) * smoothstep(0.35, 0.75, fine * 0.5 + blade * 0.5);
+	col = mix(col, vec3(0.23, 0.19, 0.09), worn * 0.55);
 	if (abs(world.x) > 53.5 || abs(world.z) > 35.0) col *= 0.82;
 	ALBEDO = col * (1.0 - 0.18 * wet);
 	ROUGHNESS = 1.0 - 0.45 * wet;
+	NORMAL_MAP = vec3(0.5 + (blade - 0.5) * near * 0.9, 0.5 + (tuft - 0.5) * near * 0.9, 1.0);
 }
 """
 
