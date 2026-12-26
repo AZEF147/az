@@ -26,6 +26,8 @@ var _t := 0.0
 var _kick := 0.0
 var _skill := 0.0
 var cheer := 0.0
+var pose := "" # حركات المدرب: point, fist, jump, clap, shake, sad
+var pose_t := 0.0
 const KICK := 0.42
 var energy := 100.0
 var boost := 1.0 # تأثير كلام المدرب
@@ -383,6 +385,55 @@ func shirt_name(n: String, col: Color) -> void:
 func armband() -> void:
 	_part(_arms[0], _capsule(0.066, 0.17), Color("#ffe14d"), Vector3(0, -0.11, 0), Vector3(1.0, 0.55, 1.0))
 
+func act(kind: String, secs: float) -> void:
+	pose = kind
+	pose_t = secs
+
+func tie(c: Color) -> void:
+	_part(_chest, _cube(Vector3(0.012, 0.26, 0.045)), c, Vector3(0.14, 1.34, 0))
+
+func _pose(delta: float) -> void:
+	pose_t -= delta
+	var beat := sin(_t * 4.0)
+	match pose:
+		"point": # إيد بتشاور وإيد عند البق
+			_arms[1].rotation = Vector3(-0.25 + beat * 0.25, 0, 1.55)
+			_elbows[1].rotation.z = 0.1 + maxf(0.0, beat) * 0.6
+			_arms[0].rotation = Vector3(0.35, 0, 1.15)
+			_elbows[0].rotation.z = 2.1
+			_head.rotation.z = beat * 0.08
+		"fist":
+			_t += delta * 3.0
+			var up := maxf(0.0, sin(_t * 2.0))
+			_arms[1].rotation = Vector3(-0.2, 0, 0.9 + up * 1.6)
+			_elbows[1].rotation.z = 2.0 - up * 1.3
+			_arms[0].rotation = Vector3(0.3, 0, 0.6)
+			_elbows[0].rotation.z = 1.9
+			_body.position.y = up * 0.14
+			_body.rotation.z = -0.06
+		"jump":
+			_t += delta * 3.0
+			for i in 2:
+				_arms[i].rotation = Vector3(0.45 if i == 0 else -0.45, 0, 2.75)
+				_elbows[i].rotation.z = 0.3 + absf(beat) * 0.3
+			_body.position.y = absf(sin(_t * 2.0)) * 0.3
+		"clap":
+			_t += delta * 4.0
+			for i in 2:
+				var gap := 0.05 + absf(sin(_t * 2.5)) * 0.3
+				_arms[i].rotation = Vector3(-gap if i == 0 else gap, 0, 1.5)
+				_elbows[i].rotation.z = 0.7
+		"shake":
+			_t += delta * 2.0
+			_arms[1].rotation = Vector3(0.12, 0, 0.75 + sin(_t * 3.0) * 0.1)
+			_elbows[1].rotation.z = 0.75
+			_head.rotation.z = 0.08
+		"sad":
+			_head.rotation.z = -0.35
+			for i in 2:
+				_arms[i].rotation = Vector3(0.45 if i == 0 else -0.45, 0, 0.3)
+				_elbows[i].rotation.z = 1.9
+
 func kick() -> void:
 	_kick = KICK
 
@@ -502,6 +553,8 @@ func animate(delta: float) -> void:
 		for i in 2:
 			_arms[i].rotation.z = 2.8
 			_elbows[i].rotation.z = 0.1
+	if pose_t > 0.0:
+		_pose(delta)
 	var mix := 1.0 - exp(-quick * delta)
 	for i in joints.size():
 		var j: Node3D = joints[i]

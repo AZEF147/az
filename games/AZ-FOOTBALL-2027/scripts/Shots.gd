@@ -33,6 +33,8 @@ func run() -> void:
 	await snap("s01_menu")
 	Settings.page(ui)
 	await snap("x1_settings")
+	Settings.guide(ui)
+	await snap("y5_guide")
 	Settings.privacy(ui)
 	await snap("x2_privacy")
 	Settings.about(ui)
@@ -169,6 +171,9 @@ func run() -> void:
 	await snap("s08_match")
 	var result := []
 	m.finished.connect(func(sc, _g): result.append_array(sc))
+	m.coaches.instruct(0)
+	await get_tree().create_timer(1.2).timeout
+	await snap("y1_instruct")
 	m.set_physics_process(false)
 	var f := 0
 	while m.celeb_t <= 0.0 and not m.done and f < 40000:
@@ -177,6 +182,20 @@ func run() -> void:
 	for i in 130:
 		m._physics_process(1.0 / 60.0)
 	await snap("s15_goal")
+	m.coaches.goal(0)
+	await get_tree().create_timer(0.8).timeout
+	m.coaches.goal_cut(0)
+	await snap("y2_goal")
+	m.done = true
+	m.score = [2, 1]
+	m.coaches.ceremony()
+	await get_tree().create_timer(1.6).timeout
+	await snap("y3_win")
+	await get_tree().create_timer(4.6).timeout
+	await snap("y4_shake")
+	m.coaches._finish()
+	m.done = false
+	m.coaches.cine = false
 	while not m.done:
 		m._physics_process(1.0 / 60.0)
 	while result.is_empty():

@@ -94,6 +94,7 @@ var half := 1
 var done := false
 var cam: Camera3D
 var crowd_mat: ShaderMaterial
+var coaches: Coaches
 var hud: CanvasLayer
 var lbl_msg: Label
 var lbl_name: Label
@@ -111,6 +112,10 @@ func _ready() -> void:
 	for i in players.size():
 		players[i].set_meta("pid", i)
 	_build_referee()
+	if not cfg.get("drill", false):
+		coaches = Coaches.new()
+		add_child(coaches)
+		coaches.setup(self)
 	_build_hud()
 	_build_audio()
 	if cfg.has("net"):
@@ -295,6 +300,8 @@ func _celebrate(delta: float) -> void:
 		var at := scorer.position
 		cam.position = cam.position.lerp(at + Vector3(0, 5.5, 17), minf(1.0, delta * 3.0))
 		cam.look_at(at + Vector3(0, 1, 0))
+		if coaches and celeb_t < 1.9: # بعد فرحة اللاعب نروح للمدرب على الخط
+			coaches.goal_cut(scorer.side)
 	if celeb_t <= 0.0:
 		replay = history.duplicate()
 		replay_i = -20.0
@@ -1150,7 +1157,9 @@ func _check_out() -> void:
 				_praise(helper, 2.0)
 				say("صناعة رائعة من %s" % helper)
 			scorer = who if who and who.side == att_side else team(att_side)[-1]
-			celeb_t = 3.2
+			celeb_t = 4.4
+			if coaches:
+				coaches.goal(att_side)
 			_flash("%s  %d'" % [by if by else "هدف عكسي", clampi(ceili(clock), 1, 90)], Color(cfg.teams[att_side].color), "goal", 6.0)
 			_confetti(Vector3(HL * s, 1.0, 0), Color(cfg.teams[att_side].color))
 			say("جووووول! %s يهز الشباك في الدقيقة %d" % [scorer.data.name, int(clock) + 1], true)
@@ -1646,7 +1655,7 @@ func ratings() -> Array:
 
 ## شاشة التقرير، وبعدها نرجع للمسيرة
 func _show_report(final_score: Array, simulated: bool) -> void:
-	if net and net.host:
+	if net and net.host and not net.ended:
 		net.report()
 		net.ended = true
 	var goals := my_goals
@@ -1669,7 +1678,12 @@ func _full_time() -> void:
 	say("نهاية المباراة %d - %d" % [score[0], score[1]], true)
 	var total := maxf(poss[0] + poss[1], 0.1)
 	lbl_msg.text = "انتهت المباراة  %d - %d\nالاستحواذ %d%% - %d%%\nالأخطاء %d - %d" % [score[0], score[1], roundi(poss[0] / total * 100), roundi(poss[1] / total * 100), fouls[0], fouls[1]]
-	await get_tree().create_timer(2.5).timeout
+	await get_tree().create_timer(2.0).timeout
+	if net and net.host:
+		net.report()
+		net.ended = true
+	if coaches and cfg.get("report", false):
+		await coaches.ceremony()
 	_show_report(score.duplicate(), false)
 
 ## اتجاه العصا حسب الكاميرا
@@ -1680,6 +1694,8 @@ func stick(aim: Vector2) -> Vector3:
 	return Vector3(aim.x, 0, aim.y)
 
 func _camera(delta: float) -> void:
+	if coaches and coaches.cine:
+		return
 	var mode := Touchline._cam()
 	if cam.fov != 27.0:
 		cam.fov = 27.0

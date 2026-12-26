@@ -93,6 +93,8 @@ func _event(kind: String, a: Array) -> void:
 		"sfx":
 			m._sfx(str(a[0]))
 		"flash":
+			if str(a[2]) == "goal":
+				m.coaches.goal(0 if Color(str(a[1])).to_html(false) == Color(m.cfg.teams[0].color).to_html(false) else 1)
 			m.bug.flash(str(a[0]), Color(str(a[1])), str(a[2]), float(a[3]))
 
 func _apply(d: Dictionary) -> void:
@@ -191,6 +193,7 @@ func _finish(d: Dictionary) -> void:
 	m.heat = d.heat.map(func(g): return PackedFloat32Array(g))
 	m.lbl_msg.text = "انتهت المباراة  %d - %d" % [m.score[0], m.score[1]]
 	await get_tree().create_timer(2.0).timeout
+	await m.coaches.ceremony()
 	m._show_report(m.score.duplicate(), false)
 
 func _lost() -> void:
