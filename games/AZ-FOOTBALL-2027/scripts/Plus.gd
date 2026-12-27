@@ -229,9 +229,11 @@ static func fee(p: Dictionary, loan: bool) -> int:
 	return maxi(1, full / 6) if loan else full
 
 ## المدرب: شراء / ضم حر / استعارة
-static func sign_player(p: Dictionary, loan: bool) -> String:
+static func sign_player(p: Dictionary, loan: bool, factor := 1.0) -> String:
 	var c: Dictionary = Game.career
-	var cost := fee(p, loan)
+	var cost := roundi(fee(p, loan) * factor)
+	if factor < 1.0 and randf() > 0.4:
+		return "%s رفض العرض، وعاوز المبلغ كامل" % p.club
 	if Boss.wage_bill() + Boss.wage_of(p) > c.wage_cap:
 		return "الإدارة: الراتب يعدي سقف الرواتب (%d ألف)" % c.wage_cap
 	if c.budget < cost:

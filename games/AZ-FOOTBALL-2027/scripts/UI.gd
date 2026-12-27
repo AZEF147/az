@@ -1231,6 +1231,7 @@ func _player_card(g: Node, p: Dictionary) -> void:
 			button("ضم مجاناً (%d م منحة)" % Plus.fee(p, false), func(): act_done.call(Plus.sign_player(p, false)), act)
 		else:
 			button("شراء %d م" % Plus.fee(p, false), func(): act_done.call(Plus.sign_player(p, false)), act)
+			button("اعرض %d م (ممكن يترفض)" % roundi(Plus.fee(p, false) * 0.8), func(): act_done.call(Plus.sign_player(p, false, 0.8)), act)
 			if p.status == "loan":
 				button("استعارة %d م" % Plus.fee(p, true), func(): act_done.call(Plus.sign_player(p, true)), act)
 	elif p.status != "free":

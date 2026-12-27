@@ -2,7 +2,7 @@ class_name NetSync
 extends Node
 ## صاحب الأوضة بيشغّل الماتش ويبعت صورته، والضيف بيعرضها ويبعت أزراره
 
-const RATE := 1.0 / 15.0
+const RATE := 1.0 / 20.0
 
 var m: Node3D
 var link: NetLink

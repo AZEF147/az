@@ -179,3 +179,59 @@ static func player_card(ui, p: Dictionary, tab: int) -> void:
 			ui.last_note = "%s خرج إعارة وهيرجع أحسن" % p.name
 			squad_page(ui, 3), row)
 	ui.button("رجوع", func(): squad_page(ui, tab))
+
+# ---------- استكشاف كل الأندية: القوايم والأكاديميات وتقديم العروض ----------
+static func explore(ui) -> void:
+	ui.screen("استكشف الأندية", "اختار دوري، وبعدين نادي، وشوف أي لاعب وقدّم عرض", Game.my_club())
+	var g: GridContainer = ui.grid(3)
+	for li in Game.world.leagues.size():
+		ui.button(Game.world.leagues[li].name, func(): explore_league(ui, li), g)
+	ui.button("رجوع", ui.hub)
+
+static func explore_league(ui, li: int) -> void:
+	var l: Dictionary = Game.world.leagues[li]
+	ui.screen(l.name, "%d نادي" % l.clubs.size(), Game.my_club())
+	var g: GridContainer = ui.grid(3)
+	for ci in l.clubs.size():
+		ui.button("%s  •  %d" % [l.clubs[ci].name, l.clubs[ci].str], func(): explore_club(ui, li, ci), g)
+	ui.button("رجوع", func(): explore(ui))
+
+## ناشئين أي نادي: ثابتين طول الموسم
+static func academy_of(club: Dictionary) -> Array:
+	seed(hash("%s-%d" % [club.name, int(Game.career.season)]))
+	var out := []
+	for pos in ["GK", "DF", "DF", "MF", "MF", "MF", "FW", "FW"]:
+		var p := Game.youth(pos, int(club.str))
+		p.age = randi_range(16, 19)
+		p.rating = clampi(p.rating - 4, 45, 75)
+		p.potential = mini(92, p.rating + randi_range(8, 22))
+		out.append(p)
+	randomize()
+	return out
+
+static func explore_club(ui, li: int, ci: int, tab := 0) -> void:
+	var c: Dictionary = Game.career
+	var club: Dictionary = Game.world.leagues[li].clubs[ci]
+	var mine := li == int(c.league) and ci == int(c.club)
+	ui.screen(club.name, "%s  •  قوة %d" % [Game.world.leagues[li].name, club.str], club)
+	Tables.tab_bar(ui, ui.box, ["الفريق الأول", "الأكاديمية"], tab, func(i): explore_club(ui, li, ci, i))
+	var taken := {}
+	if not mine:
+		for p in c.squad + c.get("loaned", []):
+			taken[p.name] = true
+	var list: Array = (c.squad if mine else club.players) if tab == 0 else (Game.academy() if mine else academy_of(club))
+	list = list.filter(func(p): return not taken.has(p.name))
+	if tab == 0:
+		list.sort_custom(func(a, b): return a.rating > b.rating)
+	if list.is_empty():
+		ui.text("مفيش بيانات لاعيبة للنادي ده", 20, ui.MUTED)
+	var g: GridContainer = ui.grid(8)
+	for p in list:
+		var t := PlayerCard.tile(p, club.color)
+		if mine:
+			t.pressed.connect(func(): player_card(ui, p, tab * 2))
+		else:
+			var entry := {"name": p.name, "pos": p.pos, "rating": int(p.rating), "age": int(p.age), "club": club.name, "color": club.color, "li": li, "ci": ci, "status": "club"}
+			t.pressed.connect(func(): Tables.offer(ui, entry))
+		g.add_child(t)
+	ui.button("رجوع", func(): explore_league(ui, li))

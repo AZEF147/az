@@ -12,10 +12,10 @@ uniform float wet = 0.0;
 varying vec3 world;
 void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	float stripe = step(0.5, fract((world.x + 52.5) / 15.0));
+	float stripe = smoothstep(0.47, 0.53, abs(fract((world.x + 52.5) / 11.0) - 0.5) * 2.0); // شرايط قص كل 5.5 متر
 	float band = step(0.5, fract((world.z + 34.0) / 13.6));
-	vec3 a = vec3(0.128, 0.318, 0.112);
-	vec3 b = vec3(0.095, 0.256, 0.090);
+	vec3 a = vec3(0.190, 0.355, 0.095);
+	vec3 b = vec3(0.128, 0.268, 0.072);
 	vec3 col = mix(a, b, stripe) * (0.93 + 0.13 * band);
 	col *= 1.07 - 0.16 * smoothstep(15.0, 62.0, length(world.xz * vec2(0.9, 1.25))); // النور متركز في النص
 	float fine = texture(grain, world.xz * 0.23).r;
@@ -48,12 +48,55 @@ uniform float excite = 0.0;
 varying vec3 tint;
 void vertex() {
 	float seed = fract(sin(float(INSTANCE_ID) * 12.9898) * 43758.5453);
+	float other = fract(seed * 91.7);
 	float t = TIME * (1.6 + seed * 2.2) + seed * 40.0;
-	VERTEX.y += max(0.0, sin(t)) * (0.05 + excite * 0.35 * seed);
-	tint = COLOR.rgb;
+	// UV.x: نوع الجزء (0 تيشيرت، 1 جلد، 2 شعر، 3 بنطلون) و UV.y = 1 للدراع
+	if (UV.y > 0.5) { // الأدرع بتترفع وقت الحماس
+		float up = max(excite * step(0.25, other), step(0.93, other)) * (0.8 + 0.2 * sin(t * 3.0));
+		float a = up * 2.7;
+		vec2 p = vec2(VERTEX.y - 0.30, VERTEX.z);
+		VERTEX.y = 0.30 + p.x * cos(a) - p.y * sin(a);
+		VERTEX.z = p.x * sin(a) + p.y * cos(a);
+	}
+	VERTEX.y += max(0.0, sin(t)) * (0.03 + excite * 0.3 * seed);
+	VERTEX.x += sin(t * 0.37) * 0.035;
+	vec3 skin = mix(vec3(0.91, 0.70, 0.55), vec3(0.42, 0.26, 0.17), other * other);
+	vec3 hair = mix(vec3(0.05, 0.035, 0.03), vec3(0.45, 0.30, 0.13), step(0.8, fract(seed * 7.3)));
+	if (UV.x < 0.5) tint = COLOR.rgb;
+	else if (UV.x < 1.5) tint = skin;
+	else if (UV.x < 2.5) tint = hair;
+	else tint = vec3(0.12, 0.14, 0.2);
 }
 void fragment() { ALBEDO = pow(tint, vec3(2.2)); ROUGHNESS = 0.95; }
 """
+
+## صندوق مسلوب (أعرض من فوق أو تحت) لبناء المتفرج
+static func _part(st: SurfaceTool, c: Vector3, bottom: Vector2, top: Vector2, h: float, part: int, arm := false) -> void:
+	var p := []
+	for y in [-0.5, 0.5]:
+		var w: Vector2 = bottom if y < 0 else top
+		for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			p.append(c + Vector3(q.x * w.x * 0.5, y * h, q.y * w.y * 0.5))
+	for f in [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7], [3, 2, 1, 0]]:
+		var n: Vector3 = (p[f[2]] - p[f[0]]).cross(p[f[1]] - p[f[0]]).normalized()
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(n)
+			st.set_uv(Vector2(part, 1.0 if arm else 0.0))
+			st.add_vertex(p[f[k]])
+
+## متفرج قاعد: رجلين وصدر ورقبة وراس وشعر ودراعين
+static func _person() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_part(st, Vector3(0, -0.24, 0.1), Vector2(0.34, 0.3), Vector2(0.34, 0.34), 0.2, 3)
+	_part(st, Vector3(0, 0.08, 0), Vector2(0.3, 0.22), Vector2(0.46, 0.24), 0.48, 0)
+	_part(st, Vector3(0, 0.36, 0), Vector2(0.1, 0.1), Vector2(0.1, 0.1), 0.1, 1)
+	_part(st, Vector3(0, 0.49, 0), Vector2(0.16, 0.17), Vector2(0.22, 0.23), 0.2, 1)
+	_part(st, Vector3(0, 0.615, -0.02), Vector2(0.24, 0.24), Vector2(0.15, 0.16), 0.08, 2)
+	for x in [-0.28, 0.28]:
+		_part(st, Vector3(x, 0.16, 0.02), Vector2(0.09, 0.1), Vector2(0.12, 0.13), 0.3, 0, true)
+		_part(st, Vector3(x, -0.08, 0.06), Vector2(0.07, 0.07), Vector2(0.09, 0.09), 0.2, 1, true)
+	return st.commit()
 
 static func _shader(code: String) -> ShaderMaterial:
 	var sh := Shader.new()
@@ -101,30 +144,21 @@ static func _multi(host: Node3D, mesh: Mesh, mat: Material, xf: Array, cols: Arr
 ## يرجّع خامة الجمهور عشان يتحمس وقت الأهداف
 static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable) -> ShaderMaterial:
 	var mat := _shader(CROWD)
-	var torso := CapsuleMesh.new()
-	torso.radius = 0.24
-	torso.height = 0.72
-	torso.radial_segments = 6
-	torso.rings = 1
-	var head := SphereMesh.new()
-	head.radius = 0.15
-	head.height = 0.32
-	head.radial_segments = 6
-	head.rings = 3
 	var bodies := []
 	var body_cols := []
-	var heads := []
-	var head_cols := []
-	var skins := [Color("#eab98f"), Color("#d39a6c"), Color("#b57c52"), Color("#8a5a3b")]
 	var shirts := [colors[0], colors[0], colors[1], Color("#d9d9d9"), Color("#2c3550"), Color("#7a5f4a")]
 	var seat := func(pos: Vector3):
 		if randf() < 0.07:
 			return
 		pos += Vector3(randf_range(-0.08, 0.08), randf_range(-0.05, 0.05), 0)
-		bodies.append(Transform3D(Basis(), pos))
+		# كل واحد وشه للملعب وحجمه مختلف شوية
+		var face := 0.0
+		if pos.x > hl + 6.0:
+			face = -PI / 2
+		elif pos.x < -hl - 6.0:
+			face = PI / 2
+		bodies.append(Transform3D(Basis(Vector3.UP, face + randf_range(-0.25, 0.25)).scaled(Vector3.ONE * randf_range(0.94, 1.12)), pos + Vector3(0, 0.05, 0)))
 		body_cols.append(shirts[randi() % shirts.size()].darkened(randf() * 0.3))
-		heads.append(Transform3D(Basis(), pos + Vector3(0, 0.5, 0)))
-		head_cols.append(skins[randi() % skins.size()].darkened(randf() * 0.25))
 	for row in 10:
 		var y := 0.8 + row * 0.75
 		var back := row * 1.1
@@ -138,8 +172,24 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 			for i in 88:
 				if i % 22 != 0:
 					seat.call(Vector3(s * (hl + 8 + back), y, -34 + i * 0.78))
-	_multi(host, torso, mat, bodies, body_cols)
-	_multi(host, head, mat, heads, head_cols)
+	_multi(host, _person(), mat, bodies, body_cols)
+	# سور أمان وأبراج النور في الأركان
+	box.call(Vector3(122, 0.08, 0.08), Vector3(0, 1.15, -hw - 5.2), Color("#aab4c8"))
+	for x in [-1.0, 1.0]:
+		for z in [-1.0, 1.0]:
+			var at := Vector3(x * (hl + 17.0), 0, z * (hw + 15.0))
+			box.call(Vector3(0.7, 24.0, 0.7), at + Vector3(0, 12, 0), Color("#4a5470"))
+			var panel := MeshInstance3D.new()
+			var quad := BoxMesh.new()
+			quad.size = Vector3(5.0, 2.6, 0.4)
+			panel.mesh = quad
+			var lamp := StandardMaterial3D.new()
+			lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			lamp.albedo_color = Color("#fff8d8")
+			panel.material_override = lamp
+			panel.position = at + Vector3(0, 24.5, 0)
+			panel.rotation.y = atan2(-at.x, -at.z)
+			host.add_child(panel)
 	# سور وسقف ورا المدرج الرئيسي
 	box.call(Vector3(122, 4.0, 0.6), Vector3(0, 9.0, -hw - 17.6), Color("#1b2233"))
 	box.call(Vector3(122, 0.4, 7.0), Vector3(0, 11.6, -hw - 15.0), Color("#262f45"))

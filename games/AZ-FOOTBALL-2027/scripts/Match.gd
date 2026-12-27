@@ -158,7 +158,7 @@ func _ready() -> void:
 			hud.add_child(prematch)
 		lbl_msg.text = "%s  ×  %s\n%s" % [cfg.teams[0].name, cfg.teams[1].name, ["أجواء مشمسة", "مباراة ليلية", "تحت المطر", "وقت الغروب"][weather]]
 	if cfg.get("derby", false):
-		say("مباراة قمة! المدرجات مولعة")
+		say(line(["مباراة قمة! المدرجات مولعة", "أجواء ولا أروع، والمدرجات على آخرها!", "سيداتي سادتي، الليلة ليلة كورة!"]))
 
 func _drill_reset() -> void:
 	drill_t = -1.0
@@ -203,6 +203,14 @@ func _drill_step(delta: float) -> void:
 		return
 	_drill_reset()
 	lbl_msg.text = ""
+
+## جملة من كذا واحدة عشان المعلق ما يكررش نفسه
+func line(options: Array) -> String:
+	var fresh := options.filter(func(x): return x != _last_line)
+	_last_line = (fresh if not fresh.is_empty() else options).pick_random()
+	return _last_line
+
+var _last_line := ""
 
 func say(t: String, urgent := false) -> void:
 	if net:
@@ -639,14 +647,14 @@ func _step(delta: float) -> void:
 		if intro_t <= 0.0:
 			lbl_msg.text = ""
 			_sfx("whistle")
-			say("ضربة البداية! مباراة %s و %s" % [cfg.teams[0].name, cfg.teams[1].name], true)
+			say(line(["ضربة البداية! %s في مواجهة %s، اربطوا الأحزمة!", "انطلقنا! ليلة كبيرة بين %s و %s", "صافرة الحكم، وبدأت الحكاية بين %s و %s!"]) % [cfg.teams[0].name, cfg.teams[1].name], true)
 		return
 	if celeb_t > 0.0:
 		_celebrate(delta)
 		return
 	if not late_said and clock >= 80.0:
 		late_said = true
-		say("الدقائق الأخيرة... كل حاجة ممكنة!")
+		say(line(["الدقائق الأخيرة... كل حاجة ممكنة!", "الأعصاب مشدودة! الوقت بيجري!", "لسه في الماتش كلام، ماحدش يقوم من مكانه!"]))
 	if replay.size() > 0:
 		_replay_step(delta)
 		return
@@ -858,7 +866,7 @@ func _ai(p: Footballer, chaser: Footballer, delta: float) -> Vector3:
 		if not p.keeper and gd > 62.0 and pressure < 2.6 and randf() < delta * 0.7:
 			var out := signf(p.position.z + randf_range(-4.0, 4.0))
 			_release(p, Vector3(att * randf_range(2.0, 14.0), 6.0, out * randf_range(12.0, 20.0)))
-			say("%s يشتت الكرة" % p.data.name)
+			say(line(["%s يشتت الكرة", "%s يبعد الخطر بكل قوة", "%s مابيهزرش، الكرة برا المنطقة"]) % p.data.name)
 			return Vector3.ZERO
 		if p.keeper or (pressure < 2.2 and randf() < delta * 1.6) or (gd > 30.0 and randf() < delta * 0.35):
 			do_pass(p, Vector3(att, 0, randf_range(-1, 1)))
@@ -1019,7 +1027,7 @@ func shoot(p: Footballer, power: float, aim_z: float, finesse := false) -> void:
 	shot_n[p.side] += 1
 	if cfg.get("drill", false):
 		drill_t = 3.0
-	say(("تسديدة مقوسة من %s!" if finesse else "%s يسدد!") % p.data.name)
+	say(line(["تسديدة مقوسة من %s! شوفوا الرسم!", "%s يلفها بوش رجله!"] if finesse else ["%s يسدد!", "%s يطلق القذيفة!", "%s يجرب حظه من بعيد!", "يا ساتر! تصويبة من %s!"]) % p.data.name)
 	receiver = null
 	var goal := Vector3(HL * dir(p.side), 0, clampf(aim_z, -1, 1) * 3.0)
 	var err := (108.0 - attr(p, "shoot")) * 0.13 * (0.45 + power) * (0.55 if finesse else 1.0)
@@ -1159,7 +1167,7 @@ func _keeper_save(p: Footballer, flat: float, speed: float) -> void:
 	saves += 1
 	save_n[p.side] += 1
 	_praise(p.data.name, 1.1)
-	say("تصدي رائع من %s!" % p.data.name, true)
+	say(line(["تصدي رائع من %s!", "الله عليك يا %s! أنقذ فريقه!", "لا لا لا! %s يقول ممنوع المرور!", "إيه التصدي ده يا %s! حيطة!"]) % p.data.name, true)
 	last_touch = p
 	shot_live = false
 	if speed > 20.0 and randf() < 0.65: # يبعدها: ركنية أو ارتداد
@@ -1182,7 +1190,7 @@ func _header(p: Footballer) -> void:
 		v.y = 0
 		v = v.normalized() * randf_range(14.0, 19.0)
 		v.y = randf_range(-2.0, 1.5)
-		say("رأسية من %s!" % p.data.name)
+		say(line(["رأسية من %s!", "%s يطير ويحط دماغه!"]) % p.data.name)
 		_release(p, v)
 		shots += 1
 		shot_n[p.side] += 1
@@ -1202,7 +1210,7 @@ func _check_out() -> void:
 		ball.position.x = (HL - 0.1) * signf(b.x)
 		bvel = Vector3(-bvel.x * 0.45, absf(bvel.y) * 0.4 + 1.0, bvel.z * 0.5 + randf_range(-4, 4))
 		shot_live = false
-		say("القائم!" if b.y < GOAL_H - 0.1 else "العارضة!")
+		say(line(["القائم! يا خسارة!", "القائم يرفض الهدف!"] if b.y < GOAL_H - 0.1 else ["العارضة! يا نهار أبيض!", "العارضة بترجعها! على بعد سنتيمتر!"]), true)
 		return
 	if absf(b.x) > HL:
 		var s := signf(b.x)
@@ -1235,7 +1243,7 @@ func _check_out() -> void:
 			say(["جوووووووول! %s! يا سلام على اللمسة دي، في الدقيقة %d!", "جووووول! الله الله يا %s! هدف ولا أروع في الدقيقة %d!",
 				"جووووول! %s يفجّرها! المدرجات بتتهز في الدقيقة %d!", "جوووووول! مش معقول يا %s! تاريخ بيتكتب في الدقيقة %d!"].pick_random() % [scorer.data.name, int(clock) + 1], true)
 		elif last_touch and last_touch.side == att_side:
-			say("الكرة خارج المرمى!")
+			say(line(["الكرة خارج المرمى!", "فوق المرمى! فرصة ضاعت", "يا راجل! كانت في المتناول"]))
 			_set_piece("goal_kick", 1 - att_side, Vector3((HL - 5.5) * s, 0, 4.0 * signf(b.z + 0.001)))
 		else:
 			corners[att_side] += 1
@@ -1285,7 +1293,7 @@ func _foul(bad: Footballer, victim: Footballer) -> void:
 	_sfx("whistle")
 	victim.fall()
 	bad.vel = Vector3.ZERO
-	say("خطأ من %s على %s" % [bad.data.name, victim.data.name])
+	say(line(["خطأ من %s على %s", "الحكم يصفر! %s عرقل %s", "تدخل قوي من %s، و%s على الأرض"]) % [bad.data.name, victim.data.name])
 	var text := "خطأ"
 	var roll := randf()
 	var side := victim.side
@@ -1755,7 +1763,7 @@ func _full_time() -> void:
 	done = true
 	sim_speed = 1
 	_sfx("whistle")
-	say("نهاية المباراة %d - %d" % [score[0], score[1]], true)
+	say(line(["نهاية المباراة %d - %d. ليلة للذكرى!", "صافرة النهاية! %d - %d، شكراً على المتعة", "خلاص! انتهى الكلام بنتيجة %d - %d"]) % [score[0], score[1]], true)
 	var total := maxf(poss[0] + poss[1], 0.1)
 	lbl_msg.text = "انتهت المباراة  %d - %d\nالاستحواذ %d%% - %d%%\nالأخطاء %d - %d" % [score[0], score[1], roundi(poss[0] / total * 100), roundi(poss[1] / total * 100), fouls[0], fouls[1]]
 	await get_tree().create_timer(2.0).timeout

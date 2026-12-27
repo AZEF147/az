@@ -94,7 +94,7 @@ static func sections(ui: Node, key: String) -> Array:
 		"league":
 			return [["table", "trophy", "الجداول", ui.table], ["stats", "chart", "إحصائيات", ui.scorers], ["calendar", "calendar", "التقويم", func(): Tables.calendar(ui)], ["round", "stadium", "الجولة", func(): Screens.fixtures(ui)]]
 		"transfers":
-			return [["market", "search", "بحث", ui.market]] + ([["sell", "transfer", "بيع وإعارة", ui.my_players]] if manager else [["offers", "news", "العروض", ui.offers]])
+			return [["market", "search", "بحث", ui.market], ["explore", "globe", "كل الأندية", func(): Career.explore(ui)]] + ([["sell", "transfer", "بيع وإعارة", ui.my_players]] if manager else [["offers", "news", "العروض", ui.offers]])
 		"club":
 			var out := [["city", "stadium", "المرافق", func(): City.open(ui)]]
 			if manager:
@@ -170,7 +170,7 @@ static func drawer(ui: Node) -> void:
 	var items := [["home", "نظرة عامة", ui.hub], ["team", "الفريق", func(): Tables.squad_list(ui)]]
 	if manager:
 		items.append(["tactics", "التكتيكات", ui.squad])
-	items += [["shield", "النادي", func(): City.open(ui)], ["transfer", "انتقالات", ui.market], ["person", "المدير الفني" if manager else "مسيرتي", ui.my_page],
+	items += [["shield", "النادي", func(): City.open(ui)], ["transfer", "انتقالات", ui.market], ["globe", "استكشف الأندية", func(): Career.explore(ui)], ["person", "المدير الفني" if manager else "مسيرتي", ui.my_page],
 		["trophy", "المسابقات", ui.table], ["news", "الصحافة", func(): ui.press(0)], ["globe", "أخبار العالم", func(): Screens.world(ui)], ["news", "قناة الأخبار", func(): Screens.channel(ui)], ["news", "صندوق الوارد", func(): Screens.inbox(ui)], ["calendar", "مباريات الجولة", func(): Screens.fixtures(ui)], ["gift", "المكافآت اليومية", func(): Dash.rewards(ui)], ["globe", "القائمة الرئيسية", ui.main_menu]]
 	for it in items:
 		var b: Button = ui.button("", it[2], v)

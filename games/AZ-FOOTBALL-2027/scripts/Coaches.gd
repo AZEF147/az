@@ -201,7 +201,7 @@ func _physics_process(delta: float) -> void:
 	for i in 2:
 		var c := men[i]
 		# كل واحد مزاح نص كتف عشان الإيدين اليمين يتقابلوا
-		var spot := meet + Vector3(-0.47 if i == 0 else 0.47, 0, -0.23 if i == 0 else 0.23)
+		var spot := meet + Vector3(-0.47 if i == 0 else 0.47, 0, -0.19 if i == 0 else 0.19)
 		var to := spot - c.position
 		if to.length() > 0.08:
 			arrived = false

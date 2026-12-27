@@ -226,97 +226,188 @@ func _lp(parent: Node3D, mesh: Mesh, pos := Vector3.ZERO, shadow := true) -> Mes
 	parent.add_child(mi)
 	return mi
 
-## detail: وجه كامل وبدلة (للمقابلات)
+## جسم بشري حقيقي (أصول MakeHuman برخصة CC0) بهيكل 13 عضمة، والطقم بيترسم بالشيدر
+const KIT := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec3 shirt : source_color;
+uniform vec3 second : source_color;
+uniform vec3 shorts : source_color;
+uniform vec3 socks : source_color;
+uniform vec3 trim : source_color;
+uniform vec3 boot : source_color;
+uniform vec3 skin : source_color;
+uniform vec3 hair : source_color;
+uniform vec3 glove : source_color;
+uniform int pattern = 0;
+uniform float sleeve = 0.17;
+uniform float hem = 0.555;
+uniform float gloves = 0.0;
+uniform float suit = 0.0;
+uniform float beard = 0.0;
+uniform vec3 eye_at; // x أمام، y ارتفاع، z جنب
+uniform vec3 mouth_at;
+uniform float shoulder_y = 1.44;
+uniform float neck_y = 1.55;
+uniform float wrist_y = 0.91;
+vec3 jersey(float y, float z) {
+	bool alt = false;
+	if (pattern == 1) alt = mod(floor((z + 1.02) / 0.052), 2.0) < 0.5;
+	else if (pattern == 2) alt = mod(floor(y / 0.085), 2.0) < 0.5;
+	else if (pattern == 3) alt = abs(z * 0.75 - (y - 1.25)) < 0.05;
+	else if (pattern == 4) alt = z > 0.0;
+	return alt ? second : shirt;
+}
+void fragment() {
+	float z = UV.x, y = UV.y, x = UV2.x;
+	float rough = 0.78;
+	vec3 c;
+	if (COLOR.a > 0.5) { // العين
+		float iris = length(vec2(abs(z) - eye_at.z, y - eye_at.y));
+		c = iris < 0.0062 ? vec3(0.035, 0.022, 0.015) : vec3(0.62);
+		rough = 0.25;
+	} else if (COLOR.b > 0.5) { // الراس
+		c = skin;
+		float face = step(eye_at.x - 0.035, x);
+		if (face > 0.5 && abs(z) < 0.027 && abs(y - mouth_at.y + 0.004) < 0.011) c = mix(skin, vec3(0.28, 0.07, 0.06), 0.55);
+		if (x > eye_at.x - 0.012 && abs(abs(z) - eye_at.z - 0.004) < 0.022 && abs(y - eye_at.y - 0.022 + pow((abs(z) - eye_at.z) * 4.0, 2.0)) < 0.0055) c = mix(skin, hair, 0.85);
+		if (face > 0.5 && y < mouth_at.y + 0.014 && y > mouth_at.y - 0.075 && !(abs(z) < 0.025 && abs(y - mouth_at.y + 0.004) < 0.012)) c = mix(c, hair, beard);
+		rough = 0.62;
+	} else if (COLOR.r > 0.5) { // الدراع
+		float t = shoulder_y - y;
+		if (t < sleeve) c = (suit < 0.5 && t > sleeve - 0.02) ? trim : (pattern == 1 ? shirt : jersey(y, z));
+		else if (gloves > 0.5 && y < wrist_y + 0.015) c = glove;
+		else { c = skin; rough = 0.62; }
+	} else if (y > neck_y - 0.004) {
+		c = skin; rough = 0.62;
+	} else if (y > 1.03) {
+		float collar = length(vec2(x - 0.02, z));
+		if (y > neck_y - 0.045 && collar < 0.095 && suit < 0.5) c = trim;
+		else if (suit > 0.5 && x > 0.05 && abs(z) < (y - 1.2) * 0.2) c = vec3(0.8);
+		else c = jersey(y, z);
+	} else if (y > hem) {
+		c = shorts;
+		if (y > 1.005) c = mix(shorts, vec3(0.0), 0.45);
+		else if (suit < 0.5 && abs(x + 0.002) < 0.014 && abs(z) > 0.13) c = trim;
+	} else if (y > 0.455) {
+		c = skin; rough = 0.62;
+	} else if (y > 0.094) {
+		c = (abs(y - 0.428) < 0.009 || abs(y - 0.398) < 0.009) ? trim : socks;
+		rough = 0.9;
+	} else if (y > 0.02) {
+		c = boot;
+		if (abs(y - 0.05 - x * 0.12) < 0.008 && x > -0.03 && x < 0.1) c = vec3(0.75);
+		rough = 0.35;
+	} else {
+		c = vec3(0.03); rough = 0.5;
+	}
+	ALBEDO = c;
+	ROUGHNESS = rough;
+	SPECULAR = 0.3;
+}
+"""
+static var _kit: Shader
+static var _skins := {}
+var _skel: Skeleton3D
+var _bones: Array[Node3D] = []
+var _j := {}
+const PARENTS := [-1, 0, 1, 0, 0, 3, 4, 5, 6, 1, 1, 9, 10]
+
+static func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+## detail: المدرب والمقابلات (بدلة كاملة)
 func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, pattern := 0) -> void:
-	var skin: Color = [Color("#f6d0ae"), Color("#eab98f"), Color("#d39a6c"), Color("#b57c52"), Color("#8a5a3b"), Color("#63402a")][randi() % 6]
+	var pick := randi() % 6
+	var skin: Color = [Color("#f1c6a2"), Color("#e2ac82"), Color("#cc9166"), Color("#a9714a"), Color("#80502f"), Color("#5a3822")][pick]
 	var hair: Color = [Color("#14100e"), Color("#3b2416"), Color("#8a6428"), Color("#1d1612"), Color("#c9a45c")][randi() % 5]
+	var variant := 1 if pick >= 4 else (2 if randf() < 0.2 else 0)
+	if pick >= 3:
+		hair = Color("#14100e")
 	var trim := Color("#ffffff") if shirt.get_luminance() < 0.6 else Color("#16213a")
-	var sleeve := second if pattern == 4 else shirt
+	var mesh: ArrayMesh = load("res://models/body_%d.res" % variant)
+	_j = mesh.get_meta("joints")
+	var spine_at := Vector3(0, _j.spine, 0)
+	var neck := _v(_j.neck)
 	_body = _pivot(self, Vector3.ZERO)
-	var spine := _pivot(_body, Vector3(0, 1.0, 0))
-	_chest = _pivot(spine, Vector3(0, -1.0, 0))
-	_lp(_chest, loft("torso", [[0.98, .098, .142, 0], [1.08, .092, .138, 0], [1.2, .112, .168, .006], [1.33, .132, .205, .01],
-		[1.43, .118, .232, 0], [1.49, .085, .19, -.006], [1.535, .055, .08, -.004]], shirt, second, pattern, 20))
-	_lp(_body, loft("hips", [[0.84, .09, .14, 0], [0.91, .115, .17, -.008], [0.99, .102, .146, 0], [1.02, .098, .142, 0]], shorts))
-	_lp(_chest, loft("neck", [[1.5, .056, .062, 0], [1.6, .048, .052, .006], [1.66, .05, .052, .01]], skin), Vector3.ZERO, false)
-	_lp(_chest, loft("collar", [[1.515, .07, .09, -.003], [1.545, .06, .072, 0]], trim), Vector3.ZERO, false)
-	_head = _pivot(_chest, Vector3(0, 1.72, 0))
-	_lp(_head, loft("head", [[-.135, .03, .028, .045], [-.11, .075, .062, .025], [-.06, .102, .088, .008], [0, .11, .102, 0],
-		[.06, .11, .1, -.004], [.11, .085, .078, -.01], [.14, .03, .03, -.012]], skin))
-	var style := randi() % 5
-	if style == 0: # قصير
-		_lp(_head, loft("hair0", [[.035, .112, .106, -.014], [.08, .112, .104, -.008], [.125, .08, .074, -.006], [.155, .02, .02, -.006]], hair), Vector3.ZERO, false)
-	elif style == 1: # قمة مرفوعة
-		_lp(_head, loft("hair1", [[.05, .112, .104, -.016], [.1, .11, .09, .006], [.155, .09, .065, .02], [.185, .03, .025, .03]], hair), Vector3.ZERO, false)
-	elif style == 2: # مجعد
-		for i in 11:
-			var a := TAU * i / 8.0
-			var rr := 0.075 if i < 8 else 0.03
-			_part(_head, _sphere(0.047), hair, Vector3(cos(a) * rr - 0.02, 0.09 if i < 8 else 0.14, sin(a) * rr))
-	elif style == 3: # طويل
-		_lp(_head, loft("hair3", [[-.09, .05, .1, -.075], [0, .075, .115, -.05], [.07, .12, .112, -.012], [.135, .085, .08, -.008], [.162, .02, .02, -.006]], hair), Vector3.ZERO, false)
-	else: # حليق
-		_lp(_head, loft("hair4", [[.055, .113, .103, -.008], [.11, .089, .081, -.01], [.143, .032, .032, -.012]], hair.lerp(skin, 0.45)), Vector3.ZERO, false)
-	if randf() < 0.3: # لحية
-		_lp(_head, loft("beard", [[-.142, .032, .03, .048], [-.11, .081, .067, .026], [-.07, .1, .084, .016]], hair), Vector3.ZERO, false)
-	if not detail and randf() < 0.12:
-		_lp(_head, loft("band", [[.055, .116, .108, -.008], [.075, .115, .106, -.008]], trim), Vector3.ZERO, false)
+	var spine := _pivot(_body, spine_at)
+	_chest = _pivot(spine, -spine_at)
+	_head = _pivot(_chest, neck)
+	var hips: Array[Node3D] = []
+	var shoulders: Array[Node3D] = []
 	for s in [-1.0, 1.0]:
-		_part(_head, _sphere(0.026), skin, Vector3(-0.005, -0.005, 0.103 * s), Vector3(0.8, 1.15, 0.45))
-		if detail:
-			_part(_head, _sphere(0.016), Color("#f4f4f4"), Vector3(0.098, 0.012, 0.036 * s))
-			_part(_head, _sphere(0.009), Color("#1a1a1a"), Vector3(0.11, 0.012, 0.036 * s))
-			_part(_head, _cube(Vector3(0.014, 0.011, 0.042)), hair, Vector3(0.105, 0.042, 0.038 * s))
-	if not detail: # ملامح الوجه
-		for s in [-1.0, 1.0]:
-			_part(_head, _sphere(0.017), Color("#f4f4f4"), Vector3(0.097, 0.012, 0.037 * s), Vector3(0.6, 0.8, 1))
-			_part(_head, _sphere(0.01), Color("#17120e"), Vector3(0.108, 0.012, 0.037 * s))
-			_part(_head, _cube(Vector3(0.012, 0.012, 0.044)), hair, Vector3(0.105, 0.042, 0.039 * s))
-		_part(_head, _sphere(0.019), skin.darkened(0.08), Vector3(0.11, -0.02, 0), Vector3(0.9, 1.3, 0.9))
-		_part(_head, _cube(Vector3(0.012, 0.012, 0.046)), Color("#8e3f38"), Vector3(0.097, -0.065, 0))
-		var tall := randf_range(0.95, 1.07)
-		var wide := tall * randf_range(0.94, 1.07)
-		scale = Vector3(wide, tall, wide)
-	if detail:
-		_part(_head, _sphere(0.02), skin, Vector3(0.11, -0.022, 0), Vector3(0.9, 1.35, 0.9))
-		_part(_head, _cube(Vector3(0.012, 0.011, 0.05)), Color("#96463f"), Vector3(0.096, -0.066, 0))
-	var sock := shorts if detail else shirt
-	var boot: Color = Color("#141414") if detail else [Color("#141414"), Color("#f4f4f4"), Color("#ff5a1f"), Color("#12d6e8"), Color("#c8ff2e")][randi() % 5]
-	for s in [-1.0, 1.0]:
-		var hip := _pivot(_body, Vector3(0, 0.92, 0.093 * s))
-		_lp(hip, loft("thigh", [[-.45, .052, .052, 0], [-.36, .062, .058, .004], [-.2, .082, .074, .008], [-.04, .092, .084, 0]], skin if not detail else shorts))
-		_lp(hip, loft("shortleg", [[-.25, .093, .086, .008], [-.1, .104, .094, .004], [.02, .1, .09, 0]], shorts))
-		var knee := _pivot(hip, Vector3(0, -0.45, 0))
-		_part(knee, _sphere(0.051), skin if not detail else shorts, Vector3(0.006, 0, 0)) # ركبة
-		_lp(knee, loft("shin", [[-.41, .036, .034, 0], [-.3, .043, .042, -.006], [-.14, .066, .058, -.018], [-.03, .052, .052, 0], [.02, .053, .052, .002]], skin if not detail else shorts))
-		if not detail:
-			_lp(knee, loft("sock", [[-.415, .04, .038, 0], [-.3, .048, .046, -.006], [-.14, .071, .062, -.018], [-.09, .067, .06, -.012]], sock))
-			_lp(knee, loft("socktop", [[-.11, .072, .064, -.015], [-.078, .069, .062, -.011]], trim), Vector3.ZERO, false)
-		var ankle := _pivot(knee, Vector3(0, -0.41, 0))
-		_part(ankle, _sphere(0.062), boot, Vector3(0.045, -0.02, 0), Vector3(2.0, 0.72, 0.9))
-		_part(ankle, _sphere(0.042), sock if not detail else boot, Vector3(0.0, 0.004, 0))
-		_part(ankle, _cube(Vector3(0.22, 0.018, 0.085)), Color("#202020"), Vector3(0.05, -0.06, 0))
-		_feet.append(ankle)
+		var m := Vector3(1, 1, s)
+		var hip := _pivot(_body, _v(_j.hip) * m)
+		var knee := _pivot(hip, (_v(_j.knee) - _v(_j.hip)) * m)
+		var ankle := _pivot(knee, (_v(_j.ankle) - _v(_j.knee)) * m)
+		var shoulder := _pivot(_chest, _v(_j.shoulder) * m)
+		shoulder.rotation.x = -0.14 * s
+		var elbow := _pivot(shoulder, (_v(_j.elbow) - _v(_j.shoulder)) * m)
 		_legs.append(hip)
 		_knees.append(knee)
-		var shoulder := _pivot(_chest, Vector3(0, 1.43, 0.232 * s))
-		shoulder.rotation.x = -0.14 * s
-		_part(shoulder, _sphere(0.064), sleeve, Vector3(0, -0.012, -0.008 * s), Vector3(0.95, 1.0, 1.0))
-		_lp(shoulder, loft("upper", [[-.29, .042, .04, 0], [-.16, .053, .05, 0], [-.04, .06, .058, 0], [.035, .048, .05, 0]], sleeve if detail or keeper else skin))
-		if not detail and not keeper:
-			_lp(shoulder, loft("sleeve", [[-.16, .059, .056, 0], [-.04, .067, .065, 0], [.042, .052, .054, 0]], sleeve))
-		var elbow := _pivot(shoulder, Vector3(0, -0.29, 0))
-		_lp(elbow, loft("fore", [[-.26, .028, .026, 0], [-.1, .046, .042, 0], [.015, .043, .041, 0]], sleeve if detail or keeper else skin))
-		var glove := Color("#f4f4f4") if keeper else skin
-		var big := 1.4 if keeper else 1.0
-		_part(elbow, _sphere(0.033 * big), glove, Vector3(0, -0.285, 0), Vector3(1.0, 1.15, 0.62)) # كف
-		for f in 4: # صوابع
-			_part(elbow, _capsule(0.0085 * big, 0.06 * big), glove, Vector3((f - 1.5) * 0.017 * big, -0.285 - 0.044 * big, 0))
-		_part(elbow, _capsule(0.0105 * big, 0.052 * big), glove, Vector3(0.03 * big, -0.29, -0.012 * s), Vector3.ONE).rotation.z = 0.7
-		_part(elbow, _sphere(0.04), sleeve if detail or keeper else skin, Vector3(0, -0.003, 0))
+		_feet.append(ankle)
 		_arms.append(shoulder)
 		_elbows.append(elbow)
-	_merge(_body)
+	_bones = [_body, spine, _head, _legs[0], _legs[1], _knees[0], _knees[1], _feet[0], _feet[1], _arms[0], _arms[1], _elbows[0], _elbows[1]]
+	_skel = Skeleton3D.new()
+	add_child(_skel)
+	var at: Array[Vector3] = []
+	for i in _bones.size():
+		var global := Vector3.ZERO if i == 0 else (spine_at if i == 1 else (neck if i == 2 else Vector3.ZERO))
+		if i > 2:
+			var m := Vector3(1, 1, -1.0 if i % 2 == 1 else 1.0)
+			var key: String = ["hip", "knee", "ankle", "shoulder", "elbow"][(i - 3) / 2]
+			global = _v(_j[key]) * m
+		at.append(global)
+		_skel.add_bone("b%d" % i)
+		_skel.set_bone_parent(i, PARENTS[i])
+		var rest := Transform3D(Basis(), global - (at[PARENTS[i]] if i > 0 else Vector3.ZERO))
+		_skel.set_bone_rest(i, rest)
+		_skel.set_bone_pose_position(i, rest.origin)
+	if _kit == null:
+		_kit = Shader.new()
+		_kit.code = KIT
+	var kit := ShaderMaterial.new()
+	kit.shader = _kit
+	var suit := detail
+	var boot: Color = Color("#141414") if detail else [Color("#141414"), Color("#f4f4f4"), Color("#ff5a1f"), Color("#12d6e8"), Color("#c8ff2e")][randi() % 5]
+	var values := {"shirt": shirt, "second": second, "shorts": shorts, "socks": shirt, "trim": trim, "boot": boot, "skin": skin, "hair": hair,
+		"glove": Color("#f4f4f4"), "pattern": pattern, "sleeve": 0.52 if detail or keeper else 0.19, "hem": 0.094 if suit else 0.555,
+		"gloves": 1.0 if keeper else 0.0, "suit": 1.0 if suit else 0.0, "beard": [0.0, 0.0, 0.0, 0.35, 0.8][randi() % 5],
+		"eye_at": _v(_j.eye), "mouth_at": _v(_j.mouth), "shoulder_y": _j.shoulder[1], "neck_y": _j.neck[1], "wrist_y": _j.wrist[1]}
+	for k in values:
+		kit.set_shader_parameter(k, values[k])
+	var body := MeshInstance3D.new()
+	body.mesh = mesh
+	body.material_override = kit
+	body.custom_aabb = AABB(Vector3(-2, -0.8, -2), Vector3(4, 4, 4))
+	_skel.add_child(body)
+	if not _skins.has(variant):
+		_skins[variant] = _skel.create_skin_from_rest_transforms()
+	body.skin = _skins[variant]
+	var style := randi() % 5 # الخامس حليق
+	if style < 4:
+		var hm := StandardMaterial3D.new()
+		hm.albedo_color = hair if style != 2 else hair.lerp(skin, 0.4)
+		hm.roughness = 0.85
+		hm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var top := MeshInstance3D.new()
+		top.mesh = load("res://models/hair_%d_%d.res" % [variant, style])
+		top.material_override = hm
+		_head.add_child(top)
+	if not detail:
+		var tall := randf_range(0.95, 1.07)
+		var wide := tall * randf_range(0.95, 1.06)
+		scale = Vector3(wide, tall, wide)
+
+## العضم بيمشي ورا المفاصل اللي الحركة بتلفها
+func _process(delta: float) -> void:
+	if _skel == null:
+		return
+	var mix := 1.0 - exp(-delta * 30.0) # بيلين الانتقال بين الحركات
+	for i in _bones.size():
+		_skel.set_bone_pose_rotation(i, _skel.get_bone_pose_rotation(i).slerp(_bones[i].quaternion, mix))
+	_skel.set_bone_pose_position(0, _body.position)
 
 ## بندمج قطع كل مفصل في مجسم واحد عشان الموبايل يرسم أسرع
 func _merge(node: Node3D) -> void:
@@ -371,7 +462,7 @@ func number(n: int, col: Color) -> void:
 	l.pixel_size = 0.004
 	l.modulate = col
 	l.outline_size = 0
-	l.position = Vector3(-0.145, 1.3, 0)
+	l.position = Vector3(_j.back - 0.012, 1.29, 0)
 	l.font = load("res://fonts/bold.tres")
 	l.rotation.y = -PI / 2
 	_chest.add_child(l)
@@ -385,19 +476,19 @@ func shirt_name(n: String, col: Color) -> void:
 	l.pixel_size = 0.0017 * minf(1.0, 10.0 / maxf(l.text.length(), 1.0))
 	l.modulate = col
 	l.outline_size = 0
-	l.position = Vector3(-0.15, 1.42, 0)
+	l.position = Vector3(_j.back_hi - 0.014, 1.41, 0)
 	l.rotation.y = -PI / 2
 	_chest.add_child(l)
 
 func armband() -> void:
-	_part(_arms[0], _capsule(0.066, 0.17), Color("#ffe14d"), Vector3(0, -0.11, 0), Vector3(1.0, 0.55, 1.0))
+	_part(_arms[0], _capsule(0.062, 0.17), Color("#ffe14d"), Vector3(0, -0.11, 0), Vector3(1.0, 0.55, 1.0))
 
 func act(kind: String, secs: float) -> void:
 	pose = kind
 	pose_t = secs
 
 func tie(c: Color) -> void:
-	_part(_chest, _cube(Vector3(0.012, 0.26, 0.045)), c, Vector3(0.14, 1.34, 0))
+	_part(_chest, _cube(Vector3(0.012, 0.26, 0.045)), c, Vector3(_j.front + 0.004, 1.34, 0))
 
 func _pose(delta: float) -> void:
 	pose_t -= delta

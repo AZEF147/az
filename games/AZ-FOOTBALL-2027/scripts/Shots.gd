@@ -387,6 +387,15 @@ func run() -> void:
 	await snap("v9_owner")
 	Career.presser(ui, 2, 0)
 	await snap("v10_presser")
+	Career.explore(ui)
+	await snap("v11_explore")
+	Career.explore_club(ui, 0, 2)
+	await snap("v12_club")
+	Career.explore_club(ui, 0, 2, 1)
+	await snap("v13_acad")
+	var cp: Dictionary = Game.world.leagues[0].clubs[2].players[0]
+	Tables.offer(ui, {"name": cp.name, "pos": cp.pos, "rating": int(cp.rating), "age": int(cp.age), "club": Game.world.leagues[0].clubs[2].name, "color": "#cc0000", "li": 0, "ci": 2, "status": "club"})
+	await snap("v14_offer")
 	for yr in 3:
 		var tier_was: String = Game.league().id
 		Game.next_season()

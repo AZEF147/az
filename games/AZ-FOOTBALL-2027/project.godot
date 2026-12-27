@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 
-config/version="3.2"
+config/version="3.3"
 config/name="AZ FOOTBALL 2027"
 config/description="Az future studio"
 run/main_scene="res://main.tscn"
