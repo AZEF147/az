@@ -317,11 +317,32 @@ func choose_league(role: String) -> void:
 			continue
 		var g := grid(chain.size())
 		for k in chain:
-			button(all[k].name, func(): choose_club(role, k), g).custom_minimum_size.y = 68
+			league_button(g, all[k], func(): choose_club(role, k))
 	var rest := grid(3)
 	for i in singles:
-		button(all[i].name, func(): choose_club(role, i), rest).custom_minimum_size.y = 68
+		league_button(rest, all[i], func(): choose_club(role, i))
 	button("رجوع", main_menu)
+
+## زرار الدوري بلونه وشعار من تصميمنا
+func league_button(parent: Node, lg: Dictionary, cb: Callable) -> Button:
+	var col := Colors.league(str(lg.id))
+	var b := button("", cb, parent)
+	b.custom_minimum_size.y = 74
+	b.add_theme_stylebox_override("normal", _sb(col, col.lightened(0.35)))
+	b.add_theme_stylebox_override("hover", _sb(col.lightened(0.12), Color.WHITE))
+	b.add_theme_stylebox_override("pressed", _sb(col.lightened(0.3), Color.WHITE))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var nm := label(row, str(lg.name), 19, Color.WHITE, false)
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var emblem := Crest.make(str(lg.id).to_upper(), "#" + col.lightened(0.25).to_html(false), 52)
+	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(emblem)
+	return b
 
 func choose_club(role: String, li: int) -> void:
 	screen("اختر النادي", Game.world.leagues[li].name)
@@ -635,6 +656,9 @@ func hub() -> void:
 		c.party = "league"
 	if c.party != "":
 		celebrate(c.party)
+		return
+	if c.has("monthly"):
+		Monthly.page(self)
 		return
 	if c.role == "manager" and c.meeting:
 		meeting()

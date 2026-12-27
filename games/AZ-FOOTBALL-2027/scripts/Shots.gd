@@ -394,6 +394,13 @@ func run() -> void:
 	var cp: Dictionary = Game.world.leagues[0].clubs[2].players[0]
 	Tables.offer(ui, {"name": cp.name, "pos": cp.pos, "rating": int(cp.rating), "age": int(cp.age), "club": Game.world.leagues[0].clubs[2].name, "color": "#cc0000", "li": 0, "ci": 2, "status": "club"})
 	await snap("v14_offer")
+	Game.career.month_season = 0
+	Game.career.monthly = {"month": "أغسطس", "winners": {"player": {"name": "Test", "club": "X", "me": true}, "keeper": {"name": "Test", "club": "X", "me": false},
+		"coach": {"name": "Test", "club": "X", "me": false}, "president": {"name": "Test", "club": "X", "me": false}}}
+	Monthly.page(ui)
+	await snap("v16_month")
+	ui.choose_league("manager")
+	await snap("v17_leagues")
 	for yr in 3:
 		var tier_was: String = Game.league().id
 		Game.next_season()

@@ -28,6 +28,14 @@ const CLUBS := {
 	"Santos": ["#f4f4f4", "#111111", 0], "Grêmio": ["#0d80bf", "#111111", 1], "Boca Juniors": ["#00337f", "#fcbf00", 0], "River Plate": ["#f4f4f4", "#e30613", 0],
 	"Inter Miami": ["#f5b5c8", "#231f20", 0], "LA Galaxy": ["#f4f4f4", "#00245d", 0], "Leganés": ["#0055a4", "#ffffff", 1]}
 
+## ألوان كل دوري (تصميمنا، بألوان مستوحاة من هوية كل بلد ومسابقة)
+const LEAGUES := {"en": "#3d195b", "es": "#c8102e", "de": "#d20515", "it": "#024494", "fr": "#122b4a", "nl": "#e3681a", "pt": "#006847", "eg": "#8b0f1e",
+	"sa": "#00703c", "tr": "#b3001b", "be": "#1d1d1b", "sco": "#1b2a6b", "gr": "#0d5eaf", "at": "#a3000f", "br": "#0a7d33", "ar": "#3d7fc4",
+	"co": "#c99a00", "us": "#0b1f48", "jp": "#b5002f", "cn": "#a80000"}
+
+static func league(id: String) -> Color:
+	return Color(LEAGUES.get(id.rstrip("234"), "#2a2358"))
+
 static func find(club: String) -> Array:
 	var best := ""
 	for key in CLUBS:

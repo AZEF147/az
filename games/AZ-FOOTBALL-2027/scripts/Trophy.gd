@@ -59,6 +59,12 @@ func _draw() -> void:
 				draw_rect(Rect2(p.call(0.25 + i * 0.13, 0.71), Vector2(0.05, 0.07) * s), dark)
 			for i in 3:
 				draw_line(p.call(0.45 + i * 0.07, 0.4 + i * 0.045), p.call(0.55 + i * 0.07, 0.36 + i * 0.06), shine, s * 0.022, true)
+		"glove": # قفاز الحارس
+			poly.call([Vector2(0.32, 0.78), Vector2(0.3, 0.5), Vector2(0.18, 0.36), Vector2(0.24, 0.3), Vector2(0.34, 0.4), Vector2(0.34, 0.14), Vector2(0.7, 0.14), Vector2(0.72, 0.52), Vector2(0.66, 0.78)], gold)
+			for i in 3:
+				draw_line(p.call(0.43 + i * 0.09, 0.14), p.call(0.43 + i * 0.09, 0.42), dark, s * 0.022, true)
+			draw_rect(Rect2(p.call(0.32, 0.7), Vector2(0.34, 0.07) * s), dark)
+			draw_circle(p.call(0.52, 0.56), s * 0.07, shine, true, -1.0, true)
 		"young":
 			var star := []
 			for i in 10:

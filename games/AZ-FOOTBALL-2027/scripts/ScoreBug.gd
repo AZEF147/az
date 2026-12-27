@@ -121,7 +121,7 @@ func _draw() -> void:
 	_txt(str(score[1]), 232, 38, 32, 25, Color.WHITE)
 	# شريط صغير
 	draw_rect(Rect2(0, h, 150, 20), Color(0.04, 0.04, 0.1, 0.85))
-	_txt("الشوط الأول" if half == 1 else "الشوط الثاني", 0, 82, h + 15, 13, Color.WHITE)
+	_txt("الشوط 1" if half == 1 else "الشوط 2", 0, 82, h + 15, 13, Color.WHITE)
 	_txt("● LIVE", 82, 68, h + 15, 12, Color("#ff3d81"))
 	for i in 2: # كارت أحمر جنب اسم الفريق
 		for k in reds[i]:

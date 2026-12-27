@@ -710,6 +710,7 @@ func _finish_round(my_score: Array, my_goals: int, minutes: int) -> String:
 	career.press = fresh + career.press.slice(0, 30)
 	Screens.add_wire()
 	career.fresh = true
+	Monthly.check()
 	if career.role == "player" and career.talk == "":
 		if my_goals >= 2 or (my_goals == 1 and randf() < 0.3):
 			career.talk = "after_goal"

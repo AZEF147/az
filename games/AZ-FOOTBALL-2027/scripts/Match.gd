@@ -146,7 +146,7 @@ func _ready() -> void:
 				players.erase(p)
 				p.queue_free()
 		drill_left = 5
-		pad.off_keys = ["pass", "through", "lob"]
+		pad.off_keys = ["pass", "through", "lob", "switch"]
 		clock = 0.0
 		_drill_reset()
 	else:
@@ -692,6 +692,7 @@ func _step(delta: float) -> void:
 	if clock >= 90.0:
 		_full_time()
 		return
+	switch_t = maxf(0.0, switch_t - delta)
 	_choose_active()
 	var chasers := [_nearest(0), _nearest(1)]
 	for p in players:
@@ -723,6 +724,7 @@ func _step(delta: float) -> void:
 			p.facing = p.vel.normalized()
 		p.animate(delta)
 	_separate()
+	_aim_guide()
 	_ball_step(delta)
 	_check_sub()
 	if owner_p:
@@ -814,6 +816,15 @@ func _human(p: Footballer, pd) -> Vector3:
 			skill_cd2 = 1.4
 		else:
 			skill_cd = 1.4
+	if not far and pd.take("switch") and owner_p != p and locked() == null:
+		# التبديل: أقرب زميل للكرة غير اللي معاك
+		var near: Footballer = null
+		for m in players:
+			if m.side == p.side and m != p and not m.keeper and (near == null or m.position.distance_to(ball.position) < near.position.distance_to(ball.position)):
+				near = m
+		if near:
+			active = near
+			switch_t = 2.0
 	var power: float = pd.take_shot()
 	if power >= 0.0 and p.keeper and owner_p != p: # حارسك: زرار «ارتماء» ناحية الكرة
 		if p.cooldown <= 0.0:
@@ -862,6 +873,8 @@ func _choose_active() -> void:
 		active = l
 	elif owner_p and owner_p.side == human_side():
 		active = owner_p
+	elif switch_t > 0.0 and active != null and active.side == human_side():
+		pass # لاعب اخترته بزرار التبديل
 	else:
 		var n := _nearest(human_side())
 		if active == null or active.side != human_side() or n.position.distance_to(ball.position) + 2.5 < active.position.distance_to(ball.position):
@@ -955,26 +968,75 @@ func _release(p: Footballer, v: Vector3) -> void:
 	p.kick()
 	bvel = v
 
-func do_pass(p: Footballer, aim: Vector3, forced: Footballer = null, lead := 0.0) -> void:
+func pass_target(p: Footballer, aim: Vector3, blind := 0.22) -> Footballer:
 	var a := aim.normalized() if aim.length() > 0.1 else p.facing
-	var best := forced
+	var best: Footballer = null
 	var bs := -INF
-	if best == null:
-		for m in players:
-			if m.side != p.side or m == p:
-				continue
-			var d: Vector3 = m.position - p.position
-			var dist := d.length()
-			var s := a.dot(d / maxf(dist, 0.1)) * 16.0 - absf(dist - 14.0) * 0.5
-			for o in players:
-				if o.side != p.side and Geometry3D.get_closest_point_to_segment(o.position, p.position, m.position).distance_to(o.position) < 1.5:
-					s -= 9.0
-			# الممرر أحياناً مايخدش باله من التسلل
-			if _offside(p, m) and randf() > 0.22:
-				s -= 30.0
-			if s > bs:
-				bs = s
-				best = m
+	for m in players:
+		if m.side != p.side or m == p:
+			continue
+		var d: Vector3 = m.position - p.position
+		var dist := d.length()
+		var s := a.dot(d / maxf(dist, 0.1)) * 16.0 - absf(dist - 14.0) * 0.5
+		for o in players:
+			if o.side != p.side and Geometry3D.get_closest_point_to_segment(o.position, p.position, m.position).distance_to(o.position) < 1.5:
+				s -= 9.0
+		# الممرر أحياناً مايخدش باله من التسلل
+		if _offside(p, m) and (blind <= 0.0 or randf() > blind):
+			s -= 30.0
+		if s > bs:
+			bs = s
+			best = m
+	return best
+
+var aim_line: MeshInstance3D
+var aim_ring: MeshInstance3D
+var aim_name: Label3D
+var switch_t := 0.0
+
+## خط على الأرض يبيّن التمريرة رايحة فين ولمين
+func _aim_guide() -> void:
+	if aim_line == null:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(1.0, 0.95, 0.25, 0.75)
+		aim_line = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1, 0.02, 0.16)
+		aim_line.mesh = bm
+		aim_line.material_override = mat
+		add_child(aim_line)
+		aim_ring = _ring(0.62, 0.82, Color("#ffffff"))
+		aim_name = Label3D.new()
+		aim_name.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		aim_name.font = load("res://fonts/bold.tres")
+		aim_name.font_size = 48
+		aim_name.pixel_size = 0.012
+		aim_name.outline_size = 12
+		aim_name.modulate = Color("#ffef6a")
+		add_child(aim_name)
+	var on: bool = sp.is_empty() and not done and active != null and owner_p == active and not cfg.get("auto", false) and not cfg.get("drill", false)
+	var to: Footballer = null
+	if on:
+		to = pass_target(active, stick(pad.direction()), 0.0)
+	aim_line.visible = to != null
+	aim_ring.visible = to != null
+	aim_name.visible = to != null
+	if to == null:
+		return
+	var from := Vector3(active.position.x, 0.05, active.position.z)
+	var end := Vector3(to.position.x, 0.05, to.position.z)
+	var d := end - from
+	aim_line.position = from + d * 0.5
+	aim_line.rotation.y = atan2(-d.z, d.x)
+	aim_line.scale.x = maxf(d.length() - 1.4, 0.1)
+	aim_ring.position = end
+	aim_name.text = PreMatch.surname(to.data.name)
+	aim_name.position = to.position + Vector3(0, 2.7, 0)
+
+func do_pass(p: Footballer, aim: Vector3, forced: Footballer = null, lead := 0.0) -> void:
+	var best := forced if forced != null else pass_target(p, aim)
 	if _offside(p, best):
 		_call_offside(p, best)
 		return

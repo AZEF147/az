@@ -14,8 +14,8 @@ void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float stripe = smoothstep(0.47, 0.53, abs(fract((world.x + 52.5) / 11.0) - 0.5) * 2.0); // شرايط قص كل 5.5 متر
 	float band = step(0.5, fract((world.z + 34.0) / 13.6));
-	vec3 a = vec3(0.190, 0.355, 0.095);
-	vec3 b = vec3(0.128, 0.268, 0.072);
+	vec3 a = vec3(0.180, 0.385, 0.085);
+	vec3 b = vec3(0.115, 0.285, 0.062);
 	vec3 col = mix(a, b, stripe) * (0.93 + 0.13 * band);
 	col *= 1.07 - 0.16 * smoothstep(15.0, 62.0, length(world.xz * vec2(0.9, 1.25))); // النور متركز في النص
 	float fine = texture(grain, world.xz * 0.23).r;
@@ -186,11 +186,11 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 			var size := Vector3.ONE * randf_range(0.93, 1.1)
 			bodies[lod].append(Transform3D(Basis(Vector3.UP, face + randf_range(-0.3, 0.3)).scaled(size), pos + Vector3(randf_range(-0.06, 0.06), 0.08, 0)))
 			tints[lod].append(shirts[randi() % shirts.size()].darkened(randf() * 0.25))
-	for tier in 2:
-		var rows := 9 if tier == 0 else 6
+	for tier in (3 if q > 0 else 2):
+		var rows: int = [9, 6, 5][tier]
 		for row in rows:
-			var y := (0.8 + row * 0.7) if tier == 0 else (9.6 + row * 0.85)
-			var back := (row * 1.1) if tier == 0 else (10.4 + row * 1.0)
+			var y: float = (0.8 + row * 0.7) if tier == 0 else ((9.6 + row * 0.85) if tier == 1 else (16.6 + row * 1.0))
+			var back: float = (row * 1.1) if tier == 0 else ((10.4 + row * 1.0) if tier == 1 else (17.0 + row * 1.0))
 			var step := Color("#3d465c") if row % 2 == 0 else Color("#48526b")
 			var far := hw + 6.0 + back
 			var side := hl + 8.0 + back
@@ -256,13 +256,13 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 			panel.rotation.y = atan2(-at.x, -at.z)
 			host.add_child(panel)
 	# سور وسقف على جمالونات ورا المدرج
-	var wall := -hw - 22.5
-	box.call(Vector3(hl * 2 + 30, 18.0, 0.6), Vector3(0, 9.0, wall - 0.6), Color("#161d30"))
-	box.call(Vector3(hl * 2 + 26, 0.45, 9.0), Vector3(0, 17.6, wall + 4.0), Color("#c9d2e4"))
-	box.call(Vector3(hl * 2 + 26, 0.3, 0.3), Vector3(0, 17.3, wall + 8.5), Color("#c8ff2e"))
+	var wall := -hw - 29.0
+	box.call(Vector3(hl * 2 + 30, 25.0, 0.6), Vector3(0, 12.5, wall - 0.6), Color("#161d30"))
+	box.call(Vector3(hl * 2 + 26, 0.45, 9.0), Vector3(0, 24.6, wall + 4.0), Color("#c9d2e4"))
+	box.call(Vector3(hl * 2 + 26, 0.3, 0.3), Vector3(0, 24.3, wall + 8.5), Color("#c8ff2e"))
 	for i in 13:
 		var x := -hl - 9.0 + i * (hl * 2 + 18.0) / 12.0
-		box.call(Vector3(0.3, 8.4, 0.3), Vector3(x, 13.4, wall), Color("#8994ad"))
-		box.call(Vector3(0.22, 0.22, 8.6), Vector3(x, 18.0, wall + 4.0), Color("#8994ad"))
-		box.call(Vector3(0.9, 0.35, 0.5), Vector3(x, 17.2, wall + 8.2), Color("#fffbe6"))
+		box.call(Vector3(0.3, 8.4, 0.3), Vector3(x, 20.4, wall), Color("#8994ad"))
+		box.call(Vector3(0.22, 0.22, 8.6), Vector3(x, 25.0, wall + 4.0), Color("#8994ad"))
+		box.call(Vector3(0.9, 0.35, 0.5), Vector3(x, 24.2, wall + 8.2), Color("#fffbe6"))
 	return mat

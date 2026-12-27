@@ -23,12 +23,14 @@ func buttons() -> Dictionary:
 	# قوس حوالين الإبهام اليمين
 	var sc: float = Game.settings.btn
 	var at := func(x: float, y: float) -> Vector2: return s + Vector2(x, y) * sc
-	var all := {"shoot": [at.call(-122, -226), 76.0 * sc, "ارتماء" if keeping else ("زحلقة" if defending else "تسديد"), Color("#ff3b5c")],
-		"pass": [at.call(-244, -92), 72.0 * sc, "ضغط" if defending else "تمرير", Color("#1e90ff")],
-		"through": [at.call(-282, -244), 54.0 * sc, "بينية", Color("#12b76a")],
-		"lob": [at.call(-98, -376), 54.0 * sc, "عرضية", Color("#ff9500")],
-		"sprint": [at.call(-86, -82), 58.0 * sc, "جري", Color("#00b8d4")],
-		"r2": [at.call(-246, -370), 46.0 * sc, "مهارة", Color("#8b5cf6")]}
+	# أربع أزرار معيّن (تمرير تحت، عرضية يمين، تسديد شمال، بينية فوق) وحواليهم الجري والمهارة والتبديل
+	var all := {"shoot": [at.call(-306, -196), 68.0 * sc, "ارتماء" if keeping else ("زحلقة" if defending else "تسديد"), Color("#e8489b")],
+		"pass": [at.call(-192, -82), 70.0 * sc, "ضغط" if defending else "تمرير", Color("#2979ff")],
+		"through": [at.call(-192, -312), 60.0 * sc, "بينية", Color("#16a85a")],
+		"lob": [at.call(-76, -196), 60.0 * sc, "عرضية", Color("#e8362d")],
+		"sprint": [at.call(-60, -62), 48.0 * sc, "جري", Color("#4a5578")],
+		"r2": [at.call(-66, -336), 44.0 * sc, "مهارة", Color("#4a5578")],
+		"switch": [at.call(-330, -340), 44.0 * sc, "تبديل", Color("#4a5578")]}
 	for k in off_keys:
 		all.erase(k)
 	return all
@@ -63,7 +65,7 @@ func _input(e: InputEvent) -> void:
 			touches[e.index] = to
 			_press(to)
 	elif e is InputEventKey and not e.echo:
-		var k: String = {KEY_X: "pass", KEY_C: "shoot", KEY_Z: "through", KEY_V: "lob", KEY_E: "r2"}.get(e.keycode, "")
+		var k: String = {KEY_X: "pass", KEY_C: "shoot", KEY_Z: "through", KEY_V: "lob", KEY_E: "r2", KEY_Q: "switch"}.get(e.keycode, "")
 		if k and e.pressed:
 			_press(k)
 		elif k == "shoot":
@@ -138,6 +140,11 @@ func _icon(k: String, c: Vector2, r: float, col: Color) -> void:
 		"sprint":
 			for x in [-0.2, 0.1]:
 				draw_polyline(PackedVector2Array([p.call(x, -0.24), p.call(x + 0.24, 0), p.call(x, 0.24)]), col, w, true)
+		"switch":
+			draw_arc(c, r * 0.3, 0.3, PI - 0.3, 16, col, w, true)
+			draw_arc(c, r * 0.3, PI + 0.3, TAU - 0.3, 16, col, w, true)
+			_ellipse(p.call(0.3, 0.1), r * 0.09, col)
+			_ellipse(p.call(-0.3, -0.1), r * 0.09, col)
 		"r2":
 			var star := PackedVector2Array()
 			for i in 11:
