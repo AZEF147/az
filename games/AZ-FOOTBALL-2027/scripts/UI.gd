@@ -298,71 +298,6 @@ func main_menu() -> void:
 	in_career = false
 	Menu.show(self)
 
-# ---------- أونلاين ----------
-var online_note := ""
-
-func online() -> void:
-	screen("أونلاين", "سيرفر AZ المجاني")
-	var has := Game.load_career()
-	if online_note:
-		text(online_note, 22, GOLD)
-	var tools := card(box)
-	if has:
-		var row := hbox(tools)
-		primary(button("ارفع نتيجتي للترتيب", func():
-			Cloud.call_api(self, "/v1/score", Cloud.score(), func(d):
-				online_note = "نتيجتك اترفعت" if d.has("ok") else "مقدرناش نوصل للسيرفر، شوف النت"
-				online()), row))
-		button("احفظ نسخة أونلاين", func():
-			Cloud.call_api(self, "/v1/save", {"code": Game.settings.get("save_code", ""), "data": Cloud.pack_career()}, func(d):
-				if d.has("code"):
-					Game.settings.save_code = d.code
-					Game.save_settings()
-					online_note = "اتحفظت. اكتب الكود ده عندك: " + str(d.code)
-				else:
-					online_note = "الحفظ ما نجحش، شوف النت"
-				online()), row)
-		label(tools, "اسم لاعبك هيظهر للكل في الترتيب. كود الحفظ خاص بيك، متديهوش لحد.", 17, MUTED)
-	var restore := hbox(tools)
-	var field := LineEdit.new()
-	field.placeholder_text = "اكتب كود الحفظ (هيمسح مسيرتك الحالية)"
-	field.max_length = 12
-	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	restore.add_child(field)
-	button("استرجع", func():
-		var code := field.text.strip_edges().to_upper()
-		if code.length() != 12 or not code.is_valid_identifier() and not code.substr(1).is_valid_identifier():
-			online_note = "الكود 12 حرف ورقم"
-			online()
-			return
-		Cloud.call_api(self, "/v1/save/" + code, null, func(d):
-			if d.has("data") and Cloud.unpack_career(str(d.data)):
-				Game.settings.save_code = code
-				Game.save_settings()
-				online_note = "رجعنا مسيرتك"
-			else:
-				online_note = "مفيش حفظ بالكود ده"
-			online()), restore)
-	var top := card(box)
-	label(top, "الترتيب العالمي", 26, GOLD)
-	var wait := label(top, "بنحمّل…", 20, MUTED)
-	var wait_ref: WeakRef = weakref(wait)
-	var top_ref: WeakRef = weakref(top)
-	Cloud.call_api(self, "/v1/top", null, func(d):
-		if wait_ref.get_ref() == null or top_ref.get_ref() == null:
-			return
-		var w: Label = wait_ref.get_ref()
-		var list_box: Node = top_ref.get_ref()
-		var rows: Array = d.get("top", [])
-		w.text = "" if rows.size() > 0 else ("لسه مفيش حد. كن الأول!" if d.has("top") else "مفيش اتصال بالسيرفر")
-		for i in rows.size():
-			var r: Dictionary = rows[i]
-			label(list_box, "%d.  %s  •  %s  •  %d نقطة  •  %d لقب" % [i + 1, r.name, r.club, int(r.points), int(r.titles)], 20))
-	button("رجوع", func():
-		online_note = ""
-		main_menu())
-
 func choose_league(role: String) -> void:
 	Game.reset_world()
 	screen("اختر الدوري", "%d دوري بدرجاتهم" % Game.world.leagues.size())
@@ -395,6 +330,13 @@ func choose_club(role: String, li: int) -> void:
 	for i in clubs.size():
 		club_button(g, clubs[i], "%s  (%d)" % [clubs[i].name, clubs[i].str], func():
 			Game.new_career("manager", li, i, "", "")
+			if role == "president": # رئيس النادي: مالكه، وبيدير الفلوس والفريق
+				Game.career.owner = Game.my_club().name
+				Game.career.wallet = 100.0
+				Game.career.trust = 100
+				Game.career.meeting = false
+				Game.news("رئيس جديد لنادي %s" % Game.my_club().name)
+				Game.save()
 			hub())
 	button("رجوع", func(): choose_league(role))
 
@@ -418,9 +360,9 @@ func create_player() -> void:
 		pick.i = (pick.i + 1) % nats.size()
 		nb.text = "الجنسية: %s (اضغط للتغيير)" % nats[pick.i])
 	text("المركز", 24, ACCENT)
-	var g := grid(3)
-	for pos in ["FW", "MF", "DF"]:
-		button(Game.POS_AR[pos], func():
+	var g := grid(4)
+	for pos in ["FW", "MF", "DF", "GK"]:
+		button("حارس مرمى" if pos == "GK" else Game.POS_AR[pos], func():
 			var n := name_edit.text.strip_edges()
 			trial = {"pname": n if n else "لاعب AZ", "pos": pos, "nation": nats[pick.i], "drill": 0, "goals": 0, "win": 0}
 			choose_academy(), g)
@@ -446,6 +388,10 @@ func academy_hub() -> void:
 	screen(a.name, "%s • %s • 17 سنة" % [trial.pname, Game.POS_AR[trial.pos]], a)
 	var v := card(box)
 	var step: int = trial.get("step", 0)
+	if trial.pos == "GK" and step == 0: # الحارس بيتقيّم في مباراة الاختبار على طول
+		trial.drill = randi_range(2, 4)
+		trial.step = 1
+		step = 1
 	if step == 0:
 		label(v, "المدرب: ورّيني تسديدك. خمس كرات قدام الحارس.", 26)
 		label(v, "حرّك بالعصا، واضغط مطوّل على «تسديد» للقوة. R2 مع التسديد = مقوسة.", 19, MUTED)
@@ -476,7 +422,7 @@ func scout_score() -> int:
 func _academy_team(a: Dictionary, mine: bool) -> Dictionary:
 	var sq := Game.squad_from([], 70)
 	if mine:
-		sq[{"DF": 4, "MF": 8, "FW": 10}[trial.pos]] = {"name": trial.pname, "pos": trial.pos, "rating": 64, "age": 17, "me": true,
+		sq[{"GK": 0, "DF": 4, "MF": 8, "FW": 10}[trial.pos]] = {"name": trial.pname, "pos": trial.pos, "rating": 64, "age": 17, "me": true,
 			"pace": 66, "shoot": 64, "pass": 62, "dribble": 66}
 	return {"name": a.name, "color": a.color, "squad": sq}
 
@@ -490,7 +436,7 @@ func play_drill() -> void:
 func play_trial() -> void:
 	var other: Dictionary = Game.pick(ACADEMIES.filter(func(x): return x.name != trial.academy.name))
 	start_match({"teams": [_academy_team(trial.academy, true), _academy_team(other, false)], "human": 0, "lock": true, "minutes": 3}, func(s, g):
-		trial.goals = g
+		trial.goals = g if trial.pos != "GK" else (2 if s[1] == 0 else (1 if s[1] == 1 else 0))
 		trial.win = 1 if s[0] > s[1] else 0
 		trial.step = 2
 		academy_hub())

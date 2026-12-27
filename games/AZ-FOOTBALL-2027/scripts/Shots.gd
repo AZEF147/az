@@ -39,10 +39,8 @@ func run() -> void:
 	await snap("x2_privacy")
 	Settings.about(ui)
 	await snap("x3_about")
-	ui.online()
-	await get_tree().create_timer(1.0).timeout
-	await snap("s01b_online")
-	print("CLOUD pack ", Cloud.pack_career().length() if Game.load_career() else 0)
+	Arena.page(ui)
+	await snap("s01b_events")
 	ui.main_menu()
 	ui.create_player()
 	await snap("s02_create")
@@ -546,11 +544,8 @@ func nettest(ui, role: String) -> void:
 	if role == "host":
 		seed(1)
 		Lobby.host(ui, 0, 0)
-		var code := ""
-		await get_tree().create_timer(0.5).timeout
-		code = ui.layer.get_child(0).find_children("*", "Label", true, false).filter(func(l): return l.text.length() == 5 and l.text.is_valid_int())[0].text
 		var f := FileAccess.open("/tmp/az_room", FileAccess.WRITE)
-		f.store_string(code)
+		f.store_string("127.0.0.1")
 		f.close()
 	else:
 		Lobby.guest(ui, FileAccess.get_file_as_string("/tmp/az_room"), 0, 1)

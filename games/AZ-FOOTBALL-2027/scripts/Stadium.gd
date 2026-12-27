@@ -90,6 +90,14 @@ static func _tube(st: SurfaceTool, rings: Array, sides: int, part: int, arm := f
 static func _person(near: bool) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if not near: # البعيد: شكل خفيف (حوالي 60 مضلع) عشان الموبايل ميهنجش
+		var h := func(v: float) -> Vector3: return Vector3(0, v, 0)
+		_tube(st, [[h.call(-0.2), 0.16, 0.13], [h.call(0.2), 0.21, 0.13], [h.call(0.34), 0.08, 0.07]], 4, 0)
+		_tube(st, [[h.call(0.36), 0.05, 0.05], [h.call(0.47), 0.11, 0.115], [h.call(0.57), 0.1, 0.11]], 4, 1)
+		_tube(st, [[h.call(0.56), 0.11, 0.12], [h.call(0.66), 0.02, 0.02]], 4, 2)
+		for s in [-1.0, 1.0]:
+			_tube(st, [[Vector3(s * 0.26, -0.08, 0.08), 0.045, 0.045], [Vector3(s * 0.23, 0.3, 0.0), 0.06, 0.065]], 4, 0, true)
+		return st.commit()
 	var n := 7 if near else 5
 	var y := func(h: float) -> Vector3: return Vector3(0, h, 0)
 	for x in [-0.09, 0.09]: # فخاد وسيقان
@@ -160,7 +168,7 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	var second: Color = colors[1]
 	var shirts := [home, home, home, home.lightened(0.25), second, Color("#e8e8e8"), Color("#2c3550"), Color("#20232b"), Color("#8a2f2f"), Color("#c9a227")]
 	var q := int(Game.settings.quality)
-	var empty: float = [0.6, 0.36, 0.1][q]
+	var empty: float = [0.65, 0.45, 0.12][q]
 	# صف كراسي: نقطة البداية، اتجاه الصف، طوله، واتجاه الوش
 	var line := func(from: Vector3, along: Vector3, length: float, face: float, row: int, tier: int):
 		var turn := Basis(Vector3.UP, face)
@@ -174,7 +182,7 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 			chair_cols.append((home if (block != (tier == 1)) else home.darkened(0.45)).lerp(Color("#aab4c8"), 0.12))
 			if randf() < empty:
 				continue
-			var lod := 0 if tier == 0 and row < 3 and q > 0 else 1
+			var lod := 0 if tier == 0 and row < 3 and q > 1 else 1
 			var size := Vector3.ONE * randf_range(0.93, 1.1)
 			bodies[lod].append(Transform3D(Basis(Vector3.UP, face + randf_range(-0.3, 0.3)).scaled(size), pos + Vector3(randf_range(-0.06, 0.06), 0.08, 0)))
 			tints[lod].append(shirts[randi() % shirts.size()].darkened(randf() * 0.25))

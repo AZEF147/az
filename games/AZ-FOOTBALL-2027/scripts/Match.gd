@@ -730,6 +730,7 @@ func _step(delta: float) -> void:
 	_sample_heat(delta)
 	_record()
 	radar.queue_redraw()
+	pad.keeping = active != null and active.keeper and owner_p != active
 	pad.defending = owner_p != null and active != null and owner_p.side != active.side
 	name_tag.visible = owner_p != null
 	if owner_p:
@@ -758,6 +759,7 @@ func net_view(delta: float) -> void:
 	else:
 		_camera(delta)
 	radar.queue_redraw()
+	pad.keeping = active != null and active.keeper and owner_p != active
 	pad.defending = owner_p != null and active != null and owner_p.side != active.side
 	name_tag.visible = owner_p != null
 	if owner_p:
@@ -813,6 +815,13 @@ func _human(p: Footballer, pd) -> Vector3:
 		else:
 			skill_cd = 1.4
 	var power: float = pd.take_shot()
+	if power >= 0.0 and p.keeper and owner_p != p: # حارسك: زرار «ارتماء» ناحية الكرة
+		if p.cooldown <= 0.0:
+			var gap := ball.position.z - p.position.z
+			p.dive(signf(gap + 0.001) * signf(p.facing.x + 0.001))
+			p.position.z += clampf(gap, -2.2, 2.2)
+			p.cooldown = 0.9
+		power = -1.0
 	if power >= 0.0 and owner_p and owner_p.side != p.side and p.cooldown <= 0.0 and p.position.distance_to(owner_p.position) < 3.6:
 		_slide(p)
 	if power >= 0.0 and owner_p == p:

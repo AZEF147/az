@@ -1,6 +1,6 @@
 class_name Lobby
 extends RefCounted
-## ماتش أونلاين مع صاحبك: واحد يعمل أوضة، والتاني يدخل بالكود
+## ماتش مع صاحبك من غير إنترنت: واحد يعمل أوضة، والتاني على نفس الشبكة يدخل بالكود
 
 static func pick(ui, parent: Node) -> Array:
 	var row: HBoxContainer = ui.hbox(parent)
@@ -34,7 +34,7 @@ static func page(ui, note := "") -> void:
 	drop(ui)
 	Game.reset_world()
 	ui.in_career = false
-	ui.screen("ماتش مع صاحبك", "كل واحد على موبايله، ومحتاجين إنترنت")
+	ui.screen("ماتش مع صاحبك", "من غير إنترنت: وصّلوا الموبايلين على نفس الواي فاي، أو واحد يفتح هوتسبوت والتاني يدخل عليه")
 	if note:
 		ui.text(note, 22, ui.GOLD)
 	var mine: VBoxContainer = ui.card(ui.box)
@@ -44,17 +44,17 @@ static func page(ui, note := "") -> void:
 	var field := LineEdit.new()
 	ui.primary(ui.button("اعمل أوضة", func(): host(ui, chosen[0].selected, chosen[1].selected), row))
 	field.placeholder_text = "كود الأوضة"
-	field.max_length = 5
+	field.max_length = 15
 	field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(field)
 	ui.button("ادخل", func():
 		var code := field.text.strip_edges()
-		if code.length() == 5 and code.is_valid_int():
+		if NetLink.ip_for(code) != "":
 			guest(ui, code, chosen[0].selected, chosen[1].selected)
 		else:
-			page(ui, "الكود 5 أرقام"), row)
+			page(ui, "اكتب الكود اللي ظاهر عند صاحبك"), row)
 	ui.button("رجوع", ui.main_menu)
 
 static func waiting(ui, title: String, sub: String) -> void:
@@ -62,14 +62,18 @@ static func waiting(ui, title: String, sub: String) -> void:
 	ui.button("إلغاء", func(): page(ui))
 
 static func host(ui, li: int, ci: int) -> void:
-	var code := str(randi_range(10000, 99999))
+	var ip := NetLink.local_ip()
+	if ip == "" and not "--shots" in OS.get_cmdline_user_args():
+		page(ui, "شغّل الواي فاي أو الهوتسبوت الأول")
+		return
+	var code := NetLink.code_for(ip)
 	var link := NetLink.new()
 	ui.add_child(link)
 	ui.net_link = link
 	waiting(ui, code, "ابعت الكود ده لصاحبك واستناه")
 	link.closed.connect(func():
 		if ui.net_link == link and ui.match_node == null:
-			page(ui, "مقدرناش نوصل للسيرفر، شوف النت وجرب تاني"))
+			page(ui, "الوصلة اتقطعت، جرّب تاني"))
 	link.got.connect(func(d):
 		if d.get("t") == "hello" and ui.match_node == null:
 			var start := {"t": "start", "teams": [team(li, ci), team(int(d.li), int(d.ci))], "seed": randi(), "weather": randi() % 4}
@@ -84,7 +88,7 @@ static func guest(ui, code: String, li: int, ci: int) -> void:
 	waiting(ui, "بندخل الأوضة " + code, "ثواني…")
 	link.closed.connect(func():
 		if ui.net_link == link and ui.match_node == null:
-			page(ui, "مفيش أوضة بالكود ده أو الأوضة مليانة"))
+			page(ui, "مش لاقيين الأوضة. اتأكدوا إنكم على نفس الشبكة والكود صح"))
 	link.got.connect(func(d):
 		if d.get("t") == "joined":
 			link.send({"t": "hello", "li": li, "ci": ci})

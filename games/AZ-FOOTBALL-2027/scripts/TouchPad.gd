@@ -10,6 +10,7 @@ var off_keys: Array = []
 var shot_start := -1.0
 var shot_power := -1.0
 var defending := false
+var keeping := false
 var font: Font = load("res://fonts/bold.tres")
 
 func _ready() -> void:
@@ -22,7 +23,7 @@ func buttons() -> Dictionary:
 	# قوس حوالين الإبهام اليمين
 	var sc: float = Game.settings.btn
 	var at := func(x: float, y: float) -> Vector2: return s + Vector2(x, y) * sc
-	var all := {"shoot": [at.call(-122, -226), 76.0 * sc, "زحلقة" if defending else "تسديد", Color("#ff3b5c")],
+	var all := {"shoot": [at.call(-122, -226), 76.0 * sc, "ارتماء" if keeping else ("زحلقة" if defending else "تسديد"), Color("#ff3b5c")],
 		"pass": [at.call(-244, -92), 72.0 * sc, "ضغط" if defending else "تمرير", Color("#1e90ff")],
 		"through": [at.call(-282, -244), 54.0 * sc, "بينية", Color("#12b76a")],
 		"lob": [at.call(-98, -376), 54.0 * sc, "عرضية", Color("#ff9500")],

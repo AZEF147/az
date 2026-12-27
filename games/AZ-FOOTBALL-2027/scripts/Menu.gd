@@ -25,14 +25,16 @@ static func show(ui: Node) -> void:
 	sign.size = Vector2(300, 24)
 	bg.add_child(sign)
 	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 12)
+	side.add_theme_constant_override("separation", 7)
 	bg.add_child(side)
-	side.position = Vector2(view.x - 450, 56)
+	side.position = Vector2(view.x - 450, 48)
 	side.size = Vector2(410, 0)
 	if has:
 		_entry(ui, side, "استمرار", "next", ui.hub, Crest.make(Game.my_club().name, Game.my_club().color, 54))
 	_entry(ui, side, "مسيرة لاعب", "person", ui.create_player)
 	_entry(ui, side, "مسيرة مدير فني", "tactics", func(): ui.choose_league("manager"))
+	_entry(ui, side, "مسيرة رئيس نادي", "trophy", func(): ui.choose_league("president"))
+	_entry(ui, side, "أحداث وبطولات", "news", func(): Arena.page(ui))
 	_entry(ui, side, "كأس العالم", "trophy", ui.choose_nation)
 	_entry(ui, side, "مباراة ودية", "stadium", ui.friendly)
 	var low := HBoxContainer.new()
@@ -42,8 +44,6 @@ static func show(ui: Node) -> void:
 	var versus: Button = ui.button("العب مع صاحبك", func(): Lobby.page(ui), low)
 	ui.primary(versus)
 	versus.custom_minimum_size = Vector2(170, 56)
-	var online: Button = ui.button("الترتيب والحفظ", ui.online, low)
-	online.custom_minimum_size = Vector2(150, 56)
 	Shell.round_btn(ui, low, "gear", func(): Settings.page(ui))
 	Shell.round_btn(ui, low, "news", func():
 		if has:
@@ -56,25 +56,18 @@ static func show(ui: Node) -> void:
 	note.add_theme_font_size_override("font_size", 17)
 	note.add_theme_color_override("font_color", Color("#ffc857"))
 	bg.add_child(note)
-	var note_ref: WeakRef = weakref(note)
-	if not ui.news_line and DisplayServer.get_name() != "headless":
-		Cloud.call_api(ui, "/v1/config", null, func(d):
-			if d.has("message"):
-				ui.news_line = str(d.message).left(90)
-				if note_ref.get_ref():
-					note_ref.get_ref().text = ui.news_line)
 
 static func _entry(ui: Node, parent: Node, t: String, icon: String, cb: Callable, extra: Control = null) -> void:
 	var b: Button = ui.button("", cb, parent)
-	b.custom_minimum_size = Vector2(410, 90)
+	b.custom_minimum_size = Vector2(410, 70)
 	var ic := Icon.make(icon, Color("#2ff0a8"), 42)
-	ic.position = Vector2(26, 24)
+	ic.position = Vector2(26, 14)
 	b.add_child(ic)
 	var l := PlayerCard._text(t, 27, Color.WHITE)
-	l.position = Vector2(80, 22)
+	l.position = Vector2(80, 12)
 	l.size = Vector2(250, 46)
 	b.add_child(l)
 	if extra:
-		extra.position = Vector2(336, 18)
+		extra.position = Vector2(336, 8)
 		extra.size = Vector2(54, 54)
 		b.add_child(extra)

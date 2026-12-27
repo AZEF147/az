@@ -127,9 +127,10 @@ func _stadium() -> void:
 			mat.emission_enabled = true
 			mat.emission = Color("#fff8e0")
 			mat.emission_energy_multiplier = 2.0
-	striker = _player(root, Color("#d81f45"), Vector3(-1.2, 0, 0), 0.0, 10)
+	_goal(root)
+	striker = _player(root, Color("#d81f45"), Vector3(-4.6, 0, 1.1), 0.0, 10)
 	others.append(_player(root, Color("#d81f45"), Vector3(-4.2, 0, -3.2), -PI / 2, 7))
-	others.append(_player(root, Color("#d81f45"), Vector3(3.8, 0, -3.8), -PI / 2, 9))
+	others.append(_player(root, Color("#d81f45"), Vector3(2.0, 0, -5.4), -PI / 2, 9))
 	ball = MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.17
@@ -170,23 +171,66 @@ func _box(root: Node3D, size_v: Vector3, pos: Vector3, c: Color) -> MeshInstance
 func _aim_camera() -> void:
 	var k := smoothstep(0.0, 3.2, t)
 	var drift := sin(t * 0.25) * 1.2
-	var from := Vector3(-4.0, 0.7, 2.4)
-	var to := Vector3(0.6 + drift, 1.8, 5.8)
+	var from := Vector3(-5.6, 1.4, 4.6)
+	var to := Vector3(0.4 + drift, 2.0, 7.0)
 	cam.position = from.lerp(to, k)
-	cam.look_at(Vector3(-0.7, 0.7, 0.0).lerp(Vector3(0.0, 1.0, -2.0), k))
+	cam.look_at(Vector3(-0.7, 0.7, 0.0).lerp(Vector3(1.2, 1.0, -1.6), k))
 
+const CYCLE := 6.5
+var bvel := Vector3.ZERO
+var scored := false
+
+## لاعب بيجري على الكرة ويشوطها في الشبكة ويحتفل، والمشهد بيتعاد
 func _process(delta: float) -> void:
+	delta = minf(delta, 0.05) # أول كام فريم تقيلين: منعديش جزء من الحركة
 	t += delta
 	_aim_camera()
 	for i in others.size():
 		others[i].idle(t + i * 2.0, false)
+	var c := fmod(t, CYCLE)
+	if c < delta: # بداية لفة جديدة
+		kicked = false
+		scored = false
+		striker.cheer = 0.0
+		striker.position = Vector3(-4.6, 0, 1.1)
+		ball.position = Vector3(-0.55, 0.17, 0.05)
+		bvel = Vector3.ZERO
+	var spot := Vector3(-1.05, 0, 0.1)
+	var to := spot - striker.position
+	if not kicked:
+		striker.vel = to.normalized() * minf(4.2, to.length() * 6.0 + 0.6) if c > 0.5 and to.length() > 0.12 else Vector3.ZERO
+		striker.position += striker.vel * delta
+		striker.facing = to.normalized() if striker.vel.length() > 1.0 else Vector3(1, 0, -0.35).normalized()
+		if c > 0.7 and to.length() < 0.55:
+			kicked = true
+			striker.kick()
+			bvel = Vector3(9.0, 4.3, -3.6)
+	else:
+		striker.vel = striker.vel.move_toward(Vector3.ZERO, 14.0 * delta)
+		striker.position += striker.vel * delta
+		if c > 2.6:
+			striker.cheer = 0.2
+			striker.facing = Vector3(0.1, 0, 1).normalized()
+		bvel.y -= 9.8 * delta
+		ball.position += bvel * delta
+		if ball.position.y < 0.17:
+			ball.position.y = 0.17
+			bvel.y = absf(bvel.y) * 0.45
+			bvel.x *= 0.8
+			bvel.z *= 0.8
+		if not scored and ball.position.x > 6.3: # الشبكة مسكت الكرة
+			scored = true
+			ball.position.x = 6.3
+			bvel = Vector3(-0.8, 0.0, 0.0)
+		ball.rotate_z(-delta * bvel.length() * 2.0)
 	striker.animate(delta)
-	if not kicked and t > 1.3:
-		kicked = true
-		striker.kick()
-		create_tween().tween_property(flash, "color:a", 0.0, 0.5).from(0.5).set_delay(0.12)
-	if kicked and t > 1.42: # الكرة طايرة ناحية المدرج
-		var s := t - 1.42
-		if s < 1.4:
-			ball.position = Vector3(-0.55 + s * 6.0, 0.17 + s * 5.0 - s * s * 2.2, 0.05 - s * 7.0)
-			ball.rotate_z(-delta * 14.0)
+
+func _goal(root: Node3D) -> void:
+	var white := Color("#f4f6ff")
+	for z in [-4.2, -0.6]:
+		_box(root, Vector3(0.12, 2.44, 0.12), Vector3(5.4, 1.22, z), white)
+	_box(root, Vector3(0.12, 0.12, 3.72), Vector3(5.4, 2.44, -2.4), white)
+	for i in 13: # خيوط الشبكة
+		_box(root, Vector3(0.015, 2.4, 0.015), Vector3(6.55, 1.2, -4.2 + i * 0.3), Color("#aeb6d8"))
+	for i in 9:
+		_box(root, Vector3(0.015, 0.015, 3.6), Vector3(6.55, 0.15 + i * 0.28, -2.4), Color("#aeb6d8"))
