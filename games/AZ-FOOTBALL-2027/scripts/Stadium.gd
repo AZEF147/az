@@ -70,32 +70,39 @@ void vertex() {
 void fragment() { ALBEDO = pow(tint, vec3(2.2)); ROUGHNESS = 0.95; }
 """
 
-## صندوق مسلوب (أعرض من فوق أو تحت) لبناء المتفرج
-static func _part(st: SurfaceTool, c: Vector3, bottom: Vector2, top: Vector2, h: float, part: int, arm := false) -> void:
-	var p := []
-	for y in [-0.5, 0.5]:
-		var w: Vector2 = bottom if y < 0 else top
-		for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-			p.append(c + Vector3(q.x * w.x * 0.5, y * h, q.y * w.y * 0.5))
-	for f in [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7], [3, 2, 1, 0]]:
-		var n: Vector3 = (p[f[2]] - p[f[0]]).cross(p[f[1]] - p[f[0]]).normalized()
-		for k in [0, 1, 2, 0, 2, 3]:
-			st.set_normal(n)
-			st.set_uv(Vector2(part, 1.0 if arm else 0.0))
-			st.add_vertex(p[f[k]])
+## أنبوبة مضلعة بين دايرتين (للجسم والدراع والراس)
+static func _tube(st: SurfaceTool, rings: Array, sides: int, part: int, arm := false) -> void:
+	for i in rings.size() - 1:
+		var a: Array = rings[i] # [المركز، نص القطر x، نص القطر z]
+		var b: Array = rings[i + 1]
+		for k in sides:
+			var u := TAU * k / sides
+			var v := TAU * (k + 1) / sides
+			var q := [[a, u], [b, u], [b, v], [a, u], [b, v], [a, v]]
+			for c in q:
+				var r: Array = c[0]
+				var dir := Vector3(cos(c[1]), 0, sin(c[1]))
+				st.set_normal(dir)
+				st.set_uv(Vector2(part, 1.0 if arm else 0.0))
+				st.add_vertex(r[0] + Vector3(dir.x * r[1], 0, dir.z * r[2]))
 
-## متفرج قاعد: رجلين وصدر ورقبة وراس وشعر ودراعين
-static func _person() -> Mesh:
+## متفرج قاعد: فخاد وصدر وكتاف ورقبة وراس مدور وشعر ودراعين. near = تفاصيل أكتر للصفوف القريبة
+static func _person(near: bool) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_part(st, Vector3(0, -0.24, 0.1), Vector2(0.34, 0.3), Vector2(0.34, 0.34), 0.2, 3)
-	_part(st, Vector3(0, 0.08, 0), Vector2(0.3, 0.22), Vector2(0.46, 0.24), 0.48, 0)
-	_part(st, Vector3(0, 0.36, 0), Vector2(0.1, 0.1), Vector2(0.1, 0.1), 0.1, 1)
-	_part(st, Vector3(0, 0.49, 0), Vector2(0.16, 0.17), Vector2(0.22, 0.23), 0.2, 1)
-	_part(st, Vector3(0, 0.615, -0.02), Vector2(0.24, 0.24), Vector2(0.15, 0.16), 0.08, 2)
-	for x in [-0.28, 0.28]:
-		_part(st, Vector3(x, 0.16, 0.02), Vector2(0.09, 0.1), Vector2(0.12, 0.13), 0.3, 0, true)
-		_part(st, Vector3(x, -0.08, 0.06), Vector2(0.07, 0.07), Vector2(0.09, 0.09), 0.2, 1, true)
+	var n := 7 if near else 5
+	var y := func(h: float) -> Vector3: return Vector3(0, h, 0)
+	for x in [-0.09, 0.09]: # فخاد وسيقان
+		_tube(st, [[Vector3(x, -0.17, 0.0), 0.085, 0.09], [Vector3(x, -0.19, 0.26), 0.065, 0.075]], 4, 3)
+		if near:
+			_tube(st, [[Vector3(x, -0.52, 0.27), 0.045, 0.05], [Vector3(x, -0.19, 0.26), 0.065, 0.07]], 4, 3)
+	_tube(st, [[y.call(-0.2), 0.15, 0.12], [y.call(0.0), 0.14, 0.1], [y.call(0.2), 0.21, 0.13], [y.call(0.3), 0.22, 0.11], [y.call(0.34), 0.07, 0.06]], n, 0)
+	_tube(st, [[y.call(0.33), 0.055, 0.055], [y.call(0.4), 0.055, 0.055]], 4, 1)
+	_tube(st, [[y.call(0.39), 0.02, 0.02], [y.call(0.43), 0.085, 0.09], [y.call(0.5), 0.11, 0.115], [y.call(0.58), 0.1, 0.11]], n, 1)
+	_tube(st, [[y.call(0.57), 0.108, 0.116], [y.call(0.63), 0.085, 0.095], [y.call(0.66), 0.005, 0.005]], n, 2)
+	for s in [-1.0, 1.0]:
+		_tube(st, [[Vector3(s * 0.27, 0.05, 0.03), 0.048, 0.05], [Vector3(s * 0.23, 0.3, 0.0), 0.062, 0.065]], 4, 0, true)
+		_tube(st, [[Vector3(s * 0.25, -0.13, 0.13), 0.03, 0.032], [Vector3(s * 0.27, 0.05, 0.03), 0.042, 0.042]], 4, 1, true)
 	return st.commit()
 
 static func _shader(code: String) -> ShaderMaterial:
@@ -142,37 +149,87 @@ static func _multi(host: Node3D, mesh: Mesh, mat: Material, xf: Array, cols: Arr
 	host.add_child(mi)
 
 ## يرجّع خامة الجمهور عشان يتحمس وقت الأهداف
+## استاد بدورين ومدرجات في الأركان، كراسي بلون النادي، سلالم، وسقف على جمالونات
 static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable) -> ShaderMaterial:
 	var mat := _shader(CROWD)
-	var bodies := []
-	var body_cols := []
-	var shirts := [colors[0], colors[0], colors[1], Color("#d9d9d9"), Color("#2c3550"), Color("#7a5f4a")]
-	var seat := func(pos: Vector3):
-		if randf() < 0.07:
-			return
-		pos += Vector3(randf_range(-0.08, 0.08), randf_range(-0.05, 0.05), 0)
-		# كل واحد وشه للملعب وحجمه مختلف شوية
-		var face := 0.0
-		if pos.x > hl + 6.0:
-			face = -PI / 2
-		elif pos.x < -hl - 6.0:
-			face = PI / 2
-		bodies.append(Transform3D(Basis(Vector3.UP, face + randf_range(-0.25, 0.25)).scaled(Vector3.ONE * randf_range(0.94, 1.12)), pos + Vector3(0, 0.05, 0)))
-		body_cols.append(shirts[randi() % shirts.size()].darkened(randf() * 0.3))
-	for row in 10:
-		var y := 0.8 + row * 0.75
-		var back := row * 1.1
-		var step := Color("#3d465c") if row % 2 == 0 else Color("#48526b")
-		box.call(Vector3(120, 0.8, 1.1), Vector3(0, y - 0.8, -hw - 6 - back), step)
-		for i in 150:
-			if i % 25 != 0: # سلالم
-				seat.call(Vector3(-58 + i * 0.78, y, -hw - 6 - back))
-		for s in [-1.0, 1.0]:
-			box.call(Vector3(1.1, 0.8, 70), Vector3(s * (hl + 8 + back), y - 0.8, 0), step)
-			for i in 88:
-				if i % 22 != 0:
-					seat.call(Vector3(s * (hl + 8 + back), y, -34 + i * 0.78))
-	_multi(host, _person(), mat, bodies, body_cols)
+	var bodies := [[], []] # قريب / بعيد
+	var tints := [[], []]
+	var chairs := []
+	var chair_cols := []
+	var home: Color = colors[0]
+	var second: Color = colors[1]
+	var shirts := [home, home, home, home.lightened(0.25), second, Color("#e8e8e8"), Color("#2c3550"), Color("#20232b"), Color("#8a2f2f"), Color("#c9a227")]
+	var q := int(Game.settings.quality)
+	var empty: float = [0.6, 0.36, 0.1][q]
+	# صف كراسي: نقطة البداية، اتجاه الصف، طوله، واتجاه الوش
+	var line := func(from: Vector3, along: Vector3, length: float, face: float, row: int, tier: int):
+		var turn := Basis(Vector3.UP, face)
+		var count := int(length / 0.66)
+		for i in count:
+			if i % 16 == 0 or i % 16 == 15: # سلالم
+				continue
+			var pos := from + along * (i * 0.66)
+			var block := (i / 16) % 2 == 0
+			chairs.append(Transform3D(turn, pos + Vector3(0, -0.08, 0) - turn.z * 0.2))
+			chair_cols.append((home if (block != (tier == 1)) else home.darkened(0.45)).lerp(Color("#aab4c8"), 0.12))
+			if randf() < empty:
+				continue
+			var lod := 0 if tier == 0 and row < 3 and q > 0 else 1
+			var size := Vector3.ONE * randf_range(0.93, 1.1)
+			bodies[lod].append(Transform3D(Basis(Vector3.UP, face + randf_range(-0.3, 0.3)).scaled(size), pos + Vector3(randf_range(-0.06, 0.06), 0.08, 0)))
+			tints[lod].append(shirts[randi() % shirts.size()].darkened(randf() * 0.25))
+	for tier in 2:
+		var rows := 9 if tier == 0 else 6
+		for row in rows:
+			var y := (0.8 + row * 0.7) if tier == 0 else (9.6 + row * 0.85)
+			var back := (row * 1.1) if tier == 0 else (10.4 + row * 1.0)
+			var step := Color("#3d465c") if row % 2 == 0 else Color("#48526b")
+			var far := hw + 6.0 + back
+			var side := hl + 8.0 + back
+			var thick := 0.7 if tier == 0 else 0.85
+			box.call(Vector3(hl * 2 + 4, thick, 1.1), Vector3(0, y - 0.75, -far), step)
+			line.call(Vector3(-hl - 1.5, y, -far), Vector3.RIGHT, hl * 2 + 3, 0.0, row, tier)
+			for s in [-1.0, 1.0]:
+				box.call(Vector3(1.1, thick, hw * 2), Vector3(s * side, y - 0.75, 0), step)
+				line.call(Vector3(s * side, y, -hw + 1.0), Vector3.BACK, hw * 2 - 2.0, -s * PI / 2, row, tier)
+				# الركن: قطعة مايلة بتوصل المدرج الخلفي بالجانبي
+				var p0 := Vector3(s * (hl + 2.0), y, -far)
+				var p1 := Vector3(s * side, y, -hw)
+				var span := p0.distance_to(p1)
+				var dir: Vector3 = (p1 - p0) / span
+				var face: float = -s * PI / 4
+				var step_box := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(span + 0.8, thick, 1.2)
+				step_box.mesh = bm
+				var paint := StandardMaterial3D.new()
+				paint.albedo_color = step
+				paint.roughness = 0.95
+				step_box.material_override = paint
+				step_box.position = (p0 + p1) * 0.5 + Vector3(0, -0.75, 0)
+				step_box.rotation.y = s * PI / 4
+				host.add_child(step_box)
+				line.call(p0 + dir * 0.6, dir, span - 1.2, face, row, tier)
+	_multi(host, _person(true), mat, bodies[0], tints[0])
+	_multi(host, _person(false), mat, bodies[1], tints[1])
+	var seat_mesh := BoxMesh.new()
+	seat_mesh.size = Vector3(0.5, 0.46, 0.09)
+	var plastic := StandardMaterial3D.new()
+	plastic.vertex_color_use_as_albedo = true
+	plastic.roughness = 0.6
+	_multi(host, seat_mesh, plastic, chairs, chair_cols)
+	# واجهة الدور التاني: شريط إعلاني منور
+	var front := -hw - 16.0
+	box.call(Vector3(hl * 2 + 8, 1.9, 0.5), Vector3(0, 7.7, front), Color("#10182e"))
+	box.call(Vector3(hl * 2 + 8, 0.18, 0.56), Vector3(0, 8.7, front), Color("#2ff0a8"))
+	for x in [-36.0, 0.0, 36.0]:
+		var sign := Label3D.new()
+		sign.text = "AZ FOOTBALL 2027  •  Az future studio"
+		sign.font_size = 96
+		sign.pixel_size = 0.011
+		sign.modulate = Color.WHITE
+		sign.position = Vector3(x, 7.7, front + 0.3)
+		host.add_child(sign)
 	# سور أمان وأبراج النور في الأركان
 	box.call(Vector3(122, 0.08, 0.08), Vector3(0, 1.15, -hw - 5.2), Color("#aab4c8"))
 	for x in [-1.0, 1.0]:
@@ -190,10 +247,14 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 			panel.position = at + Vector3(0, 24.5, 0)
 			panel.rotation.y = atan2(-at.x, -at.z)
 			host.add_child(panel)
-	# سور وسقف ورا المدرج الرئيسي
-	box.call(Vector3(122, 4.0, 0.6), Vector3(0, 9.0, -hw - 17.6), Color("#1b2233"))
-	box.call(Vector3(122, 0.4, 7.0), Vector3(0, 11.6, -hw - 15.0), Color("#262f45"))
-	box.call(Vector3(122, 0.25, 0.3), Vector3(0, 11.4, -hw - 11.5), Color("#c8ff2e"))
-	for i in 9:
-		box.call(Vector3(0.35, 11.5, 0.35), Vector3(-60 + i * 15.0, 5.7, -hw - 17.2), Color("#323c55"))
+	# سور وسقف على جمالونات ورا المدرج
+	var wall := -hw - 22.5
+	box.call(Vector3(hl * 2 + 30, 18.0, 0.6), Vector3(0, 9.0, wall - 0.6), Color("#161d30"))
+	box.call(Vector3(hl * 2 + 26, 0.45, 9.0), Vector3(0, 17.6, wall + 4.0), Color("#c9d2e4"))
+	box.call(Vector3(hl * 2 + 26, 0.3, 0.3), Vector3(0, 17.3, wall + 8.5), Color("#c8ff2e"))
+	for i in 13:
+		var x := -hl - 9.0 + i * (hl * 2 + 18.0) / 12.0
+		box.call(Vector3(0.3, 8.4, 0.3), Vector3(x, 13.4, wall), Color("#8994ad"))
+		box.call(Vector3(0.22, 0.22, 8.6), Vector3(x, 18.0, wall + 4.0), Color("#8994ad"))
+		box.call(Vector3(0.9, 0.35, 0.5), Vector3(x, 17.2, wall + 8.2), Color("#fffbe6"))
 	return mat

@@ -17,6 +17,9 @@ var _arms: Array[Node3D] = []
 var _elbows: Array[Node3D] = []
 var _body: Node3D
 var _head: Node3D
+var _neck: Node3D
+var _hands: Array[Node3D] = []
+var _toes: Array[Node3D] = []
 var _chest: Node3D
 var _feet: Array[Node3D] = []
 var _prev: Array = []
@@ -285,10 +288,17 @@ void fragment() {
 		if (y > neck_y - 0.045 && collar < 0.095 && suit < 0.5) c = trim;
 		else if (suit > 0.5 && x > 0.05 && abs(z) < (y - 1.2) * 0.2) c = vec3(0.8);
 		else c = jersey(y, z);
+		if (suit < 0.5) {
+			if (x > 0.04 && y > neck_y - 0.09 && abs(abs(z) - (y - neck_y + 0.09) * 0.8) < 0.009) c = trim;
+			float badge = length(vec2(z - 0.072, (y - 1.37) * 0.9));
+			if (x > 0.05 && badge < 0.023) c = badge < 0.015 ? second : trim;
+			if (abs(x + 0.004) < 0.011 && abs(z) > 0.125 && y < 1.34) c = trim;
+		}
 	} else if (y > hem) {
 		c = shorts;
 		if (y > 1.005) c = mix(shorts, vec3(0.0), 0.45);
 		else if (suit < 0.5 && abs(x + 0.002) < 0.014 && abs(z) > 0.13) c = trim;
+		else if (suit < 0.5 && y < hem + 0.022) c = trim;
 	} else if (y > 0.455) {
 		c = skin; rough = 0.62;
 	} else if (y > 0.094) {
@@ -311,7 +321,7 @@ static var _skins := {}
 var _skel: Skeleton3D
 var _bones: Array[Node3D] = []
 var _j := {}
-const PARENTS := [-1, 0, 1, 0, 0, 3, 4, 5, 6, 1, 1, 9, 10]
+const PARENTS := [-1, 0, 13, 0, 0, 3, 4, 5, 6, 1, 1, 9, 10, 1, 11, 12, 7, 8]
 
 static func _v(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
@@ -332,7 +342,8 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	_body = _pivot(self, Vector3.ZERO)
 	var spine := _pivot(_body, spine_at)
 	_chest = _pivot(spine, -spine_at)
-	_head = _pivot(_chest, neck)
+	_neck = _pivot(_chest, neck)
+	_head = _pivot(_neck, _v(_j.head) - neck)
 	var hips: Array[Node3D] = []
 	var shoulders: Array[Node3D] = []
 	for s in [-1.0, 1.0]:
@@ -343,25 +354,31 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 		var shoulder := _pivot(_chest, _v(_j.shoulder) * m)
 		shoulder.rotation.x = -0.14 * s
 		var elbow := _pivot(shoulder, (_v(_j.elbow) - _v(_j.shoulder)) * m)
+		var hand := _pivot(elbow, (_v(_j.wrist) - _v(_j.elbow)) * m)
+		var toe := _pivot(ankle, (_v(_j.toe) - _v(_j.ankle)) * m)
+		_hands.append(hand)
+		_toes.append(toe)
 		_legs.append(hip)
 		_knees.append(knee)
 		_feet.append(ankle)
 		_arms.append(shoulder)
 		_elbows.append(elbow)
-	_bones = [_body, spine, _head, _legs[0], _legs[1], _knees[0], _knees[1], _feet[0], _feet[1], _arms[0], _arms[1], _elbows[0], _elbows[1]]
+	_bones = [_body, spine, _head, _legs[0], _legs[1], _knees[0], _knees[1], _feet[0], _feet[1], _arms[0], _arms[1], _elbows[0], _elbows[1],
+		_neck, _hands[0], _hands[1], _toes[0], _toes[1]]
 	_skel = Skeleton3D.new()
 	add_child(_skel)
+	var keys := ["", "", "head", "hip", "hip", "knee", "knee", "ankle", "ankle", "shoulder", "shoulder", "elbow", "elbow", "neck", "wrist", "wrist", "toe", "toe"]
+	var left := [3, 5, 7, 9, 11, 14, 16] # z بالسالب
 	var at: Array[Vector3] = []
 	for i in _bones.size():
-		var global := Vector3.ZERO if i == 0 else (spine_at if i == 1 else (neck if i == 2 else Vector3.ZERO))
-		if i > 2:
-			var m := Vector3(1, 1, -1.0 if i % 2 == 1 else 1.0)
-			var key: String = ["hip", "knee", "ankle", "shoulder", "elbow"][(i - 3) / 2]
-			global = _v(_j[key]) * m
+		var global := spine_at if i == 1 else Vector3.ZERO
+		if keys[i] != "":
+			global = _v(_j[keys[i]]) * Vector3(1, 1, -1.0 if i in left else 1.0)
 		at.append(global)
 		_skel.add_bone("b%d" % i)
+	for i in _bones.size():
 		_skel.set_bone_parent(i, PARENTS[i])
-		var rest := Transform3D(Basis(), global - (at[PARENTS[i]] if i > 0 else Vector3.ZERO))
+		var rest := Transform3D(Basis(), at[i] - (at[PARENTS[i]] if i > 0 else Vector3.ZERO))
 		_skel.set_bone_rest(i, rest)
 		_skel.set_bone_pose_position(i, rest.origin)
 	if _kit == null:
@@ -539,11 +556,56 @@ func _pose(delta: float) -> void:
 			_head.rotation = Vector3(0, sin(_t * 5.0) * 0.45, -0.15)
 			_chest.get_parent().rotation.z = -0.18 * (1.0 - throw)
 			_body.position.y = -0.03
+		"despair": # إيديه على راسه بعد هدف في مرماه
+			for i in 2:
+				_arms[i].rotation = Vector3(0.75 if i == 0 else -0.75, 0, 2.0)
+				_elbows[i].rotation.z = 2.4
+				_hands[i].rotation.z = 0.5
+			_head.rotation.z = -0.3
 		"sad":
 			_head.rotation.z = -0.35
 			for i in 2:
 				_arms[i].rotation = Vector3(0.45 if i == 0 else -0.45, 0, 0.3)
 				_elbows[i].rotation.z = 1.9
+
+func _celebration(spine: Node3D, speed: float) -> void:
+	var style: int = absi(str(data.get("name", "")).hash()) % 4
+	_head.rotation.z = 0.2
+	match style:
+		0: # نط وإيديه لفوق
+			_arms[0].rotation = Vector3(2.5, 0, sin(_t * 2.0) * 0.2)
+			_arms[1].rotation = Vector3(-2.5, 0, sin(_t * 2.0) * 0.2)
+			_elbows[0].rotation.z = 0.25
+			_elbows[1].rotation.z = 0.25
+			_body.position.y = absf(sin(_t * 2.2)) * 0.28
+		1: # الطيارة
+			for i in 2:
+				_arms[i].rotation = Vector3(1.5 if i == 0 else -1.5, 0, 0)
+				_elbows[i].rotation.z = 0.05
+				_hands[i].rotation.z = 0.0
+			_body.rotation.x = sin(_t * 1.4) * 0.14
+			spine.rotation.z = -0.15
+		2: # يقعد على ركبه ويفتح إيديه
+			if speed > 0.6:
+				_arms[0].rotation = Vector3(1.0, 0, 0.3)
+				_arms[1].rotation = Vector3(-1.0, 0, 0.3)
+			else:
+				for i in 2:
+					_legs[i].rotation = Vector3(0, 0, 0.12)
+					_knees[i].rotation.z = -1.65
+					_feet[i].rotation.z = -0.6
+					_toes[i].rotation.z = 0.5
+					_arms[i].rotation = Vector3(1.9 if i == 0 else -1.9, 0, 0.2)
+					_elbows[i].rotation.z = 0.5
+				_body.position.y = -0.46
+				spine.rotation.z = 0.2
+				_head.rotation.z = 0.45
+		_: # صباعين للسما
+			for i in 2:
+				_arms[i].rotation = Vector3(0.25 if i == 0 else -0.25, 0, 2.8)
+				_elbows[i].rotation.z = 0.15
+				_hands[i].rotation.z = -0.3
+			_head.rotation.z = 0.5
 
 func kick() -> void:
 	_kick = KICK
@@ -566,7 +628,7 @@ func idle(time: float, talk: bool) -> void:
 	_arms[1].rotation.z = 0.35 + (maxf(0.0, sin(time * 3.0)) * 0.35 if talk else 0.0)
 
 func _joints() -> Array:
-	return _legs + _knees + _feet + _arms + _elbows + [_chest.get_parent(), _head, _body]
+	return _legs + _knees + _feet + _arms + _elbows + _hands + _toes + [_chest.get_parent(), _neck, _head, _body]
 
 ## حركة بشرية: خطوة بكعب ومشط، وسط وكتف عكس بعض، وكل وضع بيدخل على اللي بعده بنعومة
 func animate(delta: float) -> void:
@@ -592,6 +654,20 @@ func animate(delta: float) -> void:
 		_feet[i].rotation = Vector3(0, 0, (swing * 0.28 - lift * 0.35) * amp + 0.04)
 		_arms[i].rotation = Vector3((0.14 if i == 0 else -0.14), 0, -swing * lerpf(0.45, 0.95, run) * amp + 0.05 * breathe)
 		_elbows[i].rotation = Vector3(0, 0, 0.22 + amp * lerpf(0.35, 1.25, run) + maxf(0.0, -swing) * 0.35 * amp)
+		_hands[i].rotation = Vector3(0, 0, 0.12 - swing * 0.22 * amp + 0.06 * sin(_t * 0.7 + i) * (1.0 - amp))
+		_toes[i].rotation = Vector3(0, 0, maxf(0.0, -swing) * maxf(0.0, -cos(ph) + 0.4) * 0.55 * amp) # دفعة المشط
+	# لو بيرجع بضهره أو بيتحرك بالجنب: الخطوة بتتعكس أو الرجل بتفتح
+	if speed > 0.4:
+		var go := vel / speed
+		var fwd := go.dot(facing)
+		var lat := go.dot(Vector3(-facing.z, 0, facing.x))
+		for i in 2:
+			_legs[i].rotation.z *= clampf(fwd, -0.65, 1.0) if absf(fwd) > 0.25 else 0.25
+			_legs[i].rotation.x = -lat * maxf(0.0, sin(_t + PI * i)) * 0.45 * amp + (-0.06 if i == 0 else 0.06) * absf(lat)
+			if fwd < -0.25:
+				_arms[i].rotation.x += (0.25 if i == 0 else -0.25) * amp
+		if fwd < -0.25:
+			_lean = minf(_lean, -0.04)
 	spine.rotation = Vector3(0, sin(_t) * 0.16 * amp, -(0.05 + 0.13 * run) * amp - _lean + 0.012 * breathe)
 	_head.rotation = Vector3(0, -sin(_t) * 0.12 * amp + sin(_t * 0.23) * 0.2 * (1.0 - amp), (0.05 + 0.08 * run) * amp)
 	_body.rotation = Vector3(0, -sin(_t) * 0.07 * amp, -_lean * 0.5)
@@ -620,15 +696,30 @@ func animate(delta: float) -> void:
 		_arms[0].rotation = Vector3(0.9, 0, 0.3)
 		_arms[1].rotation = Vector3(-0.5, 0, -0.5)
 		quick = 32.0
-	if cheer > 0.0: # احتفال
+	if still > 0.6 and energy < 45.0 and not keeper and pose_t <= 0.0 and cheer <= 0.0: # تعبان: إيديه على ركبه
+		spine.rotation.z = -0.55 + 0.05 * sin(_t * 2.6)
+		_head.rotation.z = 0.25
+		for i in 2:
+			_legs[i].rotation = Vector3((-0.08 if i == 0 else 0.08), 0, 0.3)
+			_knees[i].rotation.z = -0.55
+			_feet[i].rotation.z = 0.25
+			_arms[i].rotation = Vector3(0, 0, 0.75)
+			_elbows[i].rotation.z = 0.1
+		_body.position.y = -0.07
+	if keeper and still > 0.0 and _dive <= 0.0: # الحارس مستعد
+		for i in 2:
+			_legs[i].rotation += Vector3((-0.12 if i == 0 else 0.12) * still, 0, 0.3 * still)
+			_knees[i].rotation.z -= 0.55 * still
+			_feet[i].rotation.z += 0.25 * still
+			_arms[i].rotation = Vector3((0.35 if i == 0 else -0.35) * still, 0, 0.45 * still)
+			_elbows[i].rotation.z = lerpf(_elbows[i].rotation.z, 1.1, still)
+			_hands[i].rotation.z = 0.5 * still
+		_body.position.y -= 0.09 * still
+		spine.rotation.z -= 0.18 * still
+	if cheer > 0.0: # احتفال: كل لاعب له طريقته
 		cheer -= delta
 		_t += delta * 3.0
-		_arms[0].rotation = Vector3(2.5, 0, sin(_t * 2.0) * 0.2)
-		_arms[1].rotation = Vector3(-2.5, 0, sin(_t * 2.0) * 0.2)
-		_elbows[0].rotation.z = 0.25
-		_elbows[1].rotation.z = 0.25
-		_head.rotation.z = 0.2
-		_body.position.y = absf(sin(_t * 2.2)) * 0.28
+		_celebration(spine, speed)
 	rotation.y = lerp_angle(rotation.y, atan2(-facing.z, facing.x), minf(1.0, delta * 10.0))
 	if hold_up > 0.0:
 		hold_up -= delta
@@ -643,7 +734,12 @@ func animate(delta: float) -> void:
 		_jump -= delta
 		var up := sin(clampf(1.0 - _jump / 0.55, 0.0, 1.0) * PI)
 		_body.position.y = up * 0.55
+		var nod := sin(clampf((0.55 - _jump) / 0.55 * 1.6 - 0.4, 0.0, 1.0) * PI) # ضربة الراس
+		_head.rotation.z = 0.25 * up - 0.7 * nod
+		spine.rotation.z = 0.2 * up - 0.45 * nod
 		for i in 2:
+			_hands[i].rotation.z = 0.35 * up
+			_toes[i].rotation.z = -0.3 * up
 			_knees[i].rotation.z = -0.9 * up
 			_feet[i].rotation.z = -0.6 * up
 			_arms[i].rotation.z = 1.2 * up
@@ -676,6 +772,8 @@ func animate(delta: float) -> void:
 			_elbows[i].rotation.z = 0.1
 	if pose_t > 0.0:
 		_pose(delta)
+	_neck.rotation = _head.rotation * 0.4 # الرقبة بتشارك الراس في اللفة
+	_head.rotation *= 0.6
 	var mix := 1.0 - exp(-quick * delta)
 	for i in joints.size():
 		var j: Node3D = joints[i]

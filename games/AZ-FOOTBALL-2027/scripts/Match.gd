@@ -105,10 +105,12 @@ var pad: Control
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	Music.play()
 	Voice.stop()
 
 func _ready() -> void:
 	Engine.max_fps = 60
+	Music.stop()
 	if not cfg.get("auto", false) and not cfg.has("net") and not cfg.get("drill", false):
 		Engine.time_scale = float(Game.settings.get("speed", 1.0))
 	weather = cfg.get("weather", randi() % 4)
@@ -344,6 +346,8 @@ func _celebrate(delta: float) -> void:
 			p.facing = p.vel.normalized()
 		elif is_instance_valid(scorer) and p.side == scorer.side:
 			p.cheer = 0.2
+		if is_instance_valid(scorer) and p.side != scorer.side and p.vel.length() < 0.5:
+			p.act("despair", 0.2)
 		p.animate(delta)
 	if is_instance_valid(scorer):
 		cam.fov = 24.0
@@ -388,8 +392,8 @@ func _build_world() -> void:
 	sun.light_color = Color("#fff3df")
 	sun.shadow_enabled = int(Game.settings.quality) > 0
 	sun.shadow_opacity = 0.75
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 80.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if int(Game.settings.quality) > 1 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 80.0 if int(Game.settings.quality) > 1 else 55.0
 	add_child(sun)
 	var fill := DirectionalLight3D.new() # نور تعبئة من الناحية التانية
 	fill.rotation_degrees = Vector3(-28, -140, 0)
@@ -497,6 +501,12 @@ const KITS := {"Barcelona": ["#a50044", "#1746a2", 1], "Juventus": ["#f4f4f4", "
 	"Sunderland": ["#eb172b", "#f4f4f4", 1], "Real Sociedad": ["#0067b1", "#f4f4f4", 1], "Monaco": ["#e63031", "#f4f4f4", 4], "الزمالك": ["#f4f4f4", "#c8102e", 3]}
 
 func kit_for(n: String) -> Array:
+	for k in ["الأرجنتين", "الزمالك", "Monaco"]: # أطقم ليها نقشة خاصة
+		if k in n:
+			return KITS[k]
+	var real := Colors.find(n)
+	if not real.is_empty():
+		return real
 	for k in KITS:
 		if k in n:
 			return KITS[k]
@@ -539,7 +549,8 @@ func _build_teams() -> void:
 			if side == 1 and clash and not p.keeper:
 				kit = alt
 				pat = 0
-			p.build(kit, Color("#17181c") if kit.get_luminance() > 0.5 else Color("#f2f2f2"), false, second, pat)
+			var changed: bool = p.keeper or (side == 1 and clash)
+			p.build(kit, Colors.shorts_for("" if changed else str(t.name), kit), false, second, pat)
 			p.home = spots[i] * Vector3(1.0 if side == 0 else -1.0, 1, 1)
 			var ink := Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE
 			p.shirt_name(p.data.name, ink)
@@ -703,7 +714,12 @@ func _step(delta: float) -> void:
 		p.position += p.vel * delta
 		p.position.x = clampf(p.position.x, -HL - 1, HL + 1)
 		p.position.z = clampf(p.position.z, -HW - 1, HW + 1)
-		if p.vel.length() > 0.5:
+		var to_ball := ball.position - p.position
+		to_ball.y = 0.0
+		# اللي مش معاه الكرة ومش بيجري جامد بيفضل باصص عليها (يرجع بضهره ويتحرك بالجنب)
+		if p != active and p != active2 and p != owner_p and not p.busy() and p.vel.length() < 3.8 and to_ball.length() > 0.8:
+			p.facing = to_ball.normalized()
+		elif p.vel.length() > 0.5:
 			p.facing = p.vel.normalized()
 		p.animate(delta)
 	_separate()
@@ -1740,6 +1756,9 @@ func ratings() -> Array:
 
 ## شاشة التقرير، وبعدها نرجع للمسيرة
 func _show_report(final_score: Array, simulated: bool) -> void:
+	Music.play()
+	if sounds.has("crowd"):
+		sounds.crowd.stop()
 	if net and net.host and not net.ended:
 		net.report()
 		net.ended = true

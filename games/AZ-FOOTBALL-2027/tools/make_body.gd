@@ -33,7 +33,7 @@ func _init() -> void:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		mesh.set_meta("joints", v.joints)
 		ResourceSaver.save(mesh, "res://models/body_%d.res" % k, ResourceSaver.FLAG_COMPRESS)
-		var neck := Vector3(v.joints.neck[0], v.joints.neck[1], v.joints.neck[2])
+		var neck := Vector3(v.joints.head[0], v.joints.head[1], v.joints.head[2])
 		for s in v.hair.styles.size():
 			var h: Array = v.hair.styles[s]
 			var st := SurfaceTool.new()

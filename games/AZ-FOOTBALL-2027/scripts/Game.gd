@@ -20,7 +20,7 @@ const YOUTH_L := ["Junior", "Silva", "Martin", "Hassan", "Costa", "Rossi", "Webe
 var world: Dictionary
 var career := {}
 var settings := {"btn": 1.0, "quality": 2, "vibrate": true, "voice": true, "level": 0,
-	"vol_voice": 90, "vol_crowd": 70, "vol_sfx": 90, "voice_pick": "", "speed": 1.0}
+	"vol_music": 60, "perf": 0, "vol_voice": 90, "vol_crowd": 70, "vol_sfx": 90, "voice_pick": "", "speed": 1.0}
 const SETTINGS := "user://settings.cfg"
 
 func save_settings() -> void:
@@ -32,6 +32,7 @@ var world_of_career := false # العالم الحالي متعدل بصعود �
 
 func reset_world() -> void:
 	world = base_world.duplicate(true)
+	Colors.apply(world)
 	world_of_career = false
 
 ## يطبق صعود وهبوط المسيرة المحفوظة على نسخة نضيفة من العالم
@@ -189,14 +190,19 @@ func _ready() -> void:
 		var d = FileAccess.open(SETTINGS, FileAccess.READ).get_var()
 		if d is Dictionary:
 			settings.merge(d, true)
+	if int(settings.perf) < 1: # الأجهزة كانت بتعلّق على العالي: نبدأ بالمتوسط
+		settings.perf = 1
+		settings.quality = mini(int(settings.quality), 1)
 	apply_quality()
+	Music.play()
 
 ## خفيف / متوسط / عالي: تنعيم الحواف ودقة الرسم
 func apply_quality() -> void:
 	var q := int(settings.quality)
 	var root := get_tree().root
 	root.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
-	root.scaling_3d_scale = 0.75 if q == 0 else 1.0
+	root.scaling_3d_scale = [0.65, 0.8, 1.0][q]
+	RenderingServer.directional_shadow_atlas_set_size([512, 1024, 2048][q], true)
 
 func pick(a: Array):
 	return a[randi() % a.size()]
@@ -1043,17 +1049,9 @@ func next_season() -> void:
 		add_title("league")
 		news("أبطال الدوري! 🏆")
 	career.injury = 0
+	career.gala = Awards.compute(rank)
+	Awards.grant()
 	if career.role == "player":
-		var g: int = career.season_goals
-		if g >= 20:
-			award("الحذاء الذهبي (%d هدف)" % g, 100, 12)
-			add_title("boot")
-		if me().rating >= 85 and g >= 20:
-			award("الكرة الذهبية", 400, 30)
-			add_title("ball")
-		if me().age <= 21 and me().apps >= 20:
-			award("أفضل لاعب شاب", 60, 8)
-			add_title("young")
 		career.season_goals = 0
 		if not career.loan_from.is_empty():
 			join_club(career.loan_from[0], career.loan_from[1])

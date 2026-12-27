@@ -20,13 +20,16 @@ def bone_of(n):
     s=1 if n.endswith('.R') else 0; b=n.split('.')[0]
     if b in('root','pelvis','spine05'): return 0
     if b.startswith('spine') or b in('clavicle','shoulder01','breast','neck01'): return 1
+    if b.startswith('neck'): return 13
     if b.startswith('upperleg'): return 3+s
     if b.startswith('lowerleg'): return 5+s
-    if b.startswith('foot') or b.startswith('toe'): return 7+s
+    if b.startswith('foot'): return 7+s
+    if b.startswith('toe'): return 16+s
     if b.startswith('upperarm'): return 9+s
-    if b.startswith('lowerarm') or b.startswith('wrist') or b.startswith('finger') or b.startswith('metacarpal'): return 11+s
+    if b.startswith('lowerarm'): return 11+s
+    if b.startswith('wrist') or b.startswith('finger') or b.startswith('metacarpal'): return 14+s
     return 2
-WT=np.zeros((N,13))
+WT=np.zeros((N,18))
 for n,lst in W.items():
     for i,w in lst: WT[i,bone_of(n)]+=w
 for i,_ in [(i,0) for t in eyes for i in t]: WT[i]=0; WT[i,2]=1
@@ -49,18 +52,20 @@ def variant(eth):
     lo=P[used][:,1].min(); hi=P[used][:,1].max(); k=1.80/(hi-lo)
     conv=lambda p: np.stack([p[...,2]*k,(p[...,1]-lo)*k,-p[...,0]*k],-1)
     Q=conv(P)
-    J={n:conv(joint(P,n)) for n in ['upperarm01.L','upperarm01.R','lowerarm01.L','lowerarm01.R','wrist.L','wrist.R','upperleg01.L','upperleg01.R','lowerleg01.L','lowerleg01.R','foot.L','foot.R','neck01','spine04','oris01','eye.R','head']}
+    J={n:conv(joint(P,n)) for n in ['upperarm01.L','upperarm01.R','lowerarm01.L','lowerarm01.R','wrist.L','wrist.R','upperleg01.L','upperleg01.R','lowerleg01.L','lowerleg01.R','foot.L','foot.R','neck01','spine04','oris01','eye.R','head','toe2-1.L','toe2-1.R']}
     down=np.array([0,-1.0,0])
     for s,suf in [(0,'.L'),(1,'.R')]:
-        for chain,bones in [(('upperarm01','lowerarm01','wrist'),(9+s,11+s)),(('upperleg01','lowerleg01','foot'),(3+s,5+s,7+s))]:
+        for chain,bones in [(('upperarm01','lowerarm01','wrist'),(9+s,11+s,14+s)),(('upperleg01','lowerleg01','foot'),(3+s,5+s,7+s,16+s))]:
             a,b,c=[n+suf for n in chain]
             R1=rot_between(J[b]-J[a],down); w=WT[:,list(bones)].sum(1)[:,None]
             pivot=J[a].copy()
             Q=Q+w*((Q-pivot)@R1.T+pivot-Q)
             J[b]=R1@(J[b]-pivot)+pivot; J[c]=R1@(J[c]-pivot)+pivot
+            if chain[0]=='upperleg01': J['toe2-1'+suf]=R1@(J['toe2-1'+suf]-pivot)+pivot
             R2=rot_between(J[c]-J[b],down); w2=WT[:,list(bones[1:])].sum(1)[:,None]
             pv=J[b].copy()
             Q=Q+w2*((Q-pv)@R2.T+pv-Q); J[c]=R2@(J[c]-pv)+pv
+            if chain[0]=='upperleg01': J['toe2-1'+suf]=R2@(J['toe2-1'+suf]-pv)+pv
     return Q,J
 ETH=['caucasian-male-young.target','african-male-young.target','asian-male-young.target']
 VAR=[variant(e) for e in ETH]
@@ -91,7 +96,7 @@ def decimate(T,P,target_n):
         x,y,z=P[i]; w=1.0
         if WT[i,2]>0.5: w=3.0
         if WT[i,2]>0.5 and x>0.06: w=9.0
-        if WT[i,11]+WT[i,12]>0.6 and y<0.9: w=1.3
+        if WT[i,14]+WT[i,15]>0.6 and y<0.9: w=1.3
         imp[i]=w
     def cost(u,v):
         h=np.append(P[v],1); return (h@(Q[u]+Q[v])@h)*imp[u]+np.sum((P[u]-P[v])**2)*2e-5*imp[u]
@@ -143,7 +148,7 @@ out={'variants':[]}
 for P,J in VAR:
     n=normals(P,allT)
     x,y,z=P[:,0],P[:,1],P[:,2]
-    arm=WT[:,9:13].sum(1); leg=WT[:,3:9].sum(1); head=WT[:,2]; torso=WT[:,0]+WT[:,1]
+    arm=WT[:,9:13].sum(1)+WT[:,14]+WT[:,15]; leg=WT[:,3:9].sum(1)+WT[:,16]+WT[:,17]; head=WT[:,2]; torso=WT[:,0]+WT[:,1]
     sh_y=J['upperarm01.R'][1]; t=sh_y-y
     off=np.zeros(N)
     off+=torso*(0.012+0.006*ramp(1.25-y,0,0.2))*ramp(1.52-y,0,0.04)          # الفانلة
@@ -159,11 +164,12 @@ for P,J in VAR:
     def jl(k): return [round(float(v),4) for v in J[k]]
     back=lambda yy: float(Pn[A][(np.abs(Pn[A][:,1]-yy)<0.04)&(np.abs(Pn[A][:,2])<0.06)&(torso[A]>0.5)][:,0].min())
     front=lambda yy: float(Pn[A][(np.abs(Pn[A][:,1]-yy)<0.04)&(np.abs(Pn[A][:,2])<0.04)&(torso[A]>0.5)][:,0].max())
-    hands=WT[A][:,11:13].sum(1)>0.5
+    hands=WT[A][:,14:16].sum(1)>0.5
     out['variants'].append({
      'pos':np.round(Pn[A],4).ravel().tolist(),'nrm':np.round(nn[A],3).ravel().tolist(),
      'joints':{'spine':float(J['spine04'][1]) if 0.9<J['spine04'][1]<1.15 else 1.02,'neck':jl('neck01'),'hip':jl('upperleg01.R'),'knee':jl('lowerleg01.R'),'ankle':jl('foot.R'),
        'shoulder':jl('upperarm01.R'),'elbow':jl('lowerarm01.R'),'wrist':jl('wrist.R'),'mouth':jl('oris01'),'eye':jl('eye.R'),
+       'head':jl('head'),'toe':jl('toe2-1.R'),
        'back':back(1.3),'back_hi':back(1.42),'front':front(1.34)},
      'top':float(Pn[A][:,1].max())})
     # الشعر: قشرة فوق الفروة
@@ -195,6 +201,6 @@ order=np.argsort(-WT[A],axis=1)[:,:4]
 wv=np.take_along_axis(WT[A],order,1); wv/=wv.sum(1)[:,None]
 out['tris']=[remap[i] for t in allT for i in t]
 out['bones']=order.ravel().tolist(); out['weights']=np.round(wv,4).ravel().tolist()
-out['mask']=np.round(np.stack([WT[A][:,9:13].sum(1),WT[A][:,3:9].sum(1),WT[A][:,2],isEye[A]],1),3).ravel().tolist()
+out['mask']=np.round(np.stack([WT[A][:,9:13].sum(1)+WT[A][:,14]+WT[A][:,15],WT[A][:,3:9].sum(1)+WT[A][:,16]+WT[A][:,17],WT[A][:,2]+WT[A][:,13],isEye[A]],1),3).ravel().tolist()
 json.dump(out,open(OUT,'w'),separators=(',',':'))
 j=out['variants'][0]['joints'];print(len(idx),'verts',{k:j[k] for k in j}, out['variants'][0]['top'])

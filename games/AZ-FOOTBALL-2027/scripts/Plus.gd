@@ -185,7 +185,20 @@ static func make_free(n: int) -> Array:
 	return out
 
 ## كل اللاعبين: أندية + أحرار. status = club / loan / free
+static var _cache: Array = []
+static var _cache_key := ""
+
+## القايمة كبيرة (آلاف اللاعيبة): بنبنيها مرة ونعيدها لحد ما حاجة تتغير
 static func pool() -> Array:
+	var c: Dictionary = Game.career
+	var key := str([Game.world.leagues.size(), c.league, c.club, c.season,
+		c.squad.map(func(p): return p.name), c.gone, c.loaned.size(), c.free.size()])
+	if key != _cache_key:
+		_cache = _build_pool()
+		_cache_key = key
+	return _cache.duplicate()
+
+static func _build_pool() -> Array:
 	var c: Dictionary = Game.career
 	var skip := {}
 	for p in c.squad:

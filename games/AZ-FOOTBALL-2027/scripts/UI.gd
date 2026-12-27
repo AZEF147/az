@@ -38,6 +38,7 @@ func _sb(bg: Color, border: Color, left := 0) -> StyleBoxFlat:
 	return sb
 
 func _ready() -> void:
+	get_tree().quit_on_go_back = false
 	theme.default_font = load("res://fonts/ui.tres")
 	theme.default_font_size = 22
 	theme.set_stylebox("normal", "Button", _sb(NAVY, EDGE))
@@ -51,6 +52,69 @@ func _ready() -> void:
 	if "--shots" in OS.get_cmdline_user_args():
 		add_child(load("res://scripts/Shots.gd").new())
 	title_screen()
+
+var at_hub := false
+var _ask: CanvasLayer
+
+## زرار الرجوع أو سحبة جنب الشاشة: يرجع خطوة، وما يقفلش اللعبة من غير ما يسأل
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		go_back()
+
+func go_back() -> void:
+	if is_instance_valid(_ask):
+		_close_ask()
+		return
+	if layer == null or not is_instance_valid(layer): # جوه الماتش
+		if is_instance_valid(match_node) and not match_node.done:
+			ask("الماتش شغال", "كمّل اللعب", "خلّص الماتش بالمحاكاة", func(): match_node._skip())
+		return
+	var backs := layer.find_children("*", "Button", true, false).filter(func(b): return "رجوع" in b.text and b.is_visible_in_tree() and not b.disabled)
+	if not backs.is_empty():
+		backs[-1].pressed.emit()
+	elif in_career and not at_hub:
+		hub()
+	elif in_career:
+		main_menu()
+	elif layer.find_children("*", "TextureRect", true, false).any(func(t): return t.texture and t.texture.resource_path == "res://art/logo.png"):
+		ask("تخرج من اللعبة؟", "لأ، كمّل", "اخرج", func():
+			Game.save_settings()
+			get_tree().quit())
+	else:
+		main_menu()
+
+## سؤال صغير فوق الشاشة
+func ask(title: String, stay: String, leave: String, on_leave: Callable) -> void:
+	_ask = CanvasLayer.new()
+	_ask.layer = 50
+	_ask.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_ask)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.72)
+	shade.theme = theme
+	_ask.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var mid := CenterContainer.new()
+	shade.add_child(mid)
+	mid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size.x = 460
+	v.add_theme_constant_override("separation", 14)
+	mid.add_child(v)
+	label(v, title, 30)
+	primary(button(stay, _close_ask, v))
+	button(leave, func():
+		_close_ask()
+		on_leave.call(), v)
+	if is_instance_valid(match_node) and not match_node.net:
+		match_node.process_mode = Node.PROCESS_MODE_DISABLED
+
+func _close_ask() -> void:
+	if is_instance_valid(match_node):
+		match_node.process_mode = Node.PROCESS_MODE_INHERIT
+	if is_instance_valid(_ask):
+		_ask.queue_free()
+	_ask = null
 
 ## زر رئيسي بارز
 func primary(b: Button, col := ACCENT) -> Button:
@@ -69,6 +133,7 @@ func _clear() -> void:
 		layer.queue_free()
 	layer = CanvasLayer.new()
 	add_child(layer)
+	at_hub = false
 	scene3d = null
 	tab_i = -1
 
@@ -645,6 +710,7 @@ func hub() -> void:
 	in_career = true
 	Dash.home(self)
 	tabs(0)
+	at_hub = true
 
 func mini_table(parent: Node) -> void:
 	var v := card(parent)
@@ -750,6 +816,7 @@ func my_page() -> void:
 		_big(g, "البروفايل والألقاب", func(): Profile.show(self))
 		_big(g, "موبايلي", phone)
 		_big(g, "قائمة الفريق وكروت اللعيبة", func(): Career.squad_page(self))
+		_big(g, "حفلة الجوايز", func(): Awards.gala(self))
 		if Game.me().age >= 30:
 			_big(g, "اعتزل وابقى مدرب", func(): Career.retire_page(self))
 	else:
@@ -761,6 +828,7 @@ func my_page() -> void:
 		_big(g, "عروض التدريب (%d)" % c.get("job_offers", []).size(), func(): Jobs.page(self))
 		_big(g, "المالية", finances)
 		_big(g, "قائمة الفريق والأكاديمية", func(): Career.squad_page(self))
+		_big(g, "حفلة الجوايز", func(): Awards.gala(self))
 		_big(g, "نادي ملكك" if Game.is_owner() else "اشتري النادي", func(): Career.club_page(self))
 		_big(g, "سجلي وألقابي", func(): Profile.show(self))
 	_big(g, "خروج للقائمة", main_menu)
@@ -1303,7 +1371,7 @@ func season_report() -> void:
 	primary(button("استلم النقاط ووزعها", func():
 		Plus.claim()
 		Game.next_season()
-		training()))
+		Awards.gala(self, 0, training)))
 
 func activities() -> void:
 	screen("نشاط الأسبوع", "اختار حاجة واحدة قبل المباراة", Game.my_club())

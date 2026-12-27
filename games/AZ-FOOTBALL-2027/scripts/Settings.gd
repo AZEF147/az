@@ -10,6 +10,7 @@ const PRIVACY := [
 	["لما تلعب أونلاين", "لو رفعت نتيجتك، اسمك في اللعبة وناديك ونقطك بيظهروا للاعبين. ولو حفظت نسخة أونلاين بتتخزن عندنا بكود خاص بيك. اللعب مع صاحبك محتاج إنترنت، وعنوان اتصالك بيوصل لمزود الخدمة عشان اللعب يشتغل."],
 	["الإعلانات", "مفيش إعلانات ولا تتبع في النسخة دي."],
 	["مسح بياناتك", "امسح التطبيق، ولو عايز نمسح اللي رفعته كلم Az future studio."]]
+const PRIVACY_URL := "https://github.com/AZEF147/az/blob/az-football-stage1/games/AZ-FOOTBALL-2027/PRIVACY.md"
 const GUIDE := [
 	["مسيرة لاعب", "تبدأ عندك 17 سنة في أكاديمية، تعمل اختبار وييجيلك عروض. اتمرن، اقنع المدرب، اختار وكيلك، وانقل لأندية أكبر لحد المنتخب والألقاب."],
 	["مسيرة مدير فني", "اختار نادي، ظبط التشكيلة والخطة، بيع واشتري، جدد العقود، صعّد من الأكاديمية، ولو نجحت هتجيلك عروض وتقدر تشتري النادي."],
@@ -21,6 +22,12 @@ const GUIDE := [
 
 static func page(ui) -> void:
 	ui.screen("الإعدادات")
+	var back := func():
+		if ui.in_career:
+			ui.hub()
+		else:
+			ui.main_menu()
+	ui.button("‹ رجوع", back, ui.box)
 	var v: VBoxContainer = ui.card(ui.box)
 	_choice(ui, v, "مستوى اللعب", ["سهل", "عادي", "صعب"][int(Game.settings.level)], func():
 		Game.settings.level = (int(Game.settings.level) + 1) % 3)
@@ -29,6 +36,7 @@ static func page(ui) -> void:
 	_choice(ui, snd, "التعليق الصوتي", "شغال" if Game.settings.voice else "مقفول", func():
 		Game.settings.voice = not Game.settings.voice
 		Voice.speak("أهلاً بيكم في إيه زد فوتبول", true))
+	_slider(ui, snd, "صوت الأغنية", "vol_music")
 	_slider(ui, snd, "صوت المعلق", "vol_voice")
 	_slider(ui, snd, "صوت الجمهور", "vol_crowd")
 	_slider(ui, snd, "صوت المؤثرات", "vol_sfx")
@@ -50,7 +58,10 @@ static func page(ui) -> void:
 	ui.button("ازاي تلعب وأطوار اللعبة", func(): guide(ui), ui.box)
 	ui.button("سياسة الخصوصية", func(): privacy(ui), ui.box)
 	ui.button("عن اللعبة", func(): about(ui), ui.box)
-	ui.button("رجوع", ui.main_menu)
+	ui.button("رجوع", back)
+	ui.button("خروج من اللعبة", func(): ui.ask("تخرج من اللعبة؟", "لأ، كمّل", "اخرج", func():
+		Game.save_settings()
+		ui.get_tree().quit()), ui.box)
 
 static func _slider(ui, parent: Node, title: String, key: String) -> void:
 	var row: HBoxContainer = ui.hbox(parent)
@@ -65,7 +76,8 @@ static func _slider(ui, parent: Node, title: String, key: String) -> void:
 	bar.custom_minimum_size.y = 44
 	bar.value_changed.connect(func(value):
 		Game.settings[key] = int(value)
-		Game.save_settings())
+		Game.save_settings()
+		Music.refresh())
 	row.add_child(bar)
 
 static func _choice(ui, parent: Node, title: String, value: String, change: Callable) -> void:
@@ -79,11 +91,19 @@ static func _choice(ui, parent: Node, title: String, value: String, change: Call
 
 static func privacy(ui) -> void:
 	ui.screen("سياسة الخصوصية", "AZ FOOTBALL 2027  •  آخر تحديث 27 ديسمبر 2026")
+	ui.button("‹ رجوع", func(): page(ui), ui.box)
 	_parts(ui, PRIVACY)
+	var link: VBoxContainer = ui.card(ui.box)
+	ui.label(link, "رابط سياسة الخصوصية", 22, ui.GOLD)
+	ui.label(link, PRIVACY_URL, 15, ui.MUTED)
+	var row: HBoxContainer = ui.hbox(link)
+	ui.button("افتح الرابط", func(): OS.shell_open(PRIVACY_URL), row)
+	ui.button("انسخ الرابط", func(): DisplayServer.clipboard_set(PRIVACY_URL), row)
 	ui.button("رجوع", func(): page(ui))
 
 static func guide(ui) -> void:
 	ui.screen("ازاي تلعب", "أطوار اللعبة والتحكم")
+	ui.button("‹ رجوع", func(): page(ui), ui.box)
 	_parts(ui, GUIDE)
 	ui.button("رجوع", func(): page(ui))
 
@@ -95,6 +115,7 @@ static func _parts(ui, list: Array) -> void:
 
 static func about(ui) -> void:
 	ui.screen("عن اللعبة")
+	ui.button("‹ رجوع", func(): page(ui), ui.box)
 	var logo := TextureRect.new()
 	logo.texture = load("res://art/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -400,6 +400,10 @@ func run() -> void:
 		var tier_was: String = Game.league().id
 		Game.next_season()
 		print("SEASON ", tier_was, " -> ", Game.league().id, " ", Game.my_club().name, " clubs=", Game.world.leagues.map(func(l): return l.clubs.size()).reduce(func(a, b): return a + b), " owner=", Game.is_owner())
+		if not Game.career.get("gala", []).is_empty():
+			Awards.gala(ui, 0)
+			await snap("v15_gala")
+			print("GALA ", Game.career.gala.map(func(a): return [a.title, a.top[0].name if a.top else "-"]))
 	var bad: Array = Game.world.leagues.filter(func(l): return l.clubs.size() % 2 != 0).map(func(l): return l.id)
 	print("ODD ", bad)
 	Game.load_career()

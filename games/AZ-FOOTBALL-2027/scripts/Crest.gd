@@ -18,6 +18,9 @@ func _draw() -> void:
 	var s := minf(size.x, size.y)
 	var h := team_name.hash()
 	var second := Color("#ffffff") if color.get_luminance() < 0.55 else Color("#14213d")
+	var real := Colors.find(team_name)
+	if not real.is_empty():
+		second = Color(real[1])
 	var shapes := [
 		[Vector2(.1, .06), Vector2(.9, .06), Vector2(.9, .58), Vector2(.5, .97), Vector2(.1, .58)],
 		[Vector2(.5, .02), Vector2(.92, .2), Vector2(.86, .7), Vector2(.5, .98), Vector2(.14, .7), Vector2(.08, .2)],
@@ -26,7 +29,10 @@ func _draw() -> void:
 	for p in shapes[h % 3]:
 		pts.append(p * s)
 	draw_colored_polygon(pts, color)
-	match (h / 3) % 4:
+	match [4, 0, 2][int(real[2])] if not real.is_empty() else (h / 3) % 4:
+		4:
+			draw_circle(Vector2(.5, .46) * s, .3 * s, second)
+			draw_circle(Vector2(.5, .46) * s, .24 * s, color)
 		0:
 			for x in [.3, .6]:
 				draw_rect(Rect2(x * s, .2 * s, .12 * s, .55 * s), second)
@@ -38,6 +44,10 @@ func _draw() -> void:
 			draw_circle(Vector2(.5, .46) * s, .28 * s, second)
 	pts.append(pts[0])
 	draw_polyline(pts, Color("#e9c46a"), maxf(2.0, s * .045), true)
+	var inner := PackedVector2Array()
+	for p in pts: # إطار داخلي زي الشعارات الحقيقية
+		inner.append(p.lerp(Vector2(.5, .5) * s, 0.1))
+	draw_polyline(inner, Color(second, 0.85), maxf(1.0, s * .018), true)
 
 func _ready() -> void:
 	var words := team_name.split(" ", false)

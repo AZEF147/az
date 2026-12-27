@@ -22,12 +22,12 @@ func buttons() -> Dictionary:
 	# قوس حوالين الإبهام اليمين
 	var sc: float = Game.settings.btn
 	var at := func(x: float, y: float) -> Vector2: return s + Vector2(x, y) * sc
-	var all := {"shoot": [at.call(-122, -226), 76.0 * sc, "زحلقة" if defending else "تسديد", Color("#ff5c8a")],
-		"pass": [at.call(-244, -92), 72.0 * sc, "ضغط" if defending else "تمرير", Color("#4cc9ff")],
-		"through": [at.call(-282, -244), 54.0 * sc, "بينية", Color("#3ee6a0")],
-		"lob": [at.call(-98, -376), 54.0 * sc, "عرضية", Color("#ffb13d")],
-		"sprint": [at.call(-86, -82), 58.0 * sc, "جري", Color("#ffffff")],
-		"r2": [at.call(-246, -370), 46.0 * sc, "مهارة", Color("#c39bff")]}
+	var all := {"shoot": [at.call(-122, -226), 76.0 * sc, "زحلقة" if defending else "تسديد", Color("#ff3b5c")],
+		"pass": [at.call(-244, -92), 72.0 * sc, "ضغط" if defending else "تمرير", Color("#1e90ff")],
+		"through": [at.call(-282, -244), 54.0 * sc, "بينية", Color("#12b76a")],
+		"lob": [at.call(-98, -376), 54.0 * sc, "عرضية", Color("#ff9500")],
+		"sprint": [at.call(-86, -82), 58.0 * sc, "جري", Color("#00b8d4")],
+		"r2": [at.call(-246, -370), 46.0 * sc, "مهارة", Color("#8b5cf6")]}
 	for k in off_keys:
 		all.erase(k)
 	return all
@@ -35,12 +35,11 @@ func buttons() -> Dictionary:
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
-			for k in buttons():
-				var b: Array = buttons()[k]
-				if e.position.distance_to(b[0]) < b[1] * 1.1:
-					touches[e.index] = k
-					_press(k)
-					return
+			var near := _near(e.position, 1.3)
+			if near:
+				touches[e.index] = near
+				_press(near)
+				return
 			if e.position.x < size.x * 0.45 and e.position.y > 130:
 				stick_id = e.index
 				stick_origin = e.position
@@ -52,13 +51,34 @@ func _input(e: InputEvent) -> void:
 				_release_shot()
 			touches.erase(e.index)
 	elif e is InputEventScreenDrag and e.index == stick_id:
-		stick_vec = ((e.position - stick_origin) / 80.0).limit_length(1.0)
+		var pull: Vector2 = e.position - stick_origin
+		if pull.length() > 95.0:
+			stick_origin = e.position - pull.normalized() * 95.0
+		stick_vec = ((e.position - stick_origin) / 70.0).limit_length(1.0)
+	elif e is InputEventScreenDrag and touches.has(e.index):
+		# سحب الصباع من زرار للجري أو العكس من غير ما ترفعه
+		var to := _near(e.position, 1.0)
+		if to and to != touches[e.index] and (to == "sprint" or touches[e.index] == "sprint"):
+			touches[e.index] = to
+			_press(to)
 	elif e is InputEventKey and not e.echo:
 		var k: String = {KEY_X: "pass", KEY_C: "shoot", KEY_Z: "through", KEY_V: "lob", KEY_E: "r2"}.get(e.keycode, "")
 		if k and e.pressed:
 			_press(k)
 		elif k == "shoot":
 			_release_shot()
+
+## أقرب زرار للمسة
+func _near(at: Vector2, reach: float) -> String:
+	var found := ""
+	var best := reach
+	var all := buttons()
+	for k in all:
+		var d: float = at.distance_to(all[k][0]) / all[k][1]
+		if d < best:
+			best = d
+			found = k
+	return found
 
 func _press(k: String) -> void:
 	tapped[k] = true
@@ -141,13 +161,15 @@ func _draw() -> void:
 		var on := held(key)
 		var r: float = b[1] * (0.92 if on else 1.0)
 		var o: Vector2 = b[0]
-		# زجاجي هادي، ويتلون لما تدوس
-		_ellipse(o, r, Color(col, 0.85) if on else Color(0.06, 0.07, 0.14, 0.42))
-		draw_arc(o, r - 2.0, 0, TAU, 72, Color(col, 0.9), 3.0, true)
-		draw_arc(o, r - 8.0, 0, TAU, 72, Color(1, 1, 1, 0.14), 2.0, true)
-		var fg := Color("#10122a") if on else Color.WHITE
-		_icon(key, o - Vector2(0, r * 0.2), r * 0.9, Color("#10122a") if on else col)
-		draw_string(font, o + Vector2(-r, r * 0.56), b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.32), fg)
+		# لون صريح مريح للعين، وينور لما تدوس
+		_ellipse(o + Vector2(0, 4), r, Color(0, 0, 0, 0.28))
+		_ellipse(o, r, col.lightened(0.3) if on else Color(col, 0.82))
+		draw_arc(o, r - 2.0, 0, TAU, 72, Color(1, 1, 1, 1.0 if on else 0.75), 4.0 if on else 3.0, true)
+		draw_arc(o, r - 8.0, 0, TAU, 72, Color(1, 1, 1, 0.22), 2.0, true)
+		_icon(key, o - Vector2(0, r * 0.2), r * 0.9, Color.WHITE)
+		var at := o + Vector2(-r, r * 0.56)
+		draw_string_outline(font, at, b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.34), 6, Color(0, 0, 0, 0.45))
+		draw_string(font, at, b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.34), Color.WHITE)
 	if shot_start >= 0:
 		var p := clampf((Time.get_ticks_msec() - shot_start) / 800.0, 0.0, 1.0)
 		var sb: Array = buttons().shoot
