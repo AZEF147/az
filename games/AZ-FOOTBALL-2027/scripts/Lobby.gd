@@ -32,6 +32,7 @@ static func drop(ui) -> void:
 
 static func page(ui, note := "") -> void:
 	drop(ui)
+	Game.reset_world()
 	ui.in_career = false
 	ui.screen("ماتش مع صاحبك", "كل واحد على موبايله، ومحتاجين إنترنت")
 	if note:

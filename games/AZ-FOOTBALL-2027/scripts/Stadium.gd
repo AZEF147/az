@@ -14,17 +14,20 @@ void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float stripe = step(0.5, fract((world.x + 52.5) / 15.0));
 	float band = step(0.5, fract((world.z + 34.0) / 13.6));
-	vec3 a = vec3(0.120, 0.300, 0.115);
-	vec3 b = vec3(0.095, 0.250, 0.095);
-	vec3 col = mix(a, b, stripe) * (0.96 + 0.07 * band);
+	vec3 a = vec3(0.128, 0.318, 0.112);
+	vec3 b = vec3(0.095, 0.256, 0.090);
+	vec3 col = mix(a, b, stripe) * (0.93 + 0.13 * band);
+	col *= 1.07 - 0.16 * smoothstep(15.0, 62.0, length(world.xz * vec2(0.9, 1.25))); // النور متركز في النص
 	float fine = texture(grain, world.xz * 0.23).r;
 	float wide = texture(grain, world.xz * 0.019).r;
 	col *= 0.80 + 0.32 * fine;
 	// عشب رفيع: خيوط ممدودة في اتجاه القص، بتختفي من بعيد
 	float near = 1.0 - smoothstep(25.0, 70.0, length(VERTEX));
-	float blade = texture(grain, vec2(world.x * 2.3, world.z * 0.55)).r;
+	float blade = texture(grain, vec2(world.x * 3.1, world.z * 0.6)).r;
 	float tuft = texture(grain, world.zx * vec2(1.7, 0.9) + 0.37).r;
-	col *= 1.0 + near * ((blade - 0.5) * 0.55 + (tuft - 0.5) * 0.35);
+	col *= 1.0 + near * ((blade - 0.5) * 0.7 + (tuft - 0.5) * 0.45);
+	float speck = texture(grain, world.xz * 4.7).r;
+	col *= 1.0 + near * (speck - 0.5) * 0.3;
 	col = mix(col, col * vec3(1.18, 1.08, 0.75), smoothstep(0.58, 0.85, wide) * 0.45);
 	// نجيلة متاكلة قدام المرمى ونص الملعب
 	float goal = 1.0 - smoothstep(1.5, 8.0, length(vec2((abs(world.x) - 50.5) * 1.3, world.z * 0.8)));

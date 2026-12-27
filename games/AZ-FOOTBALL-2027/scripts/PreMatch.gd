@@ -74,7 +74,7 @@ class Board extends Control:
 			draw_circle(Vector2(rx, 52), 30, Color("#c8ff2e"), true, -1.0, true)
 			_text(bold, str(avg), Vector2(rx, 52), 56, 26, Color("#0a0a14"))
 			# الملعب
-			var r := Rect2(x0, 102, w, size.y - 102 - 62)
+			var r := Rect2(x0, 102, w, size.y - 102 - 90)
 			draw_rect(r, Color("#14532d"))
 			for i in 8:
 				if i % 2 == 0:
@@ -84,6 +84,9 @@ class Board extends Control:
 			draw_arc(Vector2(r.get_center().x, r.position.y + 8), r.size.x * 0.12, 0.0, PI, 32, line, 2.0, true)
 			var by := r.end.y - 8.0
 			draw_rect(Rect2(r.get_center().x - r.size.x * 0.22, by - r.size.y * 0.16, r.size.x * 0.44, r.size.y * 0.16), line, false, 2.0)
+			var subs: Array = team.get("squad", []).slice(11, 18).map(func(p): return PreMatch.surname(p.name))
+			if not subs.is_empty():
+				_text(font, "البدلاء: " + "  •  ".join(subs), Vector2(x0 + w / 2.0, r.end.y + 16), w - 8, 15, Color("#cfd6ea"))
 			# اللاعيبة: الحارس تحت والهجوم فوق
 			var f: Array = Game.FORMATIONS.get(team.get("formation", "4-4-2"), [4, 4, 2])
 			var spots := [Vector2(0.5, 0.9)]
@@ -98,7 +101,7 @@ class Board extends Control:
 			for i in mini(spots.size(), squads[side].size()):
 				var d: Dictionary = squads[side][i]
 				var pop := clampf(t * 4.0 - i * 0.22, 0.0, 1.0)
-				if pop <= 0.0:
+				if pop <= 0.08: # صغير جداً = مضلع فاسد
 					continue
 				var at := r.position + Vector2(spots[i].x, spots[i].y) * r.size + Vector2(0, (1.0 - pop) * 24.0)
 				var shirt := Color("#c7f000") if i == 0 else col

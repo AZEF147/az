@@ -29,6 +29,7 @@ func _sb(bg: Color, border: Color, left := 0) -> StyleBoxFlat:
 	sb.border_color = border
 	sb.set_border_width_all(1)
 	sb.border_width_left = maxi(1, left)
+	sb.border_width_bottom = 4 # حافة سفلية بتدي الزرار بروز
 	sb.set_content_margin_all(12)
 	sb.shadow_color = Color(0, 0, 0, 0.28)
 	sb.shadow_size = 5
@@ -298,10 +299,28 @@ func online() -> void:
 		main_menu())
 
 func choose_league(role: String) -> void:
-	screen("اختر الدوري")
-	var g := grid(3)
-	for i in Game.world.leagues.size():
-		button(Game.world.leagues[i].name, func(): choose_club(role, i), g).custom_minimum_size.y = 80
+	Game.reset_world()
+	screen("اختر الدوري", "%d دوري بدرجاتهم" % Game.world.leagues.size())
+	var all: Array = Game.world.leagues
+	var singles := []
+	for i in all.size():
+		if all[i].has("up"):
+			continue
+		var chain := [i]
+		var id: String = all[i].id
+		for k in all.size():
+			if all[k].get("up", "") == id:
+				chain.append(k)
+				id = all[k].id
+		if chain.size() == 1:
+			singles.append(i)
+			continue
+		var g := grid(chain.size())
+		for k in chain:
+			button(all[k].name, func(): choose_club(role, k), g).custom_minimum_size.y = 68
+	var rest := grid(3)
+	for i in singles:
+		button(all[i].name, func(): choose_club(role, i), rest).custom_minimum_size.y = 68
 	button("رجوع", main_menu)
 
 func choose_club(role: String, li: int) -> void:
@@ -593,6 +612,11 @@ func interview() -> void:
 func hub() -> void:
 	in_career = true
 	var c := Game.career
+	if not Game.world_of_career:
+		Game.apply_pyramid()
+	if c.role == "player" and c.get("retire_due", false):
+		Career.retire_page(self)
+		return
 	Plus.ensure()
 	Boss.ensure()
 	if Game.season_over() and c.partied != c.season and Game.standings()[0] == int(c.club):
@@ -725,6 +749,9 @@ func my_page() -> void:
 		_big(g, "قاعدة اللاعبين", market)
 		_big(g, "البروفايل والألقاب", func(): Profile.show(self))
 		_big(g, "موبايلي", phone)
+		_big(g, "قائمة الفريق وكروت اللعيبة", func(): Career.squad_page(self))
+		if Game.me().age >= 30:
+			_big(g, "اعتزل وابقى مدرب", func(): Career.retire_page(self))
 	else:
 		_big(g, "التشكيلة والخطة", squad)
 		_big(g, "سوق الانتقالات", market)
@@ -733,6 +760,8 @@ func my_page() -> void:
 		_big(g, "طلباتي من الإدارة", requests)
 		_big(g, "عروض التدريب (%d)" % c.get("job_offers", []).size(), func(): Jobs.page(self))
 		_big(g, "المالية", finances)
+		_big(g, "قائمة الفريق والأكاديمية", func(): Career.squad_page(self))
+		_big(g, "نادي ملكك" if Game.is_owner() else "اشتري النادي", func(): Career.club_page(self))
 		_big(g, "سجلي وألقابي", func(): Profile.show(self))
 	_big(g, "خروج للقائمة", main_menu)
 	box.add_child(Carousel.make(g, Vector2(390, 260), "club_" + c.role))
@@ -1426,7 +1455,7 @@ func play_career() -> void:
 			Game.book(cards)
 		if c.role == "player":
 			Game.place_me()
-		hub())
+		Career.after_match(self, s[human], s[1 - human]))
 
 ## السوبر وبطولة الصيف: ماتشات قصيرة قبل الموسم
 func play_pre() -> void:
@@ -1450,7 +1479,7 @@ func play_cup() -> void:
 	cfg.lock = Game.career.role == "player" and Game.selection() != "out"
 	start_match(cfg, func(s, _g):
 		Game.cup_result(s[0], s[1])
-		hub())
+		Career.after_match(self, s[0], s[1]))
 
 func nation_team(n: Dictionary) -> Dictionary:
 	return {"name": n.name, "color": n.color, "squad": Game.squad_from(n.players, int(n.str))}

@@ -104,9 +104,13 @@ var marker: MeshInstance3D
 var pad: Control
 
 func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 	Voice.stop()
 
 func _ready() -> void:
+	Engine.max_fps = 60
+	if not cfg.get("auto", false) and not cfg.has("net") and not cfg.get("drill", false):
+		Engine.time_scale = float(Game.settings.get("speed", 1.0))
 	weather = cfg.get("weather", randi() % 4)
 	_build_world()
 	_build_weather(get_child(0).environment)
@@ -543,7 +547,9 @@ func _build_audio() -> void:
 		a.stream = load("res://audio/%s.wav" % n)
 		add_child(a)
 		sounds[n] = a
-	sounds.crowd.volume_db = -9.0
+		var level := float(Game.settings.get("vol_crowd" if n == "crowd" else "vol_sfx", 90)) / 100.0
+		a.volume_db = linear_to_db(maxf(level, 0.0001))
+	sounds.crowd.volume_db += -6.0
 	sounds.crowd.finished.connect(sounds.crowd.play)
 	sounds.crowd.play()
 
@@ -1226,7 +1232,8 @@ func _check_out() -> void:
 				coaches.goal(att_side)
 			_flash("%s  %d'" % [by if by else "هدف عكسي", clampi(ceili(clock), 1, 90)], Color(cfg.teams[att_side].color), "goal", 6.0)
 			_confetti(Vector3(HL * s, 1.0, 0), Color(cfg.teams[att_side].color))
-			say("جووووول! %s يهز الشباك في الدقيقة %d" % [scorer.data.name, int(clock) + 1], true)
+			say(["جوووووووول! %s! يا سلام على اللمسة دي، في الدقيقة %d!", "جووووول! الله الله يا %s! هدف ولا أروع في الدقيقة %d!",
+				"جووووول! %s يفجّرها! المدرجات بتتهز في الدقيقة %d!", "جوووووول! مش معقول يا %s! تاريخ بيتكتب في الدقيقة %d!"].pick_random() % [scorer.data.name, int(clock) + 1], true)
 		elif last_touch and last_touch.side == att_side:
 			say("الكرة خارج المرمى!")
 			_set_piece("goal_kick", 1 - att_side, Vector3((HL - 5.5) * s, 0, 4.0 * signf(b.z + 0.001)))

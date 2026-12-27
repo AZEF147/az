@@ -12,7 +12,7 @@ const PRIVACY := [
 	["مسح بياناتك", "امسح التطبيق، ولو عايز نمسح اللي رفعته كلم Az future studio."]]
 const GUIDE := [
 	["مسيرة لاعب", "تبدأ عندك 17 سنة في أكاديمية، تعمل اختبار وييجيلك عروض. اتمرن، اقنع المدرب، اختار وكيلك، وانقل لأندية أكبر لحد المنتخب والألقاب."],
-	["مسيرة مدير فني", "اختار نادي، ظبط التشكيلة والخطة، بيع واشتري، جدد العقود، اقنع الإدارة، ولو نجحت هتجيلك عروض من أندية أكبر."],
+	["مسيرة مدير فني", "اختار نادي، ظبط التشكيلة والخطة، بيع واشتري، جدد العقود، صعّد من الأكاديمية، ولو نجحت هتجيلك عروض وتقدر تشتري النادي."],
 	["كأس العالم", "اختار منتخب بلدك والعب البطولة لحد النهائي."],
 	["مباراة ودية", "ماتش سريع بأي فريقين."],
 	["العب مع صاحبك", "واحد يعمل أوضة ويبعت الكود، والتاني يدخل بيه، وتلعبوا ضد بعض."],
@@ -24,11 +24,23 @@ static func page(ui) -> void:
 	var v: VBoxContainer = ui.card(ui.box)
 	_choice(ui, v, "مستوى اللعب", ["سهل", "عادي", "صعب"][int(Game.settings.level)], func():
 		Game.settings.level = (int(Game.settings.level) + 1) % 3)
-	_choice(ui, v, "التعليق الصوتي", "شغال" if Game.settings.voice else "مقفول", func():
+	var snd: VBoxContainer = ui.card(ui.box)
+	ui.label(snd, "الصوت", 24, ui.GOLD)
+	_choice(ui, snd, "التعليق الصوتي", "شغال" if Game.settings.voice else "مقفول", func():
 		Game.settings.voice = not Game.settings.voice
 		Voice.speak("أهلاً بيكم في إيه زد فوتبول", true))
+	_slider(ui, snd, "صوت المعلق", "vol_voice")
+	_slider(ui, snd, "صوت الجمهور", "vol_crowd")
+	_slider(ui, snd, "صوت المؤثرات", "vol_sfx")
+	var count := Voice.voices().size()
+	if count > 1:
+		_choice(ui, snd, "صوت المعلق على موبايلك", "غيّر الصوت واسمعه (%d متاح)" % count, func():
+			Voice.next_voice()
+			Voice.speak("جووووول! يا سلام على الهدف", true))
 	if Game.settings.voice and not Voice.available():
-		ui.label(v, "مفيش صوت عربي على الموبايل ده. نزّله من إعدادات الموبايل: تحويل النص إلى كلام ← العربية.", 16, ui.GOLD)
+		ui.label(snd, "مفيش صوت عربي على الموبايل ده. نزّله من إعدادات الموبايل: تحويل النص إلى كلام ← العربية.", 16, ui.GOLD)
+	_choice(ui, v, "سرعة اللعب", {1.0: "عادية", 1.15: "سريعة", 1.3: "أسرع"}[snappedf(Game.settings.speed, 0.01)], func():
+		Game.settings.speed = [1.0, 1.15, 1.3][([1.0, 1.15, 1.3].find(snappedf(Game.settings.speed, 0.01)) + 1) % 3])
 	_choice(ui, v, "الجرافيك", QUALITY[int(Game.settings.quality)], func():
 		Game.settings.quality = (int(Game.settings.quality) + 1) % 3)
 	_choice(ui, v, "حجم أزرار اللعب", {0.85: "صغير", 1.0: "وسط", 1.15: "كبير"}[snappedf(Game.settings.btn, 0.01)], func():
@@ -40,6 +52,22 @@ static func page(ui) -> void:
 	ui.button("عن اللعبة", func(): about(ui), ui.box)
 	ui.button("رجوع", ui.main_menu)
 
+static func _slider(ui, parent: Node, title: String, key: String) -> void:
+	var row: HBoxContainer = ui.hbox(parent)
+	var l: Label = ui.label(row, title, 20, ui.MUTED)
+	l.custom_minimum_size.x = 220
+	var bar := HSlider.new()
+	bar.max_value = 100
+	bar.step = 5
+	bar.value = Game.settings[key]
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.custom_minimum_size.y = 44
+	bar.value_changed.connect(func(value):
+		Game.settings[key] = int(value)
+		Game.save_settings())
+	row.add_child(bar)
+
 static func _choice(ui, parent: Node, title: String, value: String, change: Callable) -> void:
 	var row: HBoxContainer = ui.hbox(parent)
 	ui.label(row, title, 22, ui.MUTED)
@@ -50,7 +78,7 @@ static func _choice(ui, parent: Node, title: String, value: String, change: Call
 		page(ui), row)
 
 static func privacy(ui) -> void:
-	ui.screen("سياسة الخصوصية", "AZ FOOTBALL 2027  •  آخر تحديث 26 ديسمبر 2026")
+	ui.screen("سياسة الخصوصية", "AZ FOOTBALL 2027  •  آخر تحديث 27 ديسمبر 2026")
 	_parts(ui, PRIVACY)
 	ui.button("رجوع", func(): page(ui))
 

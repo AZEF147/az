@@ -44,6 +44,9 @@ static func page(ui) -> void:
 static func accept(ui, o: Dictionary) -> void:
 	var c: Dictionary = Game.career
 	var old: String = Game.my_club().name
+	if Game.is_owner(): # بيع النادي اللي كان بتاعك بنص تمنه
+		c.wallet = float(c.get("wallet", 0.0)) + Game.club_price() / 2.0
+		c.erase("owner")
 	c.job_offers = []
 	c.erase("fac")
 	c.trust = 60

@@ -65,27 +65,55 @@ static func _word(w: String) -> String:
 		i += 1
 	return r
 
+## أصوات العربي المتاحة على الموبايل
+static func voices() -> Array:
+	if OS.get_name() in ["Android", "iOS", "Windows", "macOS"]:
+		return Array(DisplayServer.tts_get_voices_for_language("ar"))
+	return []
+
+## بنفضّل صوت راجل لو اسمه بيقول كده (أصوات جوجل العربي)
+static func male_guess(list: Array) -> String:
+	for v in list:
+		var id := str(v).to_lower()
+		if "male" in id and not "female" in id:
+			return v
+	for tag in ["-ard-", "-are-", "-ard", "-arc"]:
+		for v in list:
+			if tag in str(v):
+				return v
+	return list[0]
+
 static func available() -> bool:
 	if not checked:
 		checked = true
-		if OS.get_name() in ["Android", "iOS", "Windows", "macOS"]:
-			var list := DisplayServer.tts_get_voices_for_language("ar")
-			if not list.is_empty():
-				voice_id = list[0]
+		var list := voices()
+		if not list.is_empty():
+			var saved: String = Game.settings.get("voice_pick", "")
+			voice_id = saved if saved in list else male_guess(list)
 	return voice_id != ""
+
+## يبدّل للصوت اللي بعده ويحفظه
+static func next_voice() -> void:
+	var list := voices()
+	if list.is_empty() or not available():
+		return
+	voice_id = list[(list.find(voice_id) + 1) % list.size()]
+	Game.settings.voice_pick = voice_id
 
 static func busy() -> bool:
 	return available() and DisplayServer.tts_is_speaking()
 
-## العاجل (هدف، كارت) بيقطع الكلام، والعادي بيستنى دوره
+## العاجل (هدف، كارت) بيقطع الكلام، والعادي بيستنى دوره. صوت تخين وحماسي في الأهداف
 static func speak(t: String, urgent := false) -> void:
-	if not Game.settings.get("voice", true) or not available():
+	var volume := int(Game.settings.get("vol_voice", 90))
+	if not Game.settings.get("voice", true) or volume <= 0 or not available():
 		return
 	if DisplayServer.tts_is_speaking():
 		if not urgent:
 			return
 		DisplayServer.tts_stop()
-	DisplayServer.tts_speak(t, voice_id, 90, 1.08 if urgent else 1.0, 1.15 if urgent else 1.05)
+	var goal := t.begins_with("جو")
+	DisplayServer.tts_speak(t, voice_id, volume, 0.92 if goal else 0.82, 0.9 if goal else (1.18 if urgent else 1.08))
 
 static func stop() -> void:
 	if voice_id != "":

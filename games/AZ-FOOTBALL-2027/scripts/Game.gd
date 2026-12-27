@@ -19,15 +19,172 @@ const YOUTH_L := ["Junior", "Silva", "Martin", "Hassan", "Costa", "Rossi", "Webe
 
 var world: Dictionary
 var career := {}
-var settings := {"btn": 1.0, "quality": 2, "vibrate": true, "voice": true, "level": 0}
+var settings := {"btn": 1.0, "quality": 2, "vibrate": true, "voice": true, "level": 0,
+	"vol_voice": 90, "vol_crowd": 70, "vol_sfx": 90, "voice_pick": "", "speed": 1.0}
 const SETTINGS := "user://settings.cfg"
 
 func save_settings() -> void:
 	var f := FileAccess.open(SETTINGS, FileAccess.WRITE)
 	f.store_var(settings)
 
+var base_world: Dictionary
+var world_of_career := false # العالم الحالي متعدل بصعود وهبوط المسيرة؟
+
+func reset_world() -> void:
+	world = base_world.duplicate(true)
+	world_of_career = false
+
+## يطبق صعود وهبوط المسيرة المحفوظة على نسخة نضيفة من العالم
+func apply_pyramid() -> void:
+	reset_world()
+	var all := {}
+	for l in world.leagues:
+		for club in l.clubs:
+			all[club.name] = club
+	var pyr: Dictionary = career.get("pyramid", {})
+	for l in world.leagues:
+		if pyr.has(l.id):
+			l.clubs = pyr[l.id].filter(func(n): return all.has(n)).map(func(n): return all[n])
+	world_of_career = true
+
+const SWAPS := {"en": 3, "en2": 3, "en3": 4, "es": 3, "de": 2, "it": 3, "fr": 2, "at": 1, "br": 4}
+
+## آخر الموسم: الأوائل يطلعوا والأواخر ينزلوا. my_order ترتيب دوريي بالأسماء
+func promote(my_id: String, my_order: Array) -> void:
+	var mine: String = my_club().name
+	var rank := {}
+	var next := {}
+	for l in world.leagues:
+		var names: Array = l.clubs.map(func(x): return x.name)
+		next[l.id] = names.duplicate()
+		if l.id == my_id:
+			rank[l.id] = my_order
+		else: # باقي الدوريات: القوة ومعاها حظ الموسم
+			var score := {}
+			for x in l.clubs:
+				score[x.name] = float(x.str) + randfn(0.0, 3.0)
+			names.sort_custom(func(a, b): return score[a] > score[b])
+			rank[l.id] = names
+	var pyr: Dictionary = career.get("pyramid", {})
+	for l in world.leagues:
+		if not l.has("up"):
+			continue
+		var upper: String = l.up
+		var n: int = SWAPS.get(upper, 2)
+		var down: Array = rank[upper].slice(-n)
+		var up: Array = rank[l.id].slice(0, n)
+		next[upper] = next[upper].filter(func(x): return not x in down) + up
+		next[l.id] = next[l.id].filter(func(x): return not x in up) + down
+		pyr[upper] = next[upper]
+		pyr[l.id] = next[l.id]
+		if mine in up:
+			news("صعدنا! %s طلع للدرجة الأعلى 🎉" % mine)
+		elif mine in down:
+			news("%s هبط لدرجة أقل" % mine)
+	career.pyramid = pyr
+	apply_pyramid()
+	for li in world.leagues.size():
+		for ci in world.leagues[li].clubs.size():
+			if world.leagues[li].clubs[ci].name == mine:
+				career.league = li
+				career.club = ci
+				return
+
+# ---------- المدرب: المرتب وملكية النادي ----------
+func salary() -> int: # ألف أسبوعياً
+	return int(career.get("coach_wage", maxi(8, int(pow(int(my_club().str) - 55, 2) / 3.0))))
+
+func club_price() -> int: # مليون
+	return maxi(8, int(pow(maxf(float(my_club().str) - 60.0, 1.0), 2.0) * 0.15))
+
+func is_owner() -> bool:
+	return career.role == "manager" and career.get("owner", "") == my_club().name
+
+func buy_block() -> String:
+	if is_owner():
+		return "إنت صاحب النادي"
+	if int(career.season) - int(career.get("club_since", career.season)) < 2:
+		return "لازم تكمل موسمين مع النادي الأول"
+	if int(career.trust) < 70:
+		return "ثقة الإدارة لازم توصل 70 (دلوقتي %d)" % career.trust
+	if float(career.get("wallet", 0.0)) < club_price():
+		return "فلوسك %.1f مليون والسعر %d مليون" % [career.get("wallet", 0.0), club_price()]
+	return ""
+
+func buy_club() -> void:
+	if buy_block() != "":
+		return
+	career.wallet -= club_price()
+	career.owner = my_club().name
+	career.trust = 100
+	career.meeting = false
+	news("رسمياً: المدير الفني يشتري نادي %s ويبقى المالك" % my_club().name)
+	save()
+
+# ---------- الاعتزال ----------
+func retire() -> void:
+	var m := me()
+	career.past = {"name": m.name, "age": m.age, "goals": m.goals, "apps": m.apps, "rating": m.rating}
+	career.wallet = float(career.get("wallet", 0.0)) + float(m.money) / 1000.0
+	career.squad = career.squad.filter(func(p): return not p.has("me"))
+	career.role = "manager"
+	for k in ["me", "agent", "plan", "injury", "retire_due"]:
+		career.erase(k)
+	career.offers = []
+	career.loan_from = []
+	career.talk = ""
+	career.record = [0, 0, 0]
+	career.trust = 60
+	career.suspended = 0
+	career.club_since = career.season
+	career.club_at = my_club().name
+	var top := int(m.rating)
+	var pool := []
+	for li in world.leagues.size():
+		for ci in world.leagues[li].clubs.size():
+			var st := int(world.leagues[li].clubs[ci].str)
+			if st <= top - 2 and st >= top - 14:
+				pool.append([li, ci, st])
+	if pool.size() < 3: # لاعب مستواه متواضع: أندية صغيرة برضه بتديله فرصة
+		pool = []
+		for li in world.leagues.size():
+			for ci in world.leagues[li].clubs.size():
+				pool.append([li, ci, int(world.leagues[li].clubs[ci].str)])
+		pool.sort_custom(func(a, b): return a[2] < b[2])
+		pool = pool.slice(0, 30)
+	pool.shuffle()
+	career.job_offers = []
+	for o in pool.slice(0, 3):
+		career.job_offers.append({"league": o[0], "club": o[1], "wage": maxi(8, int(pow(o[2] - 55, 2) / 3.0)),
+			"years": randi_range(1, 3), "budget": Boss.budget_for(o[2]), "goal": "أثبت نفسك كمدرب"})
+	career.coach_wage = maxi(8, int(pow(int(my_club().str) - 55, 2) / 3.0))
+	news("%s يعلن اعتزاله ويبدأ مشوار التدريب" % career.past.name)
+	Boss.ensure()
+	save()
+
+# ---------- الأكاديمية ----------
+func academy() -> Array:
+	if career.get("academy_club", "") != my_club().name:
+		career.academy_club = my_club().name
+		career.academy = []
+	while career.academy.size() < 10:
+		var p := youth(["GK", "DF", "DF", "MF", "MF", "FW", "FW"][career.academy.size() % 7], int(my_club().str))
+		p.age = randi_range(16, 19)
+		p.rating = clampi(p.rating - 4, 45, 75)
+		p.potential = mini(92, p.rating + randi_range(8, 22))
+		career.academy.append(p)
+	return career.academy
+
+func grow_academy() -> void:
+	var list: Array = career.get("academy", [])
+	for p in list:
+		p.age += 1
+		p.rating = mini(int(p.potential), int(p.rating) + randi_range(1, 4))
+	career.academy = list.filter(func(p): return p.age <= 21)
+
 func _ready() -> void:
-	world = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
+	base_world = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
+	reset_world()
 	if FileAccess.file_exists(SETTINGS):
 		var d = FileAccess.open(SETTINGS, FileAccess.READ).get_var()
 		if d is Dictionary:
@@ -174,6 +331,9 @@ func sign_contract(n: Dictionary) -> void:
 	save()
 
 func join_club(li: int, ci: int) -> void:
+	if career.get("club_at", "") != world.leagues[li].clubs[ci].name:
+		career.club_at = world.leagues[li].clubs[ci].name
+		career.club_since = int(career.get("season", 1))
 	var keep_table: bool = career.has("table") and int(career.league) == li and not season_over()
 	career.league = li
 	career.club = ci
@@ -249,7 +409,7 @@ func reset_table() -> void:
 	for club in league().clubs:
 		if int(club.str) > int(my_club().str):
 			strong += 1
-	career.ucl = {"alive": strong < 4, "stage": 0}
+	career.ucl = {"alive": strong < 4 and not league().has("up"), "stage": 0}
 
 func season_over() -> bool:
 	return int(career.round) >= career.fixtures.size()
@@ -268,10 +428,20 @@ func cup_due() -> bool:
 const CUPS := {"en": ["كأس الاتحاد الإنجليزي", "الدرع الخيرية"], "es": ["كأس ملك إسبانيا", "كأس السوبر الإسباني"],
 	"de": ["كأس ألمانيا", "كأس السوبر الألماني"], "it": ["كأس إيطاليا", "كأس السوبر الإيطالي"], "fr": ["كأس فرنسا", "كأس الأبطال الفرنسي"],
 	"nl": ["كأس هولندا", "درع يوهان كرويف"], "pt": ["كأس البرتغال", "كأس السوبر البرتغالي"], "eg": ["كأس مصر", "كأس السوبر المصري"],
-	"sa": ["كأس خادم الحرمين الشريفين", "كأس السوبر السعودي"], "tr": ["كأس تركيا", "كأس السوبر التركي"]}
+	"sa": ["كأس خادم الحرمين الشريفين", "كأس السوبر السعودي"], "tr": ["كأس تركيا", "كأس السوبر التركي"],
+	"be": ["كأس بلجيكا", "كأس السوبر البلجيكي"], "sco": ["كأس اسكتلندا", "درع اسكتلندا"], "gr": ["كأس اليونان", "كأس السوبر اليوناني"],
+	"at": ["كأس النمسا", "كأس السوبر النمساوي"], "br": ["كأس البرازيل", "كأس السوبر البرازيلي"], "ar": ["كأس الأرجنتين", "كأس الأبطال الأرجنتيني"],
+	"co": ["كأس كولومبيا", "كأس السوبر الكولومبي"], "us": ["كأس أمريكا المفتوحة", "درع أمريكا"], "jp": ["كأس الإمبراطور", "كأس السوبر الياباني"], "cn": ["كأس الصين", "كأس السوبر الصيني"]}
+
+## كأس البلد: الدرجات الأقل بتلعب نفس كأس الدرجة الأولى
+func cup_key() -> String:
+	var id: String = league().id
+	while not CUPS.has(id):
+		id = world.leagues.filter(func(l): return l.id == id)[0].up
+	return id
 
 func cup_title() -> String:
-	return CUPS[league().id][0]
+	return CUPS[cup_key()][0]
 
 func cup_name() -> String:
 	return cup_title() + " — " + ["دور الـ16", "ربع النهائي", "نصف النهائي", "النهائي"][int(career.cup.stage)]
@@ -310,7 +480,7 @@ func pre_opponent() -> Dictionary:
 func pre_title() -> String:
 	var k: String = career.pre.games[0].kind
 	if k == "super":
-		return CUPS[league().id][1]
+		return CUPS[cup_key()][1]
 	return "بطولة الصيف الودية — " + ("نصف النهائي" if k == "semi" else "النهائي")
 
 func pre_result(gf: int, ga: int) -> void:
@@ -430,6 +600,16 @@ func news(t: String) -> void:
 
 ## minutes: دقائق لعب لاعبي (0 لو لم يشارك)
 func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
+	var out := _finish_round(my_score, my_goals, minutes)
+	if career.role == "manager":
+		career.wallet = float(career.get("wallet", 0.0)) + salary() / 1000.0
+		if is_owner():
+			career.trust = 100
+			career.meeting = false
+	save()
+	return out
+
+func _finish_round(my_score: Array, my_goals: int, minutes: int) -> String:
 	var mine := my_match()
 	var my_assists: int = career.assists.get(me().name, [0, 0])[1] if career.role == "player" else 0
 	var results := []
@@ -852,7 +1032,12 @@ func standings() -> Array:
 	return ids
 
 func next_season() -> void:
+	var lid: String = league().id
+	var order: Array = standings().map(func(i): return league().clubs[i].name)
 	var rank: int = standings().find(int(career.club)) + 1
+	if career.role == "manager":
+		career.wallet = float(career.get("wallet", 0.0)) + (10.0 if rank == 1 else (4.0 if rank <= 4 else 1.0))
+	grow_academy()
 	if rank == 1:
 		career.trophies += 1
 		add_title("league")
@@ -894,10 +1079,13 @@ func next_season() -> void:
 			p.rating = mini(94, int(p.rating) + randi_range(0, 2))
 		elif p.age > 31:
 			p.rating = maxi(50, int(p.rating) - randi_range(0, 2))
+	promote(lid, order)
 	reset_table()
 	if career.role == "player":
 		var m := me()
 		m.age += 1
+		if m.age >= 36:
+			career.retire_due = true
 		m.years -= 1
 		if m.age > 32:
 			m.pace -= 2
@@ -935,6 +1123,7 @@ func load_career() -> bool:
 	if not (d is Dictionary and d.has("role")):
 		return false
 	career = d
+	apply_pyramid()
 	Plus.ensure()
 	Boss.ensure()
 	if career.role == "player":

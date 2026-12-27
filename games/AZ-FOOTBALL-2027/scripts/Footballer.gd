@@ -287,6 +287,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 		_lp(hip, loft("thigh", [[-.45, .052, .052, 0], [-.36, .062, .058, .004], [-.2, .082, .074, .008], [-.04, .092, .084, 0]], skin if not detail else shorts))
 		_lp(hip, loft("shortleg", [[-.25, .093, .086, .008], [-.1, .104, .094, .004], [.02, .1, .09, 0]], shorts))
 		var knee := _pivot(hip, Vector3(0, -0.45, 0))
+		_part(knee, _sphere(0.051), skin if not detail else shorts, Vector3(0.006, 0, 0)) # ركبة
 		_lp(knee, loft("shin", [[-.41, .036, .034, 0], [-.3, .043, .042, -.006], [-.14, .066, .058, -.018], [-.03, .052, .052, 0], [.02, .053, .052, .002]], skin if not detail else shorts))
 		if not detail:
 			_lp(knee, loft("sock", [[-.415, .04, .038, 0], [-.3, .048, .046, -.006], [-.14, .071, .062, -.018], [-.09, .067, .06, -.012]], sock))
@@ -306,7 +307,13 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 			_lp(shoulder, loft("sleeve", [[-.16, .059, .056, 0], [-.04, .067, .065, 0], [.042, .052, .054, 0]], sleeve))
 		var elbow := _pivot(shoulder, Vector3(0, -0.29, 0))
 		_lp(elbow, loft("fore", [[-.26, .028, .026, 0], [-.1, .046, .042, 0], [.015, .043, .041, 0]], sleeve if detail or keeper else skin))
-		_part(elbow, _sphere(0.042 if not keeper else 0.062), Color("#f4f4f4") if keeper else skin, Vector3(0, -0.295, 0), Vector3(1, 1.25, 0.6))
+		var glove := Color("#f4f4f4") if keeper else skin
+		var big := 1.4 if keeper else 1.0
+		_part(elbow, _sphere(0.033 * big), glove, Vector3(0, -0.285, 0), Vector3(1.0, 1.15, 0.62)) # كف
+		for f in 4: # صوابع
+			_part(elbow, _capsule(0.0085 * big, 0.06 * big), glove, Vector3((f - 1.5) * 0.017 * big, -0.285 - 0.044 * big, 0))
+		_part(elbow, _capsule(0.0105 * big, 0.052 * big), glove, Vector3(0.03 * big, -0.29, -0.012 * s), Vector3.ONE).rotation.z = 0.7
+		_part(elbow, _sphere(0.04), sleeve if detail or keeper else skin, Vector3(0, -0.003, 0))
 		_arms.append(shoulder)
 		_elbows.append(elbow)
 	_merge(_body)
@@ -423,11 +430,24 @@ func _pose(delta: float) -> void:
 				var gap := 0.05 + absf(sin(_t * 2.5)) * 0.3
 				_arms[i].rotation = Vector3(-gap if i == 0 else gap, 0, 1.5)
 				_elbows[i].rotation.z = 0.7
-		"shake":
+		"shake": # الإيد اليمين قدام بتهز، والشمال بتطبطب
 			_t += delta * 2.0
-			_arms[1].rotation = Vector3(0.12, 0, 0.75 + sin(_t * 3.0) * 0.1)
-			_elbows[1].rotation.z = 0.75
-			_head.rotation.z = 0.08
+			var pump := sin(_t * 5.0) * 0.09
+			_arms[1].rotation = Vector3(0.0, 0, 0.75 + pump)
+			_elbows[1].rotation.z = 0.75 - pump
+			_arms[0].rotation = Vector3(-0.12, 0, 0.9)
+			_elbows[0].rotation.z = 0.9
+			_head.rotation.z = -0.06 + pump * 0.4
+			_body.position.y = 0.0
+		"angry": # بيهز راسه ويرمي إيديه
+			_t += delta * 3.0
+			var throw := maxf(0.0, sin(_t * 1.7))
+			for i in 2:
+				_arms[i].rotation = Vector3((0.5 if i == 0 else -0.5) * throw, 0, 0.5 + throw * 1.5)
+				_elbows[i].rotation.z = 2.3 - throw * 1.6
+			_head.rotation = Vector3(0, sin(_t * 5.0) * 0.45, -0.15)
+			_chest.get_parent().rotation.z = -0.18 * (1.0 - throw)
+			_body.position.y = -0.03
 		"sad":
 			_head.rotation.z = -0.35
 			for i in 2:
@@ -485,6 +505,16 @@ func animate(delta: float) -> void:
 	_head.rotation = Vector3(0, -sin(_t) * 0.12 * amp + sin(_t * 0.23) * 0.2 * (1.0 - amp), (0.05 + 0.08 * run) * amp)
 	_body.rotation = Vector3(0, -sin(_t) * 0.07 * amp, -_lean * 0.5)
 	_body.position = Vector3(0, (absf(cos(_t)) * lerpf(0.025, 0.075, run) - 0.02 * run) * amp + 0.004 * breathe, 0)
+	var still := 1.0 - clampf(speed / 1.2, 0.0, 1.0)
+	if still > 0.0: # واقف: وقفة استعداد وبينقل وزنه من رجل لرجل
+		var sway := sin(_t * 0.6 + home.x)
+		for i in 2:
+			var flex := (0.12 + 0.06 * sway * (1 if i == 0 else -1)) * still
+			_legs[i].rotation += Vector3((-0.05 if i == 0 else 0.05) * still, 0, flex * 0.6)
+			_knees[i].rotation.z -= flex * 1.2
+			_feet[i].rotation.z += flex * 0.6
+			_elbows[i].rotation.z += 0.25 * still
+		_body.position += Vector3(0, -0.018 * still, 0.018 * sway * still)
 	var quick := 18.0
 	if _kick > 0.0: # مرجحة للخلف، ضربة، ومتابعة
 		_kick -= delta

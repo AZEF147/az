@@ -191,7 +191,7 @@ func run() -> void:
 	m.coaches.ceremony()
 	await get_tree().create_timer(1.6).timeout
 	await snap("y3_win")
-	await get_tree().create_timer(4.6).timeout
+	await get_tree().create_timer(7.2).timeout
 	await snap("y4_shake")
 	m.coaches._finish()
 	m.done = false
@@ -355,6 +355,55 @@ func run() -> void:
 	await snap("u9_pre")
 	print("PRE ", Game.pre_due(), " ", Game.career.pre.games.map(func(g): return g.kind), " ", Game.cup_name())
 	Game.career.round = keep_round
+	var keep_c: Dictionary = Game.career.duplicate(true)
+	ui.choose_league("manager")
+	await snap("v1_leagues")
+	Settings.page(ui)
+	await snap("v2_settings")
+	Career.squad_page(ui, 0)
+	await snap("v3_squad")
+	Career.squad_page(ui, 2)
+	await snap("v4_academy")
+	Career.player_card(ui, Game.academy()[0], 2)
+	await snap("v5_card")
+	Game.reset_world()
+	Game.new_career("player", 1, 0, "أحمد", "FW")
+	if true:
+		Game.career.me.age = 34
+		Career.retire_page(ui)
+		await snap("v6_retire")
+		Game.retire()
+		print("RETIRED ", Game.career.role, " offers=", Game.career.job_offers.size(), " squad=", Game.career.squad.size())
+		Jobs.page(ui)
+		await snap("v7_jobs")
+		Jobs.accept(ui, Game.career.job_offers[0])
+	Game.career.club_since = -5
+	Game.career.trust = 80
+	Game.career.wallet = 500.0
+	Career.club_page(ui)
+	await snap("v8_club")
+	Game.buy_club()
+	Career.club_page(ui)
+	await snap("v9_owner")
+	Career.presser(ui, 2, 0)
+	await snap("v10_presser")
+	for yr in 3:
+		var tier_was: String = Game.league().id
+		Game.next_season()
+		print("SEASON ", tier_was, " -> ", Game.league().id, " ", Game.my_club().name, " clubs=", Game.world.leagues.map(func(l): return l.clubs.size()).reduce(func(a, b): return a + b), " owner=", Game.is_owner())
+	var bad: Array = Game.world.leagues.filter(func(l): return l.clubs.size() % 2 != 0).map(func(l): return l.id)
+	print("ODD ", bad)
+	Game.load_career()
+	print("LOAD2 ", Game.league().id, " ", Game.my_club().name)
+	for l in Game.world.leagues:
+		if l.has("up"):
+			var i: int = Game.world.leagues.find(l)
+			Game.new_career("manager", i, 0, "", "")
+			Game.finish_round([1, 0])
+			print("TIER ", l.id, " ", Game.cup_title(), " r=", Game.career.round)
+	Game.career = keep_c
+	Game.save()
+	Game.apply_pyramid()
 	Dash.rewards(ui)
 	await snap("u10_rewards")
 	ui.hub()

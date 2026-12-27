@@ -40,7 +40,8 @@ func title(side: int) -> String:
 func goal(side: int) -> void:
 	_hold[side] = 4.0
 	men[side].act("jump", 4.0)
-	men[1 - side].act("point", 3.0)
+	men[1 - side].act("angry", 4.0)
+	_hold[1 - side] = 4.0
 
 ## لقطة قريبة من قدام المدرب
 func _frame(cam: Camera3D, at: Vector3, dist: float, swing: float) -> void:
@@ -184,15 +185,23 @@ func _physics_process(delta: float) -> void:
 		c.facing = Vector3(0, 0, 1)
 		c.act("fist" if winner >= 0 else "clap", 0.2)
 		if winner >= 0:
-			men[1 - star].act("sad", 0.2)
+			men[1 - star].act("angry", 0.2)
 		_say_big(("فرحة %s بالفوز" % title(star)) if winner >= 0 else ("%s بيحيّي الجماهير" % title(star)))
 		_frame(m.cam, c.position, lerpf(6.0, 3.8, _phase / 3.4), lerpf(-0.6, 0.45, _phase / 3.4))
+		return
+	if winner >= 0 and _phase < 5.8: # المدرب الخسران زعلان
+		var sad := men[1 - winner]
+		sad.facing = Vector3(0, 0, 1)
+		sad.act("angry" if _phase < 4.6 else "sad", 0.2)
+		_say_big("%s زعلان من الخسارة" % title(1 - winner))
+		_frame(m.cam, sad.position, 4.0, lerpf(0.4, -0.3, (_phase - 3.4) / 2.4))
 		return
 	var meet := Vector3(0, 0, -(m.HW + 1.6))
 	var arrived := true
 	for i in 2:
 		var c := men[i]
-		var spot := meet + Vector3(-0.42 if i == 0 else 0.42, 0, 0)
+		# كل واحد مزاح نص كتف عشان الإيدين اليمين يتقابلوا
+		var spot := meet + Vector3(-0.47 if i == 0 else 0.47, 0, -0.23 if i == 0 else 0.23)
 		var to := spot - c.position
 		if to.length() > 0.08:
 			arrived = false
@@ -204,6 +213,6 @@ func _physics_process(delta: float) -> void:
 			c.facing = Vector3(1 if i == 0 else -1, 0, 0)
 			c.act("shake", 0.2)
 	_say_big("المدربين بيسلّموا على بعض" if arrived else "")
-	_frame(m.cam, meet, 4.6, sin((_phase - 3.4) * 0.35) * 0.3)
-	if _phase > 9.0:
+	_frame(m.cam, meet, 4.0, sin((_phase - 3.4) * 0.35) * 0.3)
+	if _phase > (11.0 if winner >= 0 else 9.0):
 		_finish()
