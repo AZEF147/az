@@ -49,6 +49,15 @@ var sp := {} # الكرة الثابتة الجارية
 var shot_live := false
 var shot_t := 0.0
 var keeper_tried := false
+var keeper_read := [false, false] # الحارس قرر يرتمي في التسديدة دي
+var nets: Array[ShaderMaterial] = []
+var net_t := 10.0
+var net_armed := true
+var net_prev := Vector3.ZERO
+var corner_t := 0.0 # الكاميرا على المنطقة بعد الركنية
+var corner_side := 0
+var corner_from := Vector3.ZERO
+var corner_mark: MeshInstance3D
 var cross_t := 0.0
 var cross_side := 0
 var saves := 0
@@ -159,6 +168,8 @@ func _ready() -> void:
 		_drill_reset()
 	else:
 		kickoff(0)
+	_bake_still()
+	_build_blobs()
 	_sfx("whistle")
 	if not cfg.has("start_clock") and not cfg.get("drill", false):
 		intro_t = 4.5
@@ -312,6 +323,7 @@ func _build_weather(env: Environment) -> void:
 		for z in [-48.0, -30.0]:
 			_box(Vector3(0.6, 20, 0.6), Vector3(x, 10, z), Color("#3a4252"))
 			var lamp := _box(Vector3(5, 2.4, 0.4), Vector3(x, 20.5, z), Color("#f8fbff"))
+			_still.pop_back() # بيتحرك أو له خامة لوحده
 			var lm := StandardMaterial3D.new()
 			lm.albedo_color = Color("#f8fbff")
 			lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -344,6 +356,9 @@ func _confetti(pos: Vector3, c: Color) -> void:
 
 func _celebrate(delta: float) -> void:
 	celeb_t -= delta
+	_net_ball(delta)
+	if celeb_t > 3.3:
+		_record()
 	for p in players:
 		var want := Vector3.ZERO
 		if is_instance_valid(scorer) and p.side == scorer.side and not p.keeper and p != scorer:
@@ -357,7 +372,12 @@ func _celebrate(delta: float) -> void:
 		if is_instance_valid(scorer) and p.side != scorer.side and p.vel.length() < 0.5:
 			p.act("despair", 0.2)
 		p.animate(delta)
-	if is_instance_valid(scorer):
+	if celeb_t > 3.2: # لقطة على المرمى: الشبكة وهي بتتهز
+		var s := signf(ball.position.x)
+		cam.fov = 30.0
+		cam.position = cam.position.lerp(Vector3(s * (HL - 7.0), 3.6, ball.position.z * 0.3 + 12.0), minf(1.0, delta * 9.0))
+		cam.look_at(Vector3(s * (HL + 0.4), 1.1, ball.position.z * 0.6))
+	elif is_instance_valid(scorer):
 		cam.fov = 24.0
 		var at := scorer.position
 		cam.position = cam.position.lerp(at + Vector3(0, 5.5, 17), minf(1.0, delta * 3.0))
@@ -377,7 +397,61 @@ func _box(size: Vector3, pos: Vector3, c: Color) -> MeshInstance3D:
 	mi.material_override = Footballer.mat(c)
 	mi.position = pos
 	add_child(mi)
+	_still.append([mi, c])
 	return mi
+
+var _still: Array = [] # صناديق الملعب الثابتة
+var blobs: MultiMesh
+
+## كل الصناديق الثابتة في رسمة واحدة بدل مية رسمة
+func _bake_still() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for e in _still:
+		var mi: MeshInstance3D = e[0]
+		var arr: Array = mi.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var basis := mi.transform.basis
+		for i in arr[Mesh.ARRAY_INDEX]:
+			st.set_color(e[1])
+			st.set_normal((basis * n[i]).normalized())
+			st.add_vertex(mi.transform * v[i])
+		remove_child(mi)
+		mi.free()
+	_still.clear()
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	paint.roughness = 0.75
+	var out := MeshInstance3D.new()
+	out.mesh = st.commit()
+	out.material_override = paint
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(out)
+
+## ضل خفيف تحت كل لاعب (أرخص بكتير من الضل الحقيقي على الموبايل)
+func _build_blobs() -> void:
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.42
+	disc.bottom_radius = 0.42
+	disc.height = 0.002
+	disc.radial_segments = 10
+	disc.rings = 0
+	disc.cap_bottom = false
+	var dark := StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dark.albedo_color = Color(0, 0, 0, 0.32)
+	disc.material = dark
+	blobs = MultiMesh.new()
+	blobs.transform_format = MultiMesh.TRANSFORM_3D
+	blobs.mesh = disc
+	blobs.instance_count = players.size()
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = blobs
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 func _build_world() -> void:
 	var env := Environment.new()
@@ -398,7 +472,7 @@ func _build_world() -> void:
 	sun.rotation_degrees = Vector3(-52, 28, 0)
 	sun.light_energy = 0.85
 	sun.light_color = Color("#fff3df")
-	sun.shadow_enabled = int(Game.settings.quality) > 0
+	sun.shadow_enabled = int(Game.settings.quality) > 1 # في المتوسط والخفيف: ضل دايرة تحت كل لاعب
 	sun.shadow_opacity = 0.75
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if int(Game.settings.quality) > 1 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 80.0 if int(Game.settings.quality) > 1 else 55.0
@@ -420,7 +494,9 @@ func _build_world() -> void:
 			for t in [-1.0, 1.0]:
 				line.call((HL - box[0] / 2.0) * s, box[1] * t, box[0], 0.15)
 		line.call((HL - 11.0) * s, 0.0, 0.3, 0.3)
-		Stadium.goal(self, HL * s, s, GOAL_HW, GOAL_H)
+		nets.append(Stadium.goal(self, HL * s, s, GOAL_HW, GOAL_H))
+		for t in [-1.0, 1.0]:
+			_corner_flag(Vector3(HL * s, 0, HW * t), s, t, w)
 	line.call(0.0, 0.0, 0.15, HW * 2)
 	for k in 64:
 		var a := TAU * k / 64.0
@@ -447,12 +523,76 @@ func _build_world() -> void:
 	ball.material_override = m
 	add_child(ball)
 	shadow = _ring(0.02, 0.22, Color(0, 0, 0, 0.45))
+	corner_mark = _ring(1.2, 1.6, Color(1.0, 0.45, 0.2, 0.85))
+	corner_mark.visible = false
 	marker = _ring(0.5, 0.66, Color("#ffe14d"))
 	cam = Camera3D.new()
 	cam.fov = 27.0
 	add_child(cam)
 	cam.position = Vector3(0, 19, 37)
 	cam.look_at(Vector3(0, 0, 0))
+
+## قوس الركنية
+func _corner_flag(at: Vector3, sx: float, sz: float, white: Color) -> void:
+	for k in 9:
+		var a := PI / 2.0 * k / 8.0
+		_box(Vector3(0.13, 0.01, 0.2), at + Vector3(-sx * cos(a), 0.007, -sz * sin(a)), white).rotation.y = atan2(sz * cos(a), -sx * sin(a)) + PI / 2.0
+
+## الشبكة: أول ما الكرة توصل لها تتهز في نفس المكان
+func _net_fx(delta: float) -> void:
+	if blobs:
+		for i in players.size():
+			blobs.set_instance_transform(i, Transform3D(Basis(), Vector3(players[i].position.x, 0.015, players[i].position.z)))
+	var b := ball.position
+	var move := b - net_prev
+	net_prev = b
+	net_t += delta
+	for m in nets:
+		m.set_shader_parameter("t", net_t)
+	var depth := absf(b.x) - HL
+	if depth <= 0.05:
+		net_armed = true
+		return
+	if not net_armed or depth > 3.0 or absf(b.z) > GOAL_HW + 0.3 or b.y > GOAL_H + 0.2:
+		return
+	if depth < _net_depth(b.y) - 0.15 and absf(b.z) < GOAL_HW - 0.3:
+		return
+	net_armed = false
+	net_t = 0.0
+	var speed := clampf(move.length() / maxf(delta, 0.001), 4.0, 34.0)
+	var push := move.normalized() if move.length() > 0.01 else Vector3(signf(b.x), 0, 0)
+	var i := 0 if b.x < 0.0 else 1
+	nets[i].set_shader_parameter("hit", b)
+	nets[i].set_shader_parameter("push", push)
+	nets[i].set_shader_parameter("power", 0.34 + speed * 0.022)
+	nets[1 - i].set_shader_parameter("power", 0.0)
+
+func _net_depth(y: float) -> float:
+	return lerpf(2.2, 1.0, clampf(y / GOAL_H, 0.0, 1.0)) - 0.16
+
+## الكرة جوه المرمى: الشبكة بتمسكها وتقع على الأرض
+func _net_ball(delta: float) -> void:
+	var s := signf(ball.position.x)
+	if absf(ball.position.x) <= HL:
+		return
+	bvel.y -= 9.8 * delta
+	ball.position += bvel * delta
+	var limit := HL + _net_depth(ball.position.y)
+	if absf(ball.position.x) > limit:
+		ball.position.x = s * limit
+		bvel.x = -bvel.x * 0.08
+		bvel.z *= 0.3
+		bvel.y *= 0.3
+	if absf(ball.position.z) > GOAL_HW - 0.18:
+		ball.position.z = signf(ball.position.z) * (GOAL_HW - 0.18)
+		bvel.z = -bvel.z * 0.08
+		bvel.x *= 0.5
+	if ball.position.y < 0.16:
+		ball.position.y = 0.16
+		bvel.y = -bvel.y * 0.3 if bvel.y < -2.0 else 0.0
+		bvel.x *= 1.0 - 3.0 * delta
+		bvel.z *= 1.0 - 3.0 * delta
+	shadow.position = Vector3(ball.position.x, 0.02, ball.position.z)
 
 func _ring(r0: float, r1: float, c: Color) -> MeshInstance3D:
 	var t := TorusMesh.new()
@@ -552,6 +692,8 @@ func _build_teams() -> void:
 				kit = alt
 				pat = 0
 			var changed: bool = p.keeper or (side == 1 and clash)
+			p.hero = true
+			p.lite = true
 			p.build(kit, Colors.shorts_for("" if changed else str(t.name), kit), false, second, pat)
 			p.home = spots[i] * Vector3(1.0 if side == 0 else -1.0, 1, 1)
 			var ink := Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE
@@ -642,6 +784,7 @@ func _step(delta: float) -> void:
 	bug.score = score
 	bug.clock = clock
 	bug.half = half
+	_net_fx(delta)
 	_camera(delta)
 	if done:
 		return
@@ -731,6 +874,7 @@ func _step(delta: float) -> void:
 		elif p.vel.length() > 0.5:
 			p.facing = p.vel.normalized()
 		p.animate(delta)
+	_keeper_read()
 	_separate()
 	_aim_guide()
 	_ball_step(delta)
@@ -768,6 +912,7 @@ func net_view(delta: float) -> void:
 		cam.look_at(at + Vector3(0, 1, 0))
 	else:
 		_camera(delta)
+	_net_fx(delta)
 	radar.queue_redraw()
 	pad.keeping = active != null and active.keeper and owner_p != active
 	pad.defending = owner_p != null and active != null and owner_p.side != active.side
@@ -836,18 +981,17 @@ func _human(p: Footballer, pd) -> Vector3:
 	var power: float = pd.take_shot()
 	if power >= 0.0 and p.keeper and owner_p != p: # حارسك: زرار «ارتماء» ناحية الكرة
 		if p.cooldown <= 0.0:
-			var gap := ball.position.z - p.position.z
-			p.dive(signf(gap + 0.001) * signf(p.facing.x + 0.001))
-			p.position.z += clampf(gap, -2.2, 2.2)
-			p.cooldown = 0.9
+			var guess := _predict(p)
+			_launch_dive(p, guess.at if shot_live and not guess.is_empty() else ball.position)
 		power = -1.0
 	if power >= 0.0 and owner_p and owner_p.side != p.side and p.cooldown <= 0.0 and p.position.distance_to(owner_p.position) < 3.6:
 		_slide(p)
 	if power >= 0.0 and owner_p == p:
+		var back := v.x * dir(p.side) < -0.6
 		if pd.held("r2"):
-			shoot(p, power * 0.8, v.z, true)
+			shoot(p, power * 0.8, v.z, true, back)
 		else:
-			shoot(p, power, v.z)
+			shoot(p, power, v.z, false, back)
 	# في السهل: العصاية للآخر = جري من غير زرار
 	return v * speed_of(p, pd.held("sprint") or (level() == 0 and d.length() > 0.96))
 
@@ -932,7 +1076,8 @@ func _ai(p: Footballer, chaser: Footballer, delta: float) -> Vector3:
 		if bvel.x * att < -6.0 and near: # ارتماء نحو التسديدة
 			var tt := (p.position.x - ball.position.x) / bvel.x
 			if tt > 0.0:
-				return _to(p, Vector3(p.position.x, 0, clampf(ball.position.z + bvel.z * tt, -4, 4)), true)
+				# خطوة ناحيتها والباقي بالارتماء
+				return _to(p, Vector3(p.position.x, 0, lerpf(p.position.z, clampf(ball.position.z + bvel.z * tt, -4, 4), 0.5)))
 		return _to(p, Vector3(gx + att * 1.6, 0, z))
 	var ours := owner_p != null and owner_p.side == p.side
 	if p == chaser and not ours and owner_p != null and not owner_p.keeper and p.cooldown <= 0.0 and p.position.distance_to(owner_p.position) < 2.6 and randf() < delta * (([0.035, 0.1, 0.16][level()]) if foe(p) else 0.1):
@@ -1117,27 +1262,36 @@ func _cross(p: Footballer, aim: Vector3) -> void:
 	receiver = best
 	passes += 1
 
-func shoot(p: Footballer, power: float, aim_z: float, finesse := false) -> void:
+## aim_z: يمين/شمال. القوة: واطية/عالية. lift: العصاية لورا ترفعها
+func shoot(p: Footballer, power: float, aim_z: float, finesse := false, lift := false) -> void:
 	shots += 1
 	shot_n[p.side] += 1
 	if cfg.get("drill", false):
 		drill_t = 3.0
 	say(line(["تسديدة مقوسة من %s! شوفوا الرسم!", "%s يلفها بوش رجله!"] if finesse else ["%s يسدد!", "%s يطلق القذيفة!", "%s يجرب حظه من بعيد!", "يا ساتر! تصويبة من %s!"]) % p.data.name)
 	receiver = null
-	var goal := Vector3(HL * dir(p.side), 0, clampf(aim_z, -1, 1) * 3.0)
+	var goal := Vector3(HL * dir(p.side), 0, clampf(aim_z * 1.2, -1, 1) * 2.9)
 	var err := (108.0 - attr(p, "shoot")) * 0.13 * (0.45 + power) * (0.55 if finesse else 1.0)
 	if not foe(p) and level() == 0:
 		err *= 0.6
 	goal.z += randf_range(-err, err)
 	var dv := goal - ball.position
 	dv.y = 0
-	var v := dv.normalized() * (19.0 + power * 14.0)
-	v.y = 1.3 + power * power * 6.0 + randf_range(-0.6, 2.4)
+	var pace := 19.0 + power * 14.0
+	var height := lerpf(0.2, 2.05, clampf((power - 0.25) / 0.6, 0.0, 1.0)) + maxf(0.0, power - 0.92) * 11.0
+	if lift:
+		height = 2.2
+		pace *= 0.72
+	height += randf_range(-0.6, 1.0) * err * 0.12
+	var fly := maxf(0.15, dv.length() / pace)
+	var v := dv.normalized() * pace
+	v.y = (maxf(0.16, height) - ball.position.y + 4.9 * fly * fly) / fly
 	p.kick()
 	_release(p, v)
 	shot_live = true
 	shot_t = 0.0
 	keeper_tried = false
+	keeper_read = [false, false]
 	if absf(goal.z) < GOAL_HW:
 		on_target += 1
 		target_n[p.side] += 1
@@ -1174,7 +1328,8 @@ func _ball_step(delta: float) -> void:
 		return
 	shield = maxf(0.0, shield - delta)
 	if owner_p:
-		var t := owner_p.position + owner_p.facing * 0.55
+		var run := clampf((owner_p.vel.length() - 2.0) / 5.0, 0.0, 1.0)
+		var t := owner_p.position + owner_p.facing * (0.52 + 0.45 * run * absf(sin(owner_p.stride())))
 		ball.position = ball.position.lerp(Vector3(t.x, 0.16, t.z), minf(1.0, delta * 18.0))
 		bvel = owner_p.vel
 		ball.rotate_z(-owner_p.vel.x * delta * 4.0)
@@ -1201,7 +1356,7 @@ func _ball_step(delta: float) -> void:
 
 func _touches() -> void:
 	for p in players:
-		if p.cooldown > 0.0 or p.busy():
+		if p.cooldown > 0.0 or (p.busy() and not (p.keeper and p.diving())):
 			continue
 		var flat := Vector2(p.position.x - ball.position.x, p.position.z - ball.position.z).length()
 		var speed := bvel.length()
@@ -1245,6 +1400,39 @@ func _gain(p: Footballer) -> void:
 	p.cooldown = 0.15
 	_chatter(p)
 
+## مكان الكرة المتوقع لما توصل لخط الحارس
+func _predict(p: Footballer) -> Dictionary:
+	if absf(bvel.x) < 3.0:
+		return {}
+	var tt := (p.position.x - ball.position.x) / bvel.x
+	if tt <= 0.0:
+		return {}
+	var at := ball.position + bvel * tt
+	at.y = maxf(0.16, at.y - 4.9 * tt * tt)
+	return {"t": tt, "at": at}
+
+func _launch_dive(p: Footballer, at: Vector3) -> void:
+	var reach := at.z - p.position.z
+	var middle := absf(reach) < 0.75
+	var shift := 0.0 if middle else signf(reach) * clampf(absf(reach) - 1.0, 0.0, 1.7)
+	p.facing = Vector3(dir(p.side), 0, 0)
+	p.vel = Vector3.ZERO
+	p.dive(signf(reach + 0.001) * signf(p.facing.x), at.y, shift, middle)
+
+func _keeper_read() -> void:
+	if not shot_live or shot_t < 0.12:
+		return
+	for p in players:
+		if not p.keeper or keeper_read[p.side] or p.busy() or p.cooldown > 0.0 or bvel.x * dir(p.side) > -7.0:
+			continue
+		if (p == active and not cfg.get("auto", false)) or (versus and p == active2):
+			continue # حارسك إنت بتوجهه
+		var guess := _predict(p)
+		if guess.is_empty() or guess.t > 0.48 or absf(guess.at.z) > GOAL_HW + 1.0 or guess.at.y > GOAL_H + 0.7:
+			continue
+		keeper_read[p.side] = true
+		_launch_dive(p, guess.at)
+
 ## محاولة تصدي واحدة لكل تسديدة: السرعة والزاوية والارتفاع بيحددوا
 func _keeper_save(p: Footballer, flat: float, speed: float) -> void:
 	keeper_tried = true
@@ -1254,8 +1442,8 @@ func _keeper_save(p: Footballer, flat: float, speed: float) -> void:
 	elif level() == 0:
 		chance += 0.05
 	var side_z := signf(ball.position.z - p.position.z + 0.001)
-	if flat > 0.55:
-		p.dive(side_z * signf(p.facing.x + 0.001))
+	if not p.diving():
+		p.dive(side_z * signf(p.facing.x + 0.001), ball.position.y, 0.0, flat < 0.7)
 	if randf() > clampf(chance, 0.07, 0.9):
 		p.cooldown = 1.3
 		return
@@ -1277,6 +1465,9 @@ func _keeper_save(p: Footballer, flat: float, speed: float) -> void:
 
 func _header(p: Footballer) -> void:
 	p.jump()
+	for o in players:
+		if o != p and not o.keeper and not o.busy() and o.position.distance_to(p.position) < 2.2:
+			o.jump()
 	cross_t = 0.0
 	receiver = null
 	var goal := Vector3(HL * dir(p.side), 0, randf_range(-4.4, 4.4))
@@ -1317,7 +1508,7 @@ func _check_out() -> void:
 			var who := last_touch
 			if who and who.data.has("me") and who.side == att_side:
 				my_goals += 1
-			lbl_msg.text = "جووول!\n%s" % (who.data.name if who and who.side == att_side else "هدف عكسي")
+			lbl_msg.text = "" # مفيش كلام في نص الشاشة: الشريط الجانبي كفاية
 			_sfx("goal")
 			_sfx("whistle")
 			after_replay = 1 - att_side
@@ -1330,6 +1521,8 @@ func _check_out() -> void:
 				_praise(helper, 2.0)
 				say("صناعة رائعة من %s" % helper)
 			scorer = who if who and who.side == att_side else team(att_side)[-1]
+			owner_p = null
+			shot_live = false
 			celeb_t = 4.4
 			if coaches:
 				coaches.goal(att_side)
@@ -1588,6 +1781,14 @@ func _set_piece(type: String, side: int, pos: Vector3) -> void:
 		p.vel = Vector3.ZERO
 	sp = {"type": type, "side": side, "pos": pos, "taker": taker, "spots": spots, "wall": wall, "t": 0.0,
 		"wait": 1.7 if type == "throw" else 2.8, "human": human, "direct": direct}
+	if type == "corner": # الكاميرا بتقطع على الركنية، فالكل بيبقى في مكانه
+		for p in spots:
+			p.position = spots[p]
+			var look: Vector3 = (goal if p == taker else pos) - p.position
+			look.y = 0
+			if look.length() > 0.1:
+				p.facing = look.normalized()
+			p.rotation.y = atan2(-p.facing.z, p.facing.x)
 	lbl_msg.text = {"throw": "رمية تماس", "corner": "ضربة ركنية", "free": "ضربة حرة", "penalty": "ضربة جزاء!", "goal_kick": "ضربة مرمى"}[type]
 	pause_t = 0.0
 
@@ -1601,7 +1802,11 @@ func _set_piece_step(delta: float) -> void:
 	for p in players:
 		var want := Vector3.ZERO
 		if sp.spots.has(p) and not p.busy():
-			var to: Vector3 = sp.spots[p] - p.position
+			var spot: Vector3 = sp.spots[p]
+			if sp.type == "corner" and p != taker and not p.keeper: # زحمة ومزاحمة في المنطقة
+				var k := float(p.get_index())
+				spot += Vector3(sin(sp.t * 2.3 + k), 0, cos(sp.t * 1.7 + k * 2.0)) * 0.7
+			var to: Vector3 = spot - p.position
 			to.y = 0
 			if to.length() > 0.25:
 				want = to.normalized() * minf(15.0, to.length() * 4.0)
@@ -1621,6 +1826,8 @@ func _set_piece_step(delta: float) -> void:
 		taker.hold_up = 0.2
 		ball.position = taker.position + Vector3(0, 2.1, 0)
 	radar.queue_redraw()
+	if sp.type == "corner":
+		radar.visible = false
 	marker.visible = sp.human
 	marker.position = taker.position + Vector3(0, 0.04, 0)
 	name_tag.visible = true
@@ -1646,10 +1853,30 @@ func _set_piece_step(delta: float) -> void:
 				how = k
 		if how == "" and sp.t > 8.0:
 			how = "auto"
+		if sp.type == "corner": # العلامة: الكرة هتنزل فين
+			var target := _corner_target(Vector3(aim.x, 0, aim.y))
+			corner_mark.visible = how == ""
+			corner_mark.position = Vector3(target.x, 0.05, target.z)
 		if how != "":
+			if sp.type == "corner":
+				_execute(how, Vector3(aim.x, 0, aim.y), maxf(power, 0.5))
+				return
 			_execute(how, Vector3(aim.x, 0, aim.y) if pd is RemotePad else stick(aim), maxf(power, 0.5))
 	elif sp.t >= sp.wait and (sp.t >= 5.0 or _in_place()):
 		_execute("auto", Vector3.ZERO, randf_range(0.45, 0.75))
+
+## العصاية بالنسبة للكاميرا اللي ورا الركنية: يمين/شمال وقريب/بعيد
+func _corner_target(aim: Vector3) -> Vector3:
+	var d := dir(sp.side)
+	var base := Vector3((HL - 8.0) * d, 1.9, 0)
+	var ahead: Vector3 = base - sp.pos
+	ahead.y = 0
+	ahead = ahead.normalized()
+	var right := ahead.cross(Vector3.UP)
+	var at := base + (right * aim.x - ahead * aim.z) * 7.0
+	at.x = clampf(at.x * d, HL - 15.0, HL - 3.0) * d
+	at.z = clampf(at.z, -10.0, 10.0)
+	return at
 
 func _in_place() -> bool:
 	for p in sp.spots:
@@ -1672,6 +1899,8 @@ func _execute(how: String, aim: Vector3, power: float) -> void:
 	var direct: bool = sp.direct
 	var d := dir(side)
 	var goal := Vector3(HL * d, 0, 0)
+	var picked := _corner_target(aim) if type == "corner" else Vector3.ZERO
+	corner_mark.visible = false
 	sp = {}
 	lbl_msg.text = ""
 	_sfx("whistle")
@@ -1689,7 +1918,9 @@ func _execute(how: String, aim: Vector3, power: float) -> void:
 		bvel.y = minf(bvel.y, 3.5)
 		for p in team(1 - side):
 			if p.keeper:
-				p.dive(1.0 if randf() < 0.5 else -1.0)
+				var guess := 1.0 if randf() < 0.5 else -1.0
+				_launch_dive(p, Vector3(p.position.x, randf_range(0.3, 1.8), p.position.z + guess * 2.6))
+				keeper_read = [true, true]
 		return
 	if type == "free" and how == "shoot":
 		for p in wall:
@@ -1702,7 +1933,19 @@ func _execute(how: String, aim: Vector3, power: float) -> void:
 		var target := Vector3((HL - randf_range(6.0, 10.0)) * d, 1.9, randf_range(-5.0, 5.0))
 		if type == "goal_kick" or (type == "free" and not direct):
 			target = Vector3(clampf(pos.x + d * 34.0, -HL + 8, HL - 8), 0.5, randf_range(-18, 18))
-		_release(taker, _loft(ball.position, target, 1.25))
+		if type == "corner":
+			if aim.length() > 0.2:
+				target = picked
+			var kick := _loft(ball.position, target, 1.3)
+			kick.x -= d * 2.9 # تطلع لبرّه وتلف على المرمى
+			_release(taker, kick)
+			curl_dir = Vector3(d, 0, 0) * 0.56
+			curl = 1.3
+			corner_t = 2.3
+			corner_side = side
+			corner_from = pos
+		else:
+			_release(taker, _loft(ball.position, target, 1.25))
 		var best: Footballer = null
 		for p in mates:
 			if best == null or p.position.distance_to(target) < best.position.distance_to(target):
@@ -1738,6 +1981,8 @@ func _build_referee() -> void:
 	referee.data = {"name": "الحكم"}
 	if cfg.get("ref", false):
 		referee.data["look"] = Game.settings.look
+	referee.hero = true
+	referee.lite = true
 	referee.build(Color("#ff7a00"), Color("#141418"))
 	var tag := Label3D.new()
 	tag.text = "الحكم"
@@ -1754,6 +1999,7 @@ func _build_referee() -> void:
 	referee.position = Vector3(6, 0, 9)
 	add_child(referee)
 	card_mesh = _box(Vector3(0.05, 0.34, 0.24), Vector3.ZERO, Color.YELLOW)
+	_still.pop_back() # بيتحرك أو له خامة لوحده
 	card_mesh.visible = false
 	for s in [-1.0, 1.0]:
 		for t in [-1.0, 1.0]: # رايات الركنية
@@ -1805,7 +2051,7 @@ func _check_sub() -> void:
 func _record() -> void:
 	var f := [ball.position]
 	for p in players:
-		f.append([p, p.position, p.facing, p.vel])
+		f.append([p, p.position, p.facing, p.vel, p.net_state()])
 	history.append(f)
 	if history.size() > 240:
 		history.pop_front()
@@ -1818,7 +2064,7 @@ func _replay_step(delta: float) -> void:
 			p.vel = Vector3.ZERO
 			p.animate(delta)
 		return
-	lbl_msg.text = "إعادة"
+	lbl_msg.text = ""
 	var i := int(replay_i) + maxi(0, replay.size() - 180)
 	if i >= replay.size():
 		replay = []
@@ -1838,6 +2084,7 @@ func _replay_step(delta: float) -> void:
 			e[0].position = e[1]
 			e[0].facing = e[2]
 			e[0].vel = e[3]
+			e[0].net_apply(e[4])
 			e[0].animate(delta)
 	cam.fov = 24.0
 	var s := signf(f[0].x)
@@ -1946,6 +2193,25 @@ func _camera(delta: float) -> void:
 		cam.position = cam.position.lerp(behind, minf(1.0, delta * 4.0))
 		cam.look_at(cam.position + Vector3(0, -3.6, -10.5))
 		return
+	if not sp.is_empty() and sp.type == "corner": # ورا اللي بيلعب الركنية
+		var into := Vector3((HL - 8.0) * dir(sp.side), 0.5, 0)
+		var out: Vector3 = sp.pos - into
+		out.y = 0
+		cam.fov = 44.0
+		cam.position = cam.position.lerp(sp.pos + out.normalized() * 10.0 + Vector3(0, 5.6, 0), minf(1.0, delta * 4.0))
+		cam.look_at(into.lerp(sp.pos, 0.62))
+		return
+	if corner_t > 0.0:
+		corner_t -= delta
+		var goal_x := HL * dir(corner_side)
+		var box := Vector3(goal_x - 8.0 * dir(corner_side), 1.0, 0)
+		if corner_t < 1.9:
+			cam.fov = 31.0
+			cam.position = cam.position.lerp(box + Vector3(-dir(corner_side) * 5.0, 9.0, 25.0), minf(1.0, delta * 4.0))
+			cam.look_at(box)
+		else:
+			cam.look_at(box.lerp(ball.position, 0.35))
+		return
 	var mode := Touchline._cam()
 	if cam.fov != 27.0:
 		cam.fov = 27.0
@@ -2037,6 +2303,7 @@ func _build_hud() -> void:
 	comm.add_theme_stylebox_override("normal", cs)
 	comm.visible = false
 	offside_line = _box(Vector3(0.12, 0.02, HW * 2), Vector3.ZERO, Color("#ffe14a"))
+	_still.pop_back() # بيتحرك أو له خامة لوحده
 	offside_line.visible = false
 
 func _draw_radar() -> void:

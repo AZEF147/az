@@ -27,8 +27,9 @@ func setup(match_node: Node3D) -> void:
 		if side == m.human_side() and m.cfg.get("manager", false):
 			c.data["look"] = Game.settings.look
 		var suit := Color("#1c2438") if side == 0 else Color("#3a3d46")
+		c.hero = true
+		c.lite = true
 		c.build(suit, Color("#14171f"), true)
-		c.tie(Color(m.cfg.teams[side].color))
 		var at := Vector3(-13.0 if side == 0 else 13.0, 0, -(m.HW + 2.0))
 		c.position = at
 		c.facing = Vector3(0, 0, 1)

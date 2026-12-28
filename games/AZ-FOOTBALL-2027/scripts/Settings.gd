@@ -30,6 +30,11 @@ static func page(ui) -> void:
 			ui.main_menu()
 	ui.button("‹ رجوع", back, ui.box)
 	var v: VBoxContainer = ui.card(ui.box)
+	var comfy: bool = Game.settings.btn >= 1.14 and int(Game.settings.level) == 0 and Game.settings.speed < 0.9
+	_choice(ui, v, "وضع مريح: أزرار أكبر ولعب أهدى", "شغال" if comfy else "مقفول", func():
+		Game.settings.btn = 1.0 if comfy else 1.15
+		Game.settings.speed = 1.0 if comfy else 0.85
+		Game.settings.level = 0)
 	_choice(ui, v, "مستوى اللعب", ["سهل", "عادي", "صعب"][int(Game.settings.level)], func():
 		Game.settings.level = (int(Game.settings.level) + 1) % 3)
 	var snd: VBoxContainer = ui.card(ui.box)
@@ -48,8 +53,8 @@ static func page(ui) -> void:
 			Voice.speak("جووووول! يا سلام على الهدف", true))
 	if Game.settings.voice and not Voice.available():
 		ui.label(snd, "مفيش صوت عربي على الموبايل ده. نزّله من إعدادات الموبايل: تحويل النص إلى كلام ← العربية.", 16, ui.GOLD)
-	_choice(ui, v, "سرعة اللعب", {1.0: "عادية", 1.15: "سريعة", 1.3: "أسرع"}[snappedf(Game.settings.speed, 0.01)], func():
-		Game.settings.speed = [1.0, 1.15, 1.3][([1.0, 1.15, 1.3].find(snappedf(Game.settings.speed, 0.01)) + 1) % 3])
+	_choice(ui, v, "سرعة اللعب", {0.85: "هادية", 1.0: "عادية", 1.15: "سريعة", 1.3: "أسرع"}[snappedf(Game.settings.speed, 0.01)], func():
+		Game.settings.speed = [0.85, 1.0, 1.15, 1.3][([0.85, 1.0, 1.15, 1.3].find(snappedf(Game.settings.speed, 0.01)) + 1) % 3])
 	_choice(ui, v, "الجرافيك", QUALITY[int(Game.settings.quality)], func():
 		Game.settings.quality = (int(Game.settings.quality) + 1) % 3)
 	_choice(ui, v, "وقت الماتش والجو", ["تلقائي", "نهار مشمس", "ليل بالكشافات", "مطر", "غروب"][int(Game.settings.weather) + 1], func():

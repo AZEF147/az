@@ -51,6 +51,8 @@ func _ready() -> void:
 	for i in spots.size():
 		var p := Footballer.new()
 		p.data = {"name": ""}
+		p.hero = true
+		p.lite = true
 		p.build(col, Color("#f2f2f2") if col.get_luminance() < 0.5 else Color("#17181c"))
 		p.position = spots[i]
 		p.facing = Vector3(0, 0, 1)

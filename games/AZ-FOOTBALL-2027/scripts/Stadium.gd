@@ -224,8 +224,8 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 				line.call(p0 + dir * 0.6, dir, span - 1.2, face, row, tier)
 	_multi(host, _person(true), mat, bodies[0], tints[0])
 	_multi(host, _person(false), mat, bodies[1], tints[1])
-	var seat_mesh := BoxMesh.new()
-	seat_mesh.size = Vector3(0.5, 0.46, 0.09)
+	var seat_mesh := QuadMesh.new() # مثلثين بس للكرسي علشان الموبايل
+	seat_mesh.size = Vector2(0.5, 0.46)
 	var plastic := StandardMaterial3D.new()
 	plastic.vertex_color_use_as_albedo = true
 	plastic.roughness = 0.6
@@ -372,7 +372,7 @@ void fragment() { ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (0.9 + 0.1 * step(0.5, fr
 """
 
 ## مرمى زي الملاعب الكبيرة: قوايم مدورة وشبكة عميقة بسقف وجناب. x0 خط المرمى، s اتجاه العمق
-static func goal(host: Node3D, x0: float, s: float, half: float, h: float, zc := 0.0) -> void:
+static func goal(host: Node3D, x0: float, s: float, half: float, h: float, zc := 0.0) -> ShaderMaterial:
 	var white := StandardMaterial3D.new()
 	white.albedo_color = Color.WHITE
 	white.roughness = 0.35
@@ -403,7 +403,10 @@ static func goal(host: Node3D, x0: float, s: float, half: float, h: float, zc :=
 	post.call(at.call(0.0, h, -half), at.call(0.0, h, half), 0.065)
 	post.call(at.call(deep, 0.03, -half), at.call(deep, 0.03, half), 0.025)
 	var v := PackedVector3Array()
-	var line := func(a: Vector3, b: Vector3): v.append_array([a, b])
+	var line := func(a: Vector3, b: Vector3): # متقسم حتت صغيرة علشان الشبكة تتني
+		var n := maxi(1, int(ceil(a.distance_to(b) / 0.22)))
+		for k in n:
+			v.append_array([a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n)])
 	var cell := 0.16
 	var across := int(half * 2.0 / cell)
 	for i in across + 1: # خيوط بالطول: السقف وبعدين الضهر المايل
@@ -428,11 +431,41 @@ static func goal(host: Node3D, x0: float, s: float, half: float, h: float, zc :=
 	arr[Mesh.ARRAY_VERTEX] = v
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arr)
-	var net := StandardMaterial3D.new()
-	net.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	net.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	net.albedo_color = Color(0.93, 0.95, 1.0, 0.7)
+	var net := ShaderMaterial.new()
+	net.shader = _net_shader()
+	net.set_shader_parameter("line_x", x0)
+	net.set_shader_parameter("out_dir", s)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = net
 	host.add_child(mi)
+	return net
+
+static var _net_sh: Shader
+
+## الشبكة بتتهز في المكان اللي الكرة خبطت فيه وبعدين تهدى
+static func _net_shader() -> Shader:
+	if _net_sh == null:
+		_net_sh = Shader.new()
+		_net_sh.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, blend_mix;
+uniform float line_x;
+uniform float out_dir;
+uniform vec3 hit;
+uniform vec3 push;
+uniform float power = 0.0;
+uniform float t = 10.0;
+void vertex() {
+	vec3 d = VERTEX - hit;
+	float pinned = clamp((VERTEX.x - line_x) * out_dir / 0.7, 0.0, 1.0);
+	float near = exp(-dot(d, d) / 0.9);
+	float wide = exp(-dot(d, d) / 6.0);
+	float wave = near * cos(t * 13.0) * exp(-t * 2.2) + 0.3 * wide * cos(t * 13.0 - length(d) * 3.0) * exp(-t * 2.8);
+	VERTEX += push * power * wave * pinned;
+}
+void fragment() {
+	ALBEDO = vec3(0.93, 0.95, 1.0);
+	ALPHA = 0.7;
+}
+"""
+	return _net_sh

@@ -40,10 +40,9 @@ static func view(shirt: Color, suit: bool) -> SubViewportContainer:
 	root.add_child(sun)
 	var p := Footballer.new()
 	p.data = {"name": "", "look": mine()}
+	p.hero = true
 	p.build(shirt, Color("#15171f") if suit else Color("#f2f2f2"), suit)
 	p.rotation.y = -PI / 2
-	if suit:
-		p.tie(Color("#c81e2e"))
 	root.add_child(p)
 	var cam := Camera3D.new()
 	cam.fov = 30

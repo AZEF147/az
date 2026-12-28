@@ -191,8 +191,8 @@ func _ready() -> void:
 		var d = FileAccess.open(SETTINGS, FileAccess.READ).get_var()
 		if d is Dictionary:
 			settings.merge(d, true)
-	if int(settings.perf) < 1: # الأجهزة كانت بتعلّق على العالي: نبدأ بالمتوسط
-		settings.perf = 1
+	if int(settings.perf) < 2: # الأجهزة كانت بتعلّق على العالي: نبدأ بالمتوسط
+		settings.perf = 2
 		settings.quality = mini(int(settings.quality), 1)
 	apply_quality()
 	Music.play()
@@ -201,8 +201,9 @@ func _ready() -> void:
 func apply_quality() -> void:
 	var q := int(settings.quality)
 	var root := get_tree().root
-	root.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
-	root.scaling_3d_scale = [0.65, 0.8, 1.0][q]
+	root.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][q]
+	root.scaling_3d_scale = [0.6, 0.75, 1.0][q]
+	Engine.max_fps = 60
 	RenderingServer.directional_shadow_atlas_set_size([512, 1024, 2048][q], true)
 
 func pick(a: Array):

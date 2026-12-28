@@ -59,6 +59,7 @@ func person(shirt: Color, trousers: Color, pos: Vector3, face: Vector3, sit := t
 	var p := Footballer.new()
 	if look:
 		p.data = {"name": "", "look": look}
+	p.hero = true
 	p.build(shirt, trousers, suit)
 	p.position = pos
 	p.facing = face.normalized()

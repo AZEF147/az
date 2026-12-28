@@ -149,6 +149,7 @@ func _stadium() -> void:
 func _player(root: Node3D, c: Color, pos: Vector3, yaw: float, n: int) -> Footballer:
 	var p := Footballer.new()
 	p.data = {"name": ""}
+	p.hero = true
 	p.build(c, Color("#f2f2f2"), false)
 	p.number(n, Color.WHITE)
 	p.position = pos

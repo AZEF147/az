@@ -88,6 +88,8 @@ func _room() -> void:
 	for i in team.size():
 		var p := Footballer.new()
 		p.data = team[i].data
+		p.hero = true
+		p.lite = true
 		p.build(col, Color("#f2f2f2") if col.get_luminance() < 0.5 else Color("#17181c"))
 		p.position = spots[i][0]
 		p.rotation.y = spots[i][1]
@@ -98,7 +100,8 @@ func _room() -> void:
 	coach.data = {"name": Game.career.name if Game.career.has("name") else ""}
 	if Game.career.get("role", "") == "manager":
 		coach.data["look"] = Game.settings.look
-	coach.build(Color("#15161f"), Color("#15161f"))
+	coach.hero = true
+	coach.build(Color("#15161f"), Color("#15161f"), true)
 	coach.position = Vector3(1.4, 0, 0.5)
 	coach.rotation.y = PI / 2 + 0.35
 	root.add_child(coach)

@@ -29,6 +29,8 @@ func _ready() -> void:
 	for spec in [[Vector3(0, 0, 0.45), 10], [Vector3(-0.85, 0, -0.1), 7], [Vector3(0.85, 0, -0.1), 9]]:
 		var p := Footballer.new()
 		p.data = {"name": ""}
+		p.hero = true
+		p.lite = true
 		p.build(shirt, Color("#f2f2f2") if shirt.get_luminance() < 0.6 else Color("#17181c"))
 		p.number(spec[1], Color.WHITE if shirt.get_luminance() < 0.6 else Color.BLACK)
 		p.position = spec[0]

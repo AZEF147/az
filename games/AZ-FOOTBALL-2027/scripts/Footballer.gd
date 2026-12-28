@@ -24,6 +24,7 @@ var _chest: Node3D
 var _feet: Array[Node3D] = []
 var _prev: Array = []
 var _lean := 0.0
+var _turn := 0.0
 var _last_speed := 0.0
 var _t := 0.0
 var _kick := 0.0
@@ -41,6 +42,11 @@ var _slide := 0.0
 var _fall := 0.0
 var _dive := 0.0
 var _dive_side := 1.0
+var _dive_h := 1 # 0 واطية، 1 نص، 2 عالية
+var _dive_mid := false # الكرة جاية عليه
+var _dive_shift := 0.0 # المسافة اللي هيطيرها
+var _dive_prog := 0.0
+const DIVE := 1.05
 
 func jump() -> void:
 	_jump = 0.55
@@ -51,16 +57,25 @@ func slide() -> void:
 func fall() -> void:
 	_fall = 1.6
 
-func dive(s: float) -> void:
-	_dive = 0.8
+## ارتماء: الجنب، ارتفاع الكرة، المسافة اللي هيطيرها، والكرة جاية عليه ولا لأ
+func dive(s: float, height := 1.0, shift := 0.0, middle := false) -> void:
+	_dive = DIVE
 	_dive_side = signf(s + 0.001)
+	_dive_h = 0 if height < 0.7 else (1 if height < 1.6 else 2)
+	_dive_shift = shift
+	_dive_mid = middle
+	_dive_prog = 0.0
+
+func diving() -> bool:
+	return _dive > 0.0
 
 ## حالة الحركة اللي بتتبعت للضيف في الأونلاين
 var _net := 0
 
 func net_state() -> int:
 	return int(_kick > 0.0) | int(_slide > 0.0) << 1 | int(_fall > 0.0) << 2 | int(_dive > 0.0) << 3 | int(_jump > 0.0) << 4 \
-		| int(_skill > 0.0) << 5 | int(cheer > 0.0) << 6 | int(hold_up > 0.0) << 7 | int(hold_one > 0.0) << 8 | int(_dive_side < 0.0) << 9
+		| int(_skill > 0.0) << 5 | int(cheer > 0.0) << 6 | int(hold_up > 0.0) << 7 | int(hold_one > 0.0) << 8 | int(_dive_side < 0.0) << 9 \
+		| _dive_h << 10 | int(_dive_mid) << 12
 
 func net_apply(s: int) -> void:
 	var new := s & ~_net
@@ -72,7 +87,7 @@ func net_apply(s: int) -> void:
 	if new & 4:
 		fall()
 	if new & 8:
-		dive(-1.0 if s & 512 else 1.0)
+		dive(-1.0 if s & 512 else 1.0, [0.3, 1.1, 2.0][mini(2, (s >> 10) & 3)], 0.0, s & 4096 != 0)
 	if new & 16:
 		jump()
 	if new & 32:
@@ -80,6 +95,9 @@ func net_apply(s: int) -> void:
 	cheer = 0.2 if s & 64 else 0.0
 	hold_up = 0.2 if s & 128 else 0.0
 	hold_one = 0.1 if s & 256 else 0.0
+
+func stride() -> float:
+	return _t
 
 func busy() -> bool:
 	return _slide > 0.0 or _fall > 0.0 or _dive > 0.0
@@ -253,6 +271,11 @@ uniform vec3 mouth_at;
 uniform float shoulder_y = 1.44;
 uniform float neck_y = 1.55;
 uniform float wrist_y = 0.91;
+uniform sampler2D skin_map : source_color, filter_linear_mipmap; // بشرة حقيقية (MakeHuman CC0)
+uniform vec3 skin_gain = vec3(1.0);
+uniform float brows = 1.0;
+varying vec2 real;
+void vertex() { real = CUSTOM0.xy; }
 vec3 jersey(float y, float z) {
 	bool alt = false;
 	if (pattern == 1) alt = mod(floor((z + 1.02) / 0.052), 2.0) < 0.5;
@@ -265,24 +288,24 @@ void fragment() {
 	float z = UV.x, y = UV.y, x = UV2.x;
 	float rough = 0.78;
 	vec3 c;
+	vec3 flesh = texture(skin_map, real).rgb * skin_gain;
 	if (COLOR.a > 0.5) { // العين
 		float iris = length(vec2(abs(z) - eye_at.z, y - eye_at.y));
 		c = iris < 0.0062 ? vec3(0.035, 0.022, 0.015) : vec3(0.62);
 		rough = 0.25;
 	} else if (COLOR.b > 0.5) { // الراس
-		c = skin;
+		c = flesh;
 		float face = step(eye_at.x - 0.035, x);
-		if (face > 0.5 && abs(z) < 0.027 && abs(y - mouth_at.y + 0.004) < 0.011) c = mix(skin, vec3(0.28, 0.07, 0.06), 0.55);
-		if (x > eye_at.x - 0.012 && abs(abs(z) - eye_at.z - 0.004) < 0.022 && abs(y - eye_at.y - 0.022 + pow((abs(z) - eye_at.z) * 4.0, 2.0)) < 0.0055) c = mix(skin, hair, 0.85);
+		if (brows > 0.5 && x > eye_at.x - 0.012 && abs(abs(z) - eye_at.z - 0.004) < 0.022 && abs(y - eye_at.y - 0.022 + pow((abs(z) - eye_at.z) * 4.0, 2.0)) < 0.0055) c = mix(flesh, hair, 0.7);
 		if (face > 0.5 && y < mouth_at.y + 0.014 && y > mouth_at.y - 0.075 && !(abs(z) < 0.025 && abs(y - mouth_at.y + 0.004) < 0.012)) c = mix(c, hair, beard);
 		rough = 0.62;
 	} else if (COLOR.r > 0.5) { // الدراع
 		float t = shoulder_y - y;
 		if (t < sleeve) c = (suit < 0.5 && t > sleeve - 0.02) ? trim : (pattern == 1 ? shirt : jersey(y, z));
 		else if (gloves > 0.5 && y < wrist_y + 0.015) c = glove;
-		else { c = skin; rough = 0.62; }
+		else { c = flesh; rough = 0.62; }
 	} else if (y > neck_y - 0.004) {
-		c = skin; rough = 0.62;
+		c = flesh; rough = 0.62;
 	} else if (y > 1.03) {
 		float collar = length(vec2(x - 0.02, z));
 		if (y > neck_y - 0.045 && collar < 0.095 && suit < 0.5) c = trim;
@@ -300,7 +323,7 @@ void fragment() {
 		else if (suit < 0.5 && abs(x + 0.002) < 0.014 && abs(z) > 0.13) c = trim;
 		else if (suit < 0.5 && y < hem + 0.022) c = trim;
 	} else if (y > 0.455) {
-		c = skin; rough = 0.62;
+		c = flesh; rough = 0.62;
 	} else if (y > 0.094) {
 		c = (abs(y - 0.428) < 0.009 || abs(y - 0.398) < 0.009) ? trim : socks;
 		rough = 0.9;
@@ -321,6 +344,48 @@ static var _skins := {}
 var _skel: Skeleton3D
 var _bones: Array[Node3D] = []
 var _j := {}
+const SKIN_AVG := [Vector3(0.894, 0.686, 0.561), Vector3(0.365, 0.231, 0.165), Vector3(0.816, 0.655, 0.553)]
+const CUT := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec3 tone : source_color = vec3(1.0);
+uniform float dye = 0.0; // الشعر والحواجب بيتصبغوا باللون المختار
+void fragment() {
+	vec4 t = texture(tex, UV);
+	float lum = dot(t.rgb, vec3(0.3, 0.6, 0.1));
+	ALBEDO = mix(t.rgb, tone * (0.45 + lum * 3.0), dye);
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.35;
+	ROUGHNESS = 0.75;
+	SPECULAR = 0.25;
+}
+"""
+static var _cut: Shader
+var hero := false # مجسم بشري كامل للقايمة والمقابلات واللقطات القريبة
+var lite := false # نفس المجسم بس أخف، للاعيبة جوه الماتش
+
+func _wear(part: String, variant: int, tex: String, tone := Color.WHITE, dye := 0.0) -> void:
+	if _cut == null:
+		_cut = Shader.new()
+		_cut.code = CUT
+	var m := ShaderMaterial.new()
+	m.shader = _cut
+	m.set_shader_parameter("tex", load("res://art/human/" + tex))
+	m.set_shader_parameter("tone", tone)
+	m.set_shader_parameter("dye", dye)
+	var mi := MeshInstance3D.new()
+	var light := lite and part != "brow"
+	mi.mesh = load("res://models/%s_%d_%s.res" % ["lo" if light else "hero", variant, part])
+	mi.material_override = m
+	mi.custom_aabb = AABB(Vector3(-2, -0.8, -2), Vector3(4, 4, 4))
+	if part == "eyes" or part == "brow": # تفاصيل متتشافش من بعيد
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if lite:
+			mi.visibility_range_end = 26.0
+	_skel.add_child(mi)
+	mi.skin = _skins[variant]
+
 const PARENTS := [-1, 0, 13, 0, 0, 3, 4, 5, 6, 1, 1, 9, 10, 1, 11, 12, 7, 8]
 
 static func _v(a: Array) -> Vector3:
@@ -400,16 +465,28 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 		"eye_at": _v(_j.eye), "mouth_at": _v(_j.mouth), "shoulder_y": _j.shoulder[1], "neck_y": _j.neck[1], "wrist_y": _j.wrist[1]}
 	for k in values:
 		kit.set_shader_parameter(k, values[k])
+	var gain: Vector3 = Vector3(skin.r, skin.g, skin.b) / SKIN_AVG[variant]
+	kit.set_shader_parameter("skin_map", load("res://art/human/skin_%d.jpg" % variant))
+	kit.set_shader_parameter("skin_gain", Vector3(pow(gain.x, 2.2), pow(gain.y, 2.2), pow(gain.z, 2.2)))
+	kit.set_shader_parameter("brows", 0.0 if hero else 1.0)
 	var body := MeshInstance3D.new()
-	body.mesh = mesh
+	body.mesh = load("res://models/%s_%d_%s.res" % ["lo" if lite else "hero", variant, "bare" if detail else "kit"]) if hero else mesh
 	body.material_override = kit
 	body.custom_aabb = AABB(Vector3(-2, -0.8, -2), Vector3(4, 4, 4))
 	_skel.add_child(body)
 	if not _skins.has(variant):
 		_skins[variant] = _skel.create_skin_from_rest_transforms()
 	body.skin = _skins[variant]
+	if hero:
+		if detail: # البدلة والجزمة بقماشهم الحقيقي
+			_wear("suit", variant, "suit.png")
+			_wear("shoes", variant, "shoes.png")
+		_wear("eyes", variant, "eyes.png")
+		_wear("brow", variant, "brow.png", hair, 1.0)
 	var style := clampi(int(look.style), 0, 4) if look else randi() % 5 # الخامس حليق
-	if style < 4:
+	if style < 4 and hero:
+		_wear("hair%d" % style, variant, "hair%d.png" % style, hair, 1.0)
+	elif style < 4:
 		var hm := StandardMaterial3D.new()
 		hm.albedo_color = hair if style != 2 else hair.lerp(skin, 0.4)
 		hm.roughness = 0.85
@@ -501,6 +578,7 @@ func number(n: int, col: Color) -> void:
 	l.pixel_size = 0.004
 	l.modulate = col
 	l.outline_size = 0
+	l.visibility_range_end = 48.0
 	l.position = Vector3(_j.back - 0.012, 1.29, 0)
 	l.font = load("res://fonts/bold.tres")
 	l.rotation.y = -PI / 2
@@ -515,6 +593,7 @@ func shirt_name(n: String, col: Color) -> void:
 	l.pixel_size = 0.0017 * minf(1.0, 10.0 / maxf(l.text.length(), 1.0))
 	l.modulate = col
 	l.outline_size = 0
+	l.visibility_range_end = 30.0
 	l.position = Vector3(_j.back_hi - 0.014, 1.41, 0)
 	l.rotation.y = -PI / 2
 	_chest.add_child(l)
@@ -742,7 +821,19 @@ func animate(delta: float) -> void:
 		cheer -= delta
 		_t += delta * 3.0
 		_celebration(spine, speed)
-	rotation.y = lerp_angle(rotation.y, atan2(-facing.z, facing.x), minf(1.0, delta * 10.0))
+	var yaw := atan2(-facing.z, facing.x)
+	var turn := wrapf(yaw - rotation.y, -PI, PI)
+	_turn = lerpf(_turn, turn, minf(1.0, delta * 9.0))
+	if _dive <= 0.0 and _fall <= 0.0 and _slide <= 0.0 and pose_t <= 0.0:
+		# الصدر والراس بيسبقوا ناحية الاتجاه الجديد، والجسم كله بيميل جوه اللفة
+		spine.rotation.y += clampf(_turn * 0.55, -0.65, 0.65)
+		_head.rotation.y += clampf(_turn * 0.45, -0.6, 0.6)
+		var bank := clampf(_turn * speed * 0.085, -0.3, 0.3)
+		_body.rotation.x = -bank
+		for i in 2:
+			_arms[i].rotation.x += absf(bank) * (0.9 if i == 0 else -0.9) # الدراعين بيفتحوا للتوازن
+			_legs[i].rotation.x += bank * 0.45
+	rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * lerpf(13.0, 8.5, run)))
 	if hold_up > 0.0:
 		hold_up -= delta
 		for i in 2:
@@ -786,12 +877,8 @@ func animate(delta: float) -> void:
 			_knees[i].rotation.z = -(0.4 + 0.7 * i) * k
 	if _dive > 0.0:
 		_dive -= delta
-		var k := sin(clampf(1.0 - _dive / 0.8, 0.0, 1.0) * PI)
-		_body.rotation.x = 1.35 * k * _dive_side
-		_body.position.y = 0.55 * k
-		for i in 2:
-			_arms[i].rotation.z = 2.8
-			_elbows[i].rotation.z = 0.1
+		_dive_pose(spine)
+		quick = 26.0
 	if pose_t > 0.0:
 		_pose(delta)
 	_neck.rotation = _head.rotation * 0.4 # الرقبة بتشارك الراس في اللفة
@@ -805,3 +892,58 @@ func animate(delta: float) -> void:
 	if _skill > 0.0: # مراوغة: دوران كامل (برّه التنعيم)
 		_skill -= delta
 		_body.rotation.y = (0.45 - _skill) / 0.45 * TAU
+
+## تجهيز، طيران ناحية الكرة، نزول على الأرض، وقيام
+func _dive_pose(spine: Node3D) -> void:
+	var u := clampf(1.0 - _dive / DIVE, 0.0, 1.0)
+	var load := clampf(1.0 - absf(u - 0.05) / 0.09, 0.0, 1.0)
+	var fly := smoothstep(0.06, 0.4, u)
+	var up := 1.0 - smoothstep(0.78, 1.0, u) # بيقوم
+	var a := fly * up
+	var prog := clampf((u - 0.06) / 0.4, 0.0, 1.0)
+	position.z += _dive_shift * (prog - _dive_prog)
+	_dive_prog = prog
+	spine.rotation = Vector3.ZERO
+	_body.rotation = Vector3.ZERO
+	_body.position = Vector3.ZERO
+	for i in 2:
+		_legs[i].rotation = Vector3(0, 0, 0.6 * load)
+		_knees[i].rotation = Vector3(0, 0, -1.2 * load)
+		_feet[i].rotation = Vector3(0, 0, 0.4 * load - 0.45 * a)
+		_arms[i].rotation = Vector3((-0.18 if i == 0 else 0.18), 0, 0.5)
+		_elbows[i].rotation = Vector3(0, 0, 0.8)
+	_body.position.y = -0.18 * load
+	if _dive_mid:
+		if _dive_h == 2: # نطة لفوق وإيديه فوق راسه
+			_body.position.y += 0.6 * sin(clampf((u - 0.08) / 0.55, 0.0, 1.0) * PI)
+			for i in 2:
+				_arms[i].rotation.z = 2.9 * a + 0.5 * (1.0 - a)
+				_elbows[i].rotation.z = 0.2
+				_knees[i].rotation.z -= (0.2 + 0.5 * i) * a
+		elif _dive_h == 0: # ينزل على ركبه ويلم الكرة
+			_body.position.y += -0.42 * a
+			spine.rotation.z = -0.75 * a
+			for i in 2:
+				_legs[i].rotation.z += (1.1 - 0.7 * i) * a
+				_knees[i].rotation.z -= (1.7 + 0.2 * i) * a
+				_arms[i].rotation.z = 0.5 + 0.7 * a
+				_elbows[i].rotation.z = 0.5
+		else: # يحضنها
+			spine.rotation.z = -0.25 * a
+			for i in 2:
+				_arms[i].rotation.z = 0.5 + 0.8 * a
+				_elbows[i].rotation.z = 0.8 + 0.8 * a
+				_knees[i].rotation.z -= 0.3 * a
+		return
+	var roll: float = [1.52, 1.22, 0.85][_dive_h]
+	var peak: float = [0.22, 0.6, 0.78][_dive_h]
+	var land := smoothstep(0.5, 0.68, u)
+	_body.rotation.x = roll * lerpf(1.0, 1.5 / roll, land) * a * _dive_side
+	_body.position.y += lerpf(peak, 0.2, land) * a
+	for i in 2:
+		var far := (i == 0) == (_dive_side > 0.0) # الرجل اللي من تحت
+		_legs[i].rotation = Vector3((-0.25 if i == 0 else 0.25) * a, 0, (0.35 if not far else -0.05) * a + 0.6 * load)
+		_knees[i].rotation.z = -(0.9 if not far else 0.15) * a - 1.2 * load
+		_arms[i].rotation = Vector3((-0.12 if i == 0 else 0.12), 0, lerpf(0.5, 2.95, a))
+		_elbows[i].rotation.z = 0.12
+	_head.rotation = Vector3(-0.3 * a * _dive_side, 0, 0)
