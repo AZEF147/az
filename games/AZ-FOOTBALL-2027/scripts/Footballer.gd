@@ -331,8 +331,14 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	var pick := randi() % 6
 	var skin: Color = [Color("#f1c6a2"), Color("#e2ac82"), Color("#cc9166"), Color("#a9714a"), Color("#80502f"), Color("#5a3822")][pick]
 	var hair: Color = [Color("#14100e"), Color("#3b2416"), Color("#8a6428"), Color("#1d1612"), Color("#c9a45c")][randi() % 5]
-	var variant := 1 if pick >= 4 else (2 if randf() < 0.2 else 0)
-	if pick >= 3:
+	# الشكل اللي اللاعب اختاره لنفسه (لاعبي، ومدربي، وحكمي)
+	var look: Dictionary = data.get("look", Game.settings.look if data.has("me") else {})
+	if look:
+		pick = clampi(int(look.skin), 0, 5)
+		skin = Color(Appearance.SKIN[pick])
+		hair = Color(Appearance.HAIR[clampi(int(look.hair), 0, 4)])
+	var variant := 1 if pick >= 4 else (2 if randf() < 0.2 and not look else 0)
+	if pick >= 3 and not look:
 		hair = Color("#14100e")
 	var trim := Color("#ffffff") if shirt.get_luminance() < 0.6 else Color("#16213a")
 	var mesh: ArrayMesh = load("res://models/body_%d.res" % variant)
@@ -390,7 +396,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	var boot: Color = Color("#141414") if detail else [Color("#141414"), Color("#f4f4f4"), Color("#ff5a1f"), Color("#12d6e8"), Color("#c8ff2e")][randi() % 5]
 	var values := {"shirt": shirt, "second": second, "shorts": shorts, "socks": shirt, "trim": trim, "boot": boot, "skin": skin, "hair": hair,
 		"glove": Color("#f4f4f4"), "pattern": pattern, "sleeve": 0.52 if detail or keeper else 0.19, "hem": 0.094 if suit else 0.555,
-		"gloves": 1.0 if keeper else 0.0, "suit": 1.0 if suit else 0.0, "beard": [0.0, 0.0, 0.0, 0.35, 0.8][randi() % 5],
+		"gloves": 1.0 if keeper else 0.0, "suit": 1.0 if suit else 0.0, "beard": Appearance.BEARD[clampi(int(look.beard), 0, 2)] if look else [0.0, 0.0, 0.0, 0.35, 0.8][randi() % 5],
 		"eye_at": _v(_j.eye), "mouth_at": _v(_j.mouth), "shoulder_y": _j.shoulder[1], "neck_y": _j.neck[1], "wrist_y": _j.wrist[1]}
 	for k in values:
 		kit.set_shader_parameter(k, values[k])
@@ -402,7 +408,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	if not _skins.has(variant):
 		_skins[variant] = _skel.create_skin_from_rest_transforms()
 	body.skin = _skins[variant]
-	var style := randi() % 5 # الخامس حليق
+	var style := clampi(int(look.style), 0, 4) if look else randi() % 5 # الخامس حليق
 	if style < 4:
 		var hm := StandardMaterial3D.new()
 		hm.albedo_color = hair if style != 2 else hair.lerp(skin, 0.4)
@@ -416,6 +422,22 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 		var tall := randf_range(0.95, 1.07)
 		var wide := tall * randf_range(0.95, 1.06)
 		scale = Vector3(wide, tall, wide)
+	if look:
+		var h: float = Appearance.HEIGHT[clampi(int(look.height), 0, 4)]
+		scale = Vector3.ONE * h
+		if look.get("glasses", false):
+			_glasses()
+
+func _glasses() -> void:
+	var eye := _v(_j.eye)
+	var at := eye - _v(_j.head) + Vector3(0.022, 0.0, 0)
+	for s in [-1.0, 1.0]:
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.021
+		ring.outer_radius = 0.027
+		var mi := _part(_head, ring, Color("#111111"), Vector3(at.x, at.y, s * eye.z))
+		mi.rotation.z = PI / 2
+	_part(_head, _cube(Vector3(0.008, 0.008, eye.z * 2.0 - 0.042)), Color("#111111"), at)
 
 ## العضم بيمشي ورا المفاصل اللي الحركة بتلفها
 func _process(delta: float) -> void:

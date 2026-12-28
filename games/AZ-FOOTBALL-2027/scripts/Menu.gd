@@ -7,67 +7,103 @@ static func show(ui: Node) -> void:
 	var bg: Control = ui.layer.get_child(0)
 	var view: Vector2 = bg.get_viewport_rect().size
 	var has := Game.load_career()
-	var art := MenuPlayers.new()
-	art.shirt = Color(Game.my_club().color) if has else Color("#2f6bff")
-	bg.add_child(art)
-	art.position = Vector2(20, 40)
-	art.size = Vector2(view.x * 0.55, view.y - 200)
+	var left := minf(view.x * 0.29, 380.0)
+	var shirt := Color(Game.my_club().color) if has else Color("#1b2a4a")
+	var me := Appearance.view(shirt.darkened(0.55), true) # إنت ببدلتك
+	bg.add_child(me)
+	me.position = Vector2(0, 30)
+	me.size = Vector2(left, view.y - 150)
 	var logo := TextureRect.new()
 	logo.texture = load("res://art/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logo.size = Vector2(500, 196)
-	logo.position = Vector2(36, view.y - 214)
+	logo.size = Vector2(left - 30, 130)
+	logo.position = Vector2(16, view.y - 156)
 	bg.add_child(logo)
 	var sign := PlayerCard._text("Az future studio", 16, Color("#57d7ff"))
-	sign.position = Vector2(44, view.y - 28)
+	sign.position = Vector2(24, view.y - 28)
 	sign.size = Vector2(300, 24)
 	bg.add_child(sign)
-	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 7)
-	bg.add_child(side)
-	side.position = Vector2(view.x - 450, 48)
-	side.size = Vector2(410, 0)
+	var x := left + 8.0
+	var wide := view.x - x - 18.0
+	var top := 44.0
 	if has:
-		_entry(ui, side, "استمرار", "next", ui.hub, Crest.make(Game.my_club().name, Game.my_club().color, 54))
-	_entry(ui, side, "مسيرة لاعب", "person", ui.create_player)
-	_entry(ui, side, "مسيرة مدير فني", "tactics", func(): ui.choose_league("manager"))
-	_entry(ui, side, "مسيرة رئيس نادي", "trophy", func(): ui.choose_league("president"))
-	_entry(ui, side, "أحداث وبطولات", "news", func(): Arena.page(ui))
-	_entry(ui, side, "كأس العالم", "trophy", ui.choose_nation)
-	_entry(ui, side, "مباراة ودية", "stadium", ui.friendly)
+		var go: Button = ui.button("استمرار مسيرتك  ‹  %s" % Game.my_club().name, ui.hub, bg)
+		ui.primary(go)
+		go.position = Vector2(x, top)
+		go.size = Vector2(wide, 62)
+		go.add_theme_font_size_override("font_size", 25)
+		var crest := Crest.make(Game.my_club().name, Game.my_club().color, 48)
+		crest.position = Vector2(14, 7)
+		crest.size = Vector2(48, 48)
+		go.add_child(crest)
+		top += 72.0
+	var look := func(suit: bool, next: Callable): Appearance.page(ui, suit, next, ui.main_menu)
+	var cards := [
+		["player", "مسيرة لاعب", func(): look.call(false, ui.create_player)],
+		["keeper", "مسيرة حارس", func(): look.call(false, func(): ui.create_player("GK"))],
+		["manager", "مسيرة مدرب", func(): look.call(true, func(): ui.choose_league("manager"))],
+		["president", "رئيس نادي", func(): look.call(true, func(): ui.choose_league("president"))],
+		["referee", "مسيرة حكم", func(): look.call(false, func(): RefCareer.page(ui))],
+		["friendly", "مباراة ودية", ui.friendly],
+		["events", "أحداث وبطولات", func(): Arena.page(ui)],
+		["world", "كأس العالم", ui.choose_nation]]
+	var gap := 12.0
+	var cell := Vector2((wide - gap * 3) / 4.0, (view.y - top - 92.0 - gap) / 2.0)
+	cell.y = minf(cell.y, 270.0)
+	for i in cards.size(): # من اليمين للشمال
+		var at := Vector2(x + (3 - i % 4) * (cell.x + gap), top + (i / 4) * (cell.y + gap))
+		_card(ui, bg, cards[i][0], cards[i][1], cards[i][2], Rect2(at, cell), i)
 	var low := HBoxContainer.new()
+	low.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	low.add_theme_constant_override("separation", 12)
 	bg.add_child(low)
-	low.position = Vector2(view.x - 450, view.y - 84)
-	var versus: Button = ui.button("العب مع صاحبك", func(): Lobby.page(ui), low)
-	ui.primary(versus)
-	versus.custom_minimum_size = Vector2(170, 56)
-	Shell.round_btn(ui, low, "gear", func(): Settings.page(ui))
-	Shell.round_btn(ui, low, "news", func():
+	low.position = Vector2(x, view.y - 72)
+	low.size = Vector2(wide, 58)
+	ui.button("الإعدادات", func(): Settings.page(ui), low)
+	ui.button("شكلي", func(): Appearance.page(ui, true, ui.main_menu, ui.main_menu), low)
+	ui.button("العب مع صاحبك", func(): Lobby.page(ui), low)
+	ui.button("الأخبار", func():
 		if has:
-			ui.news_screen())
+			ui.news_screen(), low).disabled = not has
 	var note := Label.new()
 	note.text = ui.news_line
 	note.position = Vector2(30, 12)
-	note.size = Vector2(view.x - 500, 30)
+	note.size = Vector2(view.x - 60, 30)
 	note.clip_text = true
 	note.add_theme_font_size_override("font_size", 17)
 	note.add_theme_color_override("font_color", Color("#ffc857"))
 	bg.add_child(note)
 
-static func _entry(ui: Node, parent: Node, t: String, icon: String, cb: Callable, extra: Control = null) -> void:
+## زرار عليه صورة من اللعبة، بيدخل بحركة ناعمة
+static func _card(ui: Node, parent: Control, art: String, title: String, cb: Callable, rect: Rect2, i: int) -> void:
 	var b: Button = ui.button("", cb, parent)
-	b.custom_minimum_size = Vector2(410, 70)
-	var ic := Icon.make(icon, Color("#2ff0a8"), 42)
-	ic.position = Vector2(26, 14)
-	b.add_child(ic)
-	var l := PlayerCard._text(t, 27, Color.WHITE)
-	l.position = Vector2(80, 12)
-	l.size = Vector2(250, 46)
+	b.position = rect.position
+	b.size = rect.size
+	var pic := TextureRect.new()
+	pic.texture = load("res://art/menu_%s.png" % art)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.position = Vector2(4, 4)
+	pic.size = rect.size - Vector2(8, 8)
+	b.add_child(pic)
+	var strip := ColorRect.new()
+	strip.color = Color(0.02, 0.03, 0.09, 0.84)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.position = Vector2(4, rect.size.y - 50)
+	strip.size = Vector2(rect.size.x - 8, 46)
+	b.add_child(strip)
+	var edge := ColorRect.new()
+	edge.color = Color("#2ff0a8")
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edge.position = Vector2(4, rect.size.y - 52)
+	edge.size = Vector2(rect.size.x - 8, 3)
+	b.add_child(edge)
+	var l := PlayerCard._text(title, 24, Color.WHITE)
+	l.position = strip.position
+	l.size = strip.size
 	b.add_child(l)
-	if extra:
-		extra.position = Vector2(336, 8)
-		extra.size = Vector2(54, 54)
-		b.add_child(extra)
+	b.modulate.a = 0.0
+	b.create_tween().tween_property(b, "modulate:a", 1.0, 0.2).set_delay(i * 0.035)

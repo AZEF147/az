@@ -96,6 +96,8 @@ func _room() -> void:
 		people.append(p)
 	coach = Footballer.new()
 	coach.data = {"name": Game.career.name if Game.career.has("name") else ""}
+	if Game.career.get("role", "") == "manager":
+		coach.data["look"] = Game.settings.look
 	coach.build(Color("#15161f"), Color("#15161f"))
 	coach.position = Vector3(1.4, 0, 0.5)
 	coach.rotation.y = PI / 2 + 0.35

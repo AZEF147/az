@@ -367,8 +367,8 @@ const ACADEMIES := [
 	{"name": "أكاديمية المستقبل", "color": "#1746a2", "attr": "pace", "info": "لياقة وسرعة"}]
 var trial := {}
 
-func create_player() -> void:
-	screen("اصنع لاعبك", "عمرك 17 سنة ومفيش نادي لسه. ابدأ من أكاديمية وخلّي الكشافين يشوفوك")
+func create_player(only := "") -> void:
+	screen("اصنع حارسك" if only == "GK" else "اصنع لاعبك", "عمرك 17 سنة ومفيش نادي لسه. ابدأ من أكاديمية وخلّي الكشافين يشوفوك")
 	var name_edit := LineEdit.new()
 	name_edit.placeholder_text = "اسم اللاعب"
 	name_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -382,7 +382,7 @@ func create_player() -> void:
 		nb.text = "الجنسية: %s (اضغط للتغيير)" % nats[pick.i])
 	text("المركز", 24, ACCENT)
 	var g := grid(4)
-	for pos in ["FW", "MF", "DF", "GK"]:
+	for pos in (["GK"] if only == "GK" else ["FW", "MF", "DF", "GK"]):
 		button("حارس مرمى" if pos == "GK" else Game.POS_AR[pos], func():
 			var n := name_edit.text.strip_edges()
 			trial = {"pname": n if n else "لاعب AZ", "pos": pos, "nation": nats[pick.i], "drill": 0, "goals": 0, "win": 0}
@@ -1404,6 +1404,9 @@ func start_match(cfg: Dictionary, on_end: Callable) -> void:
 	match_node = load("res://scripts/Match.gd").new()
 	cfg.report = not cfg.get("drill", false) and not "--shots" in OS.get_cmdline_user_args()
 	cfg.lineups = cfg.report and not cfg.has("start_clock")
+	if cfg.has("ref"):
+		cfg.report = false
+		cfg.lineups = false
 	if cfg.has("net"):
 		cfg.report = true
 		cfg.lineups = true

@@ -20,7 +20,8 @@ const YOUTH_L := ["Junior", "Silva", "Martin", "Hassan", "Costa", "Rossi", "Webe
 var world: Dictionary
 var career := {}
 var settings := {"btn": 1.0, "quality": 2, "vibrate": true, "voice": true, "level": 0,
-	"vol_music": 60, "perf": 0, "vol_voice": 90, "vol_crowd": 70, "vol_sfx": 90, "voice_pick": "", "speed": 1.0}
+	"vol_music": 60, "perf": 0, "vol_voice": 90, "vol_crowd": 70, "vol_sfx": 90, "voice_pick": "", "speed": 1.0, "weather": -1,
+	"look": {"skin": 2, "hair": 1, "style": 1, "beard": 0, "height": 2, "glasses": false}}
 const SETTINGS := "user://settings.cfg"
 
 func save_settings() -> void:

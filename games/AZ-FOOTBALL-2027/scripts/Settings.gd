@@ -14,6 +14,7 @@ const PRIVACY_URL := "https://github.com/AZEF147/az/blob/az-football-stage1/game
 const GUIDE := [
 	["مسيرة لاعب", "تبدأ عندك 17 سنة في أكاديمية، تعمل اختبار وييجيلك عروض. اتمرن، اقنع المدرب، اختار وكيلك، وانقل لأندية أكبر لحد المنتخب والألقاب."],
 	["مسيرة مدير فني", "اختار نادي، ظبط التشكيلة والخطة، بيع واشتري، جدد العقود، صعّد من الأكاديمية، ولو نجحت هتجيلك عروض وتقدر تشتري النادي."],
+	["مسيرة حكم", "تبدأ درجة تالتة، تتحرك قريب من الكورة، وتقرر: خطأ ولا إنذار ولا طرد ولا تسلل. القرارات الصح بترقّيك لحد كأس العالم."],
 	["كأس العالم", "اختار منتخب بلدك والعب البطولة لحد النهائي."],
 	["مباراة ودية", "ماتش سريع بأي فريقين."],
 	["العب مع صاحبك", "على نفس الواي فاي أو هوتسبوت: واحد يعمل أوضة، والتاني يدخل بالكود."],
@@ -51,6 +52,8 @@ static func page(ui) -> void:
 		Game.settings.speed = [1.0, 1.15, 1.3][([1.0, 1.15, 1.3].find(snappedf(Game.settings.speed, 0.01)) + 1) % 3])
 	_choice(ui, v, "الجرافيك", QUALITY[int(Game.settings.quality)], func():
 		Game.settings.quality = (int(Game.settings.quality) + 1) % 3)
+	_choice(ui, v, "وقت الماتش والجو", ["تلقائي", "نهار مشمس", "ليل بالكشافات", "مطر", "غروب"][int(Game.settings.weather) + 1], func():
+		Game.settings.weather = (int(Game.settings.weather) + 2) % 5 - 1)
 	_choice(ui, v, "حجم أزرار اللعب", {0.85: "صغير", 1.0: "وسط", 1.15: "كبير"}[snappedf(Game.settings.btn, 0.01)], func():
 		Game.settings.btn = BUTTONS[(BUTTONS.find(snappedf(Game.settings.btn, 0.01)) + 1) % 3])
 	_choice(ui, v, "الاهتزاز وقت الأهداف", "شغال" if Game.settings.vibrate else "مقفول", func():

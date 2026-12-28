@@ -51,7 +51,13 @@ static func retire_page(ui) -> void:
 ## بعد الماتش: المدرب الكسبان بيطلع مؤتمر صحفي
 static func after_match(ui, gf: int, ga: int) -> void:
 	ui.hub()
-	if Game.career.role == "manager" and gf > ga:
+	var c: Dictionary = Game.career
+	var score := "%d-%d" % [gf, ga]
+	if c.role == "player" and gf != ga and (gf > ga or int(c.round) % 2 == 0):
+		Interviews.start(ui, "player", "win" if gf > ga else "lose", "مقابلة على أرض الملعب  •  " + score, ui.hub)
+	elif Game.is_owner() and gf != ga:
+		Interviews.start(ui, "president", "win" if gf > ga else "lose", "لقاء رئيس النادي  •  " + score, ui.hub)
+	elif c.role == "manager" and not Game.is_owner() and gf > ga:
 		presser(ui, gf, ga)
 
 const QUESTIONS := [

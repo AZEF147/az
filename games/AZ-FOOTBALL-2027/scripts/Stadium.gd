@@ -86,17 +86,21 @@ static func _tube(st: SurfaceTool, rings: Array, sides: int, part: int, arm := f
 				st.set_uv(Vector2(part, 1.0 if arm else 0.0))
 				st.add_vertex(r[0] + Vector3(dir.x * r[1], 0, dir.z * r[2]))
 
+static func _quad(st: SurfaceTool, y0: float, y1: float, w0: float, w1: float, x: float, part: int, arm: bool) -> void:
+	for v in [Vector3(x - w0, y0, 0), Vector3(x - w1, y1, 0), Vector3(x + w1, y1, 0), Vector3(x - w0, y0, 0), Vector3(x + w1, y1, 0), Vector3(x + w0, y0, 0)]:
+		st.set_normal(Vector3(0, 0, 1))
+		st.set_uv(Vector2(part, 1.0 if arm else 0.0))
+		st.add_vertex(v)
+
 ## متفرج قاعد: فخاد وصدر وكتاف ورقبة وراس مدور وشعر ودراعين. near = تفاصيل أكتر للصفوف القريبة
 static func _person(near: bool) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if not near: # البعيد: شكل خفيف (حوالي 60 مضلع) عشان الموبايل ميهنجش
-		var h := func(v: float) -> Vector3: return Vector3(0, v, 0)
-		_tube(st, [[h.call(-0.2), 0.16, 0.13], [h.call(0.2), 0.21, 0.13], [h.call(0.34), 0.08, 0.07]], 4, 0)
-		_tube(st, [[h.call(0.36), 0.05, 0.05], [h.call(0.47), 0.11, 0.115], [h.call(0.57), 0.1, 0.11]], 4, 1)
-		_tube(st, [[h.call(0.56), 0.11, 0.12], [h.call(0.66), 0.02, 0.02]], 4, 2)
-		for s in [-1.0, 1.0]:
-			_tube(st, [[Vector3(s * 0.26, -0.08, 0.08), 0.045, 0.045], [Vector3(s * 0.23, 0.3, 0.0), 0.06, 0.065]], 4, 0, true)
+	if not near: # البعيد: 8 مثلثات بس، فالمدرج يتملي من غير ما الموبايل يهنج
+		_quad(st, -0.2, 0.34, 0.17, 0.21, 0.0, 0, false) # الجسم
+		_quad(st, 0.36, 0.58, 0.09, 0.1, 0.0, 1, false) # الوش
+		for side in [-1.0, 1.0]:
+			_quad(st, -0.05, 0.3, 0.045, 0.06, side * 0.26, 0, true)
 		return st.commit()
 	var n := 7 if near else 5
 	var y := func(h: float) -> Vector3: return Vector3(0, h, 0)
@@ -158,7 +162,7 @@ static func _multi(host: Node3D, mesh: Mesh, mat: Material, xf: Array, cols: Arr
 
 ## يرجّع خامة الجمهور عشان يتحمس وقت الأهداف
 ## استاد بدورين ومدرجات في الأركان، كراسي بلون النادي، سلالم، وسقف على جمالونات
-static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable, ads: Array = []) -> ShaderMaterial:
+static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable, ads: Array = [], team := "") -> ShaderMaterial:
 	var mat := _shader(CROWD)
 	var bodies := [[], []] # قريب / بعيد
 	var tints := [[], []]
@@ -168,15 +172,15 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	var second: Color = colors[1]
 	var shirts := [home, home, home, home.lightened(0.25), second, Color("#e8e8e8"), Color("#2c3550"), Color("#20232b"), Color("#8a2f2f"), Color("#c9a227")]
 	var q := int(Game.settings.quality)
-	var empty: float = [0.65, 0.45, 0.12][q]
+	var empty: float = [0.35, 0.12, 0.03][q]
 	# صف كراسي: نقطة البداية، اتجاه الصف، طوله، واتجاه الوش
 	var line := func(from: Vector3, along: Vector3, length: float, face: float, row: int, tier: int):
 		var turn := Basis(Vector3.UP, face)
-		var count := int(length / 0.66)
+		var count := int(length / 0.62)
 		for i in count:
 			if i % 16 == 0 or i % 16 == 15: # سلالم
 				continue
-			var pos := from + along * (i * 0.66)
+			var pos := from + along * (i * 0.62)
 			var block := (i / 16) % 2 == 0
 			chairs.append(Transform3D(turn, pos + Vector3(0, -0.08, 0) - turn.z * 0.2))
 			chair_cols.append((home if (block != (tier == 1)) else home.darkened(0.45)).lerp(Color("#aab4c8"), 0.12))
@@ -267,4 +271,168 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 		box.call(Vector3(0.3, 8.4, 0.3), Vector3(x, 20.4, wall), Color("#8994ad"))
 		box.call(Vector3(0.22, 0.22, 8.6), Vector3(x, 25.0, wall + 4.0), Color("#8994ad"))
 		box.call(Vector3(0.9, 0.35, 0.5), Vector3(x, 24.2, wall + 8.2), Color("#fffbe6"))
+	_lights(host, hw, hl, box)
+	if team:
+		_banners(host, hw, hl, box, home, second, team)
 	return mat
+
+## كشافات على حرف السقف بهالة نور
+static func _lights(host: Node3D, hw: float, hl: float, box: Callable) -> void:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 0.98, 0.88, 0.85))
+	grad.set_color(1, Color(1, 0.98, 0.88, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 64
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	glow.albedo_texture = tex
+	var spots := []
+	for i in 9:
+		spots.append(Vector3(-hl - 6.0 + i * (hl * 2 + 12.0) / 8.0, 24.2, -hw - 20.3))
+	for x in [-1.0, 1.0]:
+		for z in [-1.0, 1.0]:
+			spots.append(Vector3(x * (hl + 16.8), 24.5, z * (hw + 14.8)))
+	for p in spots:
+		box.call(Vector3(2.2, 0.7, 0.3), p, Color("#fffef2"))
+		var q := QuadMesh.new()
+		q.size = Vector2(7.0, 5.0)
+		var mi := MeshInstance3D.new()
+		mi.mesh = q
+		mi.material_override = glow
+		mi.position = p + Vector3(0, 0, 0.4)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(mi)
+
+const CHANTS := ["يا %s يا غالي", "وراك يا %s دايماً", "%s .. عشقنا", "الليلة ليلتك يا %s", "جمهور %s مش بيسيبك", "%s فوق الكل"]
+
+## بانرات وأعلام الجمهور بالعربي وبألوان الفريق صاحب الأرض
+static func _banners(host: Node3D, hw: float, hl: float, box: Callable, home: Color, second: Color, team: String) -> void:
+	var font: Font = load("res://fonts/bold.tres")
+	var short := team.trim_prefix("FC ").trim_suffix(" FC").trim_suffix(" CF")
+	var put := func(text: String, at: Vector3, yaw: float, width: float, bg: Color):
+		var back := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(width, 1.9, 0.08)
+		back.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = bg
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		back.material_override = m
+		back.position = at
+		back.rotation.y = yaw
+		host.add_child(back)
+		var l := Label3D.new()
+		l.text = text
+		l.font = font
+		l.font_size = 96
+		l.pixel_size = minf(0.014, width / maxf(text.length() * 52.0, 1.0))
+		l.modulate = Color.WHITE if bg.get_luminance() < 0.6 else Color("#101010")
+		l.outline_size = 0
+		l.position = Vector3(0, 0, 0.06)
+		back.add_child(l)
+	var tones := [home.darkened(0.1), second.darkened(0.1) if second.get_luminance() < 0.75 else Color("#f4f4f4"), home.darkened(0.45)]
+	for i in 5: # على سور المدرج الأمامي
+		put.call(CHANTS[i] % short, Vector3(-40.0 + i * 20.0, 2.5, -hw - 6.4), 0.0, 13.0, tones[i % 3])
+	for i in 3: # في الدور التالت
+		put.call(CHANTS[(i + 3) % CHANTS.size()] % short, Vector3(-30.0 + i * 30.0, 17.6, -hw - 22.4), 0.0, 18.0, tones[(i + 1) % 3])
+	for s in [-1.0, 1.0]: # ورا المرمى
+		for i in 2:
+			put.call(CHANTS[(i * 2 + int(s + 1.0)) % CHANTS.size()] % short, Vector3(s * (hl + 7.3), 2.3, -12.0 + i * 24.0), -s * PI / 2, 15.0, tones[i])
+	var cloth := []
+	var cols := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(team)
+	for i in 46: # أعلام بترفرف فوق الجمهور
+		var row := rng.randi() % 8
+		var at := Vector3(rng.randf_range(-hl, hl), 2.6 + row * 0.7, -hw - 6.0 - row * 1.1)
+		if i % 3 == 0:
+			var s := -1.0 if i % 2 == 0 else 1.0
+			at = Vector3(s * (hl + 8.0 + row * 1.1), 2.6 + row * 0.7, rng.randf_range(-hw + 4, hw - 4))
+		cloth.append(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)), at))
+		cols.append(home if i % 2 == 0 else second)
+	var flag := _shader(FLAG)
+	var q := QuadMesh.new()
+	q.size = Vector2(1.7, 1.1)
+	q.subdivide_width = 6
+	_multi(host, q, flag, cloth, cols)
+
+const FLAG := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void vertex() { VERTEX.z += sin(TIME * 5.0 + VERTEX.x * 3.0 + float(INSTANCE_ID)) * 0.18 * (UV.x); }
+void fragment() { ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (0.9 + 0.1 * step(0.5, fract(UV.y * 2.0))); }
+"""
+
+## مرمى زي الملاعب الكبيرة: قوايم مدورة وشبكة عميقة بسقف وجناب. x0 خط المرمى، s اتجاه العمق
+static func goal(host: Node3D, x0: float, s: float, half: float, h: float, zc := 0.0) -> void:
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color.WHITE
+	white.roughness = 0.35
+	white.emission_enabled = true
+	white.emission = Color(0.35, 0.35, 0.35)
+	var post := func(a: Vector3, b: Vector3, r: float):
+		var c := CylinderMesh.new()
+		c.top_radius = r
+		c.bottom_radius = r
+		c.height = a.distance_to(b)
+		c.radial_segments = 10
+		var mi := MeshInstance3D.new()
+		mi.mesh = c
+		mi.material_override = white
+		mi.position = (a + b) / 2.0
+		var d := (b - a).normalized()
+		if absf(d.y) < 0.999:
+			mi.basis = Basis(Quaternion(Vector3.UP, d))
+		host.add_child(mi)
+	var top := 1.0 # عمق السقف
+	var deep := 2.2 # عمق الأرض
+	var at := func(depth: float, y: float, z: float) -> Vector3: return Vector3(x0 + s * depth, y, zc + z)
+	for z in [-half, half]:
+		post.call(at.call(0.0, 0.0, z), at.call(0.0, h, z), 0.065)
+		post.call(at.call(0.0, h, z), at.call(top, h, z), 0.025)
+		post.call(at.call(top, h, z), at.call(deep, 0.0, z), 0.025)
+		post.call(at.call(0.0, 0.03, z), at.call(deep, 0.03, z), 0.025)
+	post.call(at.call(0.0, h, -half), at.call(0.0, h, half), 0.065)
+	post.call(at.call(deep, 0.03, -half), at.call(deep, 0.03, half), 0.025)
+	var v := PackedVector3Array()
+	var line := func(a: Vector3, b: Vector3): v.append_array([a, b])
+	var cell := 0.16
+	var across := int(half * 2.0 / cell)
+	for i in across + 1: # خيوط بالطول: السقف وبعدين الضهر المايل
+		var z := -half + i * half * 2.0 / across
+		line.call(at.call(0.0, h, z), at.call(top, h, z))
+		line.call(at.call(top, h, z), at.call(deep, 0.0, z))
+	for i in int(top / cell) + 1:
+		line.call(at.call(i * cell, h, -half), at.call(i * cell, h, half))
+	var down := int(h / cell)
+	for i in down + 1: # خيوط بالعرض على الضهر
+		var k := float(i) / down
+		line.call(at.call(lerpf(deep, top, k), h * k, -half), at.call(lerpf(deep, top, k), h * k, half))
+	for z in [-half, half]: # الجناب
+		for i in down + 1:
+			var y := h * i / down
+			line.call(at.call(0.0, y, z), at.call(lerpf(deep, top, y / h), y, z))
+		for i in int(deep / cell) + 1:
+			var d := i * cell
+			line.call(at.call(d, 0.0, z), at.call(d, h if d <= top else h * (deep - d) / (deep - top), z))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arr)
+	var net := StandardMaterial3D.new()
+	net.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	net.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	net.albedo_color = Color(0.93, 0.95, 1.0, 0.7)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = net
+	host.add_child(mi)

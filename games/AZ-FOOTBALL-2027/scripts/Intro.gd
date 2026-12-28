@@ -171,12 +171,18 @@ func _box(root: Node3D, size_v: Vector3, pos: Vector3, c: Color) -> MeshInstance
 func _aim_camera() -> void:
 	var k := smoothstep(0.0, 3.2, t)
 	var drift := sin(t * 0.25) * 1.2
+	if t < 1.6: # الأول المرمى لوحده، وبعدين اللاعب
+		var g := smoothstep(0.7, 1.6, t)
+		cam.position = Vector3(1.2, 1.5, 1.8).lerp(Vector3(-5.6, 1.4, 4.6), g)
+		cam.look_at(Vector3(5.6, 1.1, -2.4).lerp(Vector3(-0.7, 0.7, 0.0), g))
+		return
+	k = smoothstep(1.6, 4.2, t)
 	var from := Vector3(-5.6, 1.4, 4.6)
 	var to := Vector3(0.4 + drift, 2.0, 7.0)
 	cam.position = from.lerp(to, k)
 	cam.look_at(Vector3(-0.7, 0.7, 0.0).lerp(Vector3(1.2, 1.0, -1.6), k))
 
-const CYCLE := 6.5
+const CYCLE := 7.4
 var bvel := Vector3.ZERO
 var scored := false
 
@@ -198,17 +204,17 @@ func _process(delta: float) -> void:
 	var spot := Vector3(-1.05, 0, 0.1)
 	var to := spot - striker.position
 	if not kicked:
-		striker.vel = to.normalized() * minf(4.2, to.length() * 6.0 + 0.6) if c > 0.5 and to.length() > 0.12 else Vector3.ZERO
+		striker.vel = to.normalized() * minf(4.2, to.length() * 6.0 + 0.6) if c > 1.4 and to.length() > 0.12 else Vector3.ZERO
 		striker.position += striker.vel * delta
 		striker.facing = to.normalized() if striker.vel.length() > 1.0 else Vector3(1, 0, -0.35).normalized()
-		if c > 0.7 and to.length() < 0.55:
+		if c > 1.6 and to.length() < 0.55:
 			kicked = true
 			striker.kick()
 			bvel = Vector3(9.0, 4.3, -3.6)
 	else:
 		striker.vel = striker.vel.move_toward(Vector3.ZERO, 14.0 * delta)
 		striker.position += striker.vel * delta
-		if c > 2.6:
+		if c > 3.4:
 			striker.cheer = 0.2
 			striker.facing = Vector3(0.1, 0, 1).normalized()
 		bvel.y -= 9.8 * delta
@@ -226,11 +232,4 @@ func _process(delta: float) -> void:
 	striker.animate(delta)
 
 func _goal(root: Node3D) -> void:
-	var white := Color("#f4f6ff")
-	for z in [-4.2, -0.6]:
-		_box(root, Vector3(0.12, 2.44, 0.12), Vector3(5.4, 1.22, z), white)
-	_box(root, Vector3(0.12, 0.12, 3.72), Vector3(5.4, 2.44, -2.4), white)
-	for i in 13: # خيوط الشبكة
-		_box(root, Vector3(0.015, 2.4, 0.015), Vector3(6.55, 1.2, -4.2 + i * 0.3), Color("#aeb6d8"))
-	for i in 9:
-		_box(root, Vector3(0.015, 0.015, 3.6), Vector3(6.55, 0.15 + i * 0.28, -2.4), Color("#aeb6d8"))
+	Stadium.goal(root, 5.4, 1.0, 1.86, 2.44, -2.4)

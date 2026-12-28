@@ -57,6 +57,7 @@ var corners := [0, 0]
 var referee: Footballer
 var card_mesh: MeshInstance3D
 var card_t := 0.0
+var ref_panel: RefPanel # مهنة الحكم
 var sub_minute := -1.0 # دقيقة خروج لاعبي
 var injured_games := 0
 var my_goals := 0
@@ -113,7 +114,8 @@ func _ready() -> void:
 	Music.stop()
 	if not cfg.get("auto", false) and not cfg.has("net") and not cfg.get("drill", false):
 		Engine.time_scale = float(Game.settings.get("speed", 1.0))
-	weather = cfg.get("weather", randi() % 4)
+	var pick := int(Game.settings.get("weather", -1))
+	weather = cfg.get("weather", pick if pick >= 0 else randi() % 4)
 	_build_world()
 	_build_weather(get_child(0).environment)
 	if cfg.has("seed"):
@@ -129,6 +131,12 @@ func _ready() -> void:
 		coaches.setup(self)
 	_build_hud()
 	_build_audio()
+	if cfg.get("ref", false):
+		pad.off_keys = ["pass", "through", "lob", "shoot", "r2", "switch"]
+		line_up.visible = false
+		ref_panel = RefPanel.new()
+		hud.add_child(ref_panel)
+		ref_panel.setup(self)
 	if cfg.has("net"):
 		versus = true
 		net = NetSync.new()
@@ -412,14 +420,7 @@ func _build_world() -> void:
 			for t in [-1.0, 1.0]:
 				line.call((HL - box[0] / 2.0) * s, box[1] * t, box[0], 0.15)
 		line.call((HL - 11.0) * s, 0.0, 0.3, 0.3)
-		# المرمى والشبكة
-		for z in [-GOAL_HW, GOAL_HW]:
-			_box(Vector3(0.14, GOAL_H, 0.14), Vector3(HL * s, GOAL_H / 2, z), w)
-		_box(Vector3(0.14, 0.14, GOAL_HW * 2), Vector3(HL * s, GOAL_H, 0), w)
-		for k in 25:
-			_box(Vector3(0.02, GOAL_H, 0.02), Vector3((HL + 1.8) * s, GOAL_H / 2, -GOAL_HW + k * GOAL_HW / 12.0), Color("#c9ced6"))
-		for k in 9:
-			_box(Vector3(0.02, 0.02, GOAL_HW * 2), Vector3((HL + 1.8) * s, k * GOAL_H / 8.0, 0), Color("#c9ced6"))
+		Stadium.goal(self, HL * s, s, GOAL_HW, GOAL_H)
 	line.call(0.0, 0.0, 0.15, HW * 2)
 	for k in 64:
 		var a := TAU * k / 64.0
@@ -470,7 +471,7 @@ func _ring(r0: float, r1: float, c: Color) -> MeshInstance3D:
 
 func _build_stands() -> void:
 	var ads := Sponsors.for_club(cfg.teams[0].name) # رعاة صاحب الأرض
-	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box, ads)
+	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box, ads, cfg.teams[0].name)
 	for i in 14:
 		_box(Vector3(7.6, 1.0, 0.2), Vector3(-49.4 + i * 7.6, 0.5, -HW - 3.5), Color("#0e7a4a") if i % 2 == 0 else Color("#123a75"))
 		var l := Label3D.new()
@@ -633,7 +634,9 @@ func _step(delta: float) -> void:
 	if halted or cfg.get("net", "") == "guest":
 		return
 	var cinematic := intro_t > 0.0 or celeb_t > 0.0 or replay.size() > 0 or done
-	pad.visible = not cinematic and (sub_minute < 0.0) and not cfg.get("auto", false)
+	pad.visible = not cinematic and (sub_minute < 0.0) and (not cfg.get("auto", false) or cfg.get("ref", false))
+	if ref_panel:
+		ref_panel.visible = not cinematic
 	radar.visible = not cinematic
 	crowd_mat.set_shader_parameter("excite", 1.0 if celeb_t > 0.0 else (0.35 if shot_live else 0.0))
 	bug.score = score
@@ -695,6 +698,10 @@ func _step(delta: float) -> void:
 		return
 	switch_t = maxf(0.0, switch_t - delta)
 	_choose_active()
+	if ref_panel:
+		ref_panel.tick(delta)
+		if halted:
+			return
 	var chasers := [_nearest(0), _nearest(1)]
 	for p in players:
 		p.cooldown = maxf(0.0, p.cooldown - delta)
@@ -1347,6 +1354,9 @@ func _call_offside(p: Footballer, to: Footballer) -> void:
 	xs.sort()
 	offside_line.position = Vector3(xs[xs.size() - 2] * dir(p.side), 0.03, 0)
 	offside_t = 3.0
+	if ref_panel:
+		ref_panel.incident("offside" if randf() < 0.75 else "level", to, p)
+		return
 	say("الراية مرفوعة! تسلل على %s" % to.data.name, true)
 	_set_piece("free", 1 - p.side, spot)
 	lbl_msg.text = "تسلل"
@@ -1377,6 +1387,10 @@ func _slide(p: Footballer) -> void:
 	p.cooldown = 1.0
 
 func _foul(bad: Footballer, victim: Footballer) -> void:
+	if ref_panel: # القرار قرارك
+		var roll_ := randf()
+		ref_panel.incident("foul" if roll_ < 0.65 else ("yellow" if roll_ < 0.92 else "red"), bad, victim)
+		return
 	fouls[bad.side] += 1
 	_sfx("whistle")
 	victim.fall()
@@ -1434,6 +1448,47 @@ func _foul(bad: Footballer, victim: Footballer) -> void:
 	else:
 		_set_piece("free", side, Vector3(clampf(spot.x, -HL + 2, HL - 2), 0, clampf(spot.z, -HW + 1, HW - 1)))
 	lbl_msg.text = text if sp.type == "free" else text + "\nضربة جزاء!"
+
+## تنفيذ قرار الحكم: 0 استمرار، 1 خطأ، 2 إنذار، 3 طرد، 4 تسلل
+func ref_apply(choice: int, bad: Footballer, victim: Footballer) -> void:
+	offside_line.visible = false
+	offside_t = 0.0
+	if choice == 0 or not is_instance_valid(bad) or not is_instance_valid(victim):
+		return
+	if choice == 4:
+		_set_piece("free", 1 - victim.side, victim.position)
+		lbl_msg.text = "تسلل"
+		return
+	fouls[bad.side] += 1
+	var spot := victim.position
+	var side := victim.side
+	if choice >= 2:
+		var red := choice == 3 or bad.data_cards == 1
+		if red and bad.keeper:
+			red = false
+		bad.data_cards = 2 if red else 1
+		ref_panel.count_card(red)
+		_show_card(Color("#e8212e") if red else Color("#ffd400"))
+		events.append([clampi(ceili(clock), 1, 90), bad.side, "red" if red else "yellow", bad.data.name])
+		_flash("%s  %d'" % [bad.data.name, clampi(ceili(clock), 1, 90)], Color(cfg.teams[bad.side].color), "red" if red else "yellow")
+		if red:
+			red_n[bad.side] += 1
+			bug.reds = red_n
+			players.erase(bad)
+			if active == bad:
+				active = null
+			if receiver == bad:
+				receiver = null
+			if owner_p == bad:
+				owner_p = null
+			bad.queue_free()
+	var d := dir(side)
+	if spot.x * d > HL - 16.5 and absf(spot.z) < 20.16:
+		_set_piece("penalty", side, Vector3((HL - 11.0) * d, 0, 0))
+		lbl_msg.text = "ضربة جزاء!"
+	else:
+		_set_piece("free", side, Vector3(clampf(spot.x, -HL + 2, HL - 2), 0, clampf(spot.z, -HW + 1, HW - 1)))
+		lbl_msg.text = "خطأ"
 
 # ---------- الكرات الثابتة ----------
 func _set_piece(type: String, side: int, pos: Vector3) -> void:
@@ -1681,6 +1736,8 @@ func _execute(how: String, aim: Vector3, power: float) -> void:
 func _build_referee() -> void:
 	referee = Footballer.new()
 	referee.data = {"name": "الحكم"}
+	if cfg.get("ref", false):
+		referee.data["look"] = Game.settings.look
 	referee.build(Color("#ff7a00"), Color("#141418"))
 	var tag := Label3D.new()
 	tag.text = "الحكم"
@@ -1691,6 +1748,8 @@ func _build_referee() -> void:
 	tag.modulate = Color("#ffb45e")
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.position = Vector3(0, 2.35, 0)
+	if cfg.get("ref", false):
+		tag.text = "إنت"
 	referee.add_child(tag)
 	referee.position = Vector3(6, 0, 9)
 	add_child(referee)
@@ -1713,7 +1772,13 @@ func _referee_step(delta: float) -> void:
 		return
 	var want := Vector3(ball.position.x - signf(ball.position.x + 0.1) * 6.0, 0, clampf(ball.position.z + 8.0, -HW + 3, HW - 3))
 	var to := want - referee.position
-	referee.vel = referee.vel.move_toward(to.limit_length(1.0) * 5.0 if to.length() > 2.0 else Vector3.ZERO, 12.0 * delta)
+	if ref_panel: # إنت الحكم: بتتحرك بالعصاية
+		var push: Vector2 = pad.direction()
+		referee.vel = referee.vel.move_toward(Vector3(push.x, 0, push.y) * (8.0 if pad.held("sprint") else 5.5), 30.0 * delta)
+		referee.position.x = clampf(referee.position.x, -HL, HL)
+		referee.position.z = clampf(referee.position.z, -HW, HW)
+	else:
+		referee.vel = referee.vel.move_toward(to.limit_length(1.0) * 5.0 if to.length() > 2.0 else Vector3.ZERO, 12.0 * delta)
 	if card_t > 0.0:
 		card_t -= delta
 		referee.vel = Vector3.ZERO
@@ -1874,6 +1939,12 @@ func stick(aim: Vector2) -> Vector3:
 
 func _camera(delta: float) -> void:
 	if coaches and coaches.cine:
+		return
+	if ref_panel: # الكاميرا ورا الحكم
+		cam.fov = 46.0
+		var behind := referee.position + Vector3(0, 4.6, 9.5)
+		cam.position = cam.position.lerp(behind, minf(1.0, delta * 4.0))
+		cam.look_at(cam.position + Vector3(0, -3.6, -10.5))
 		return
 	var mode := Touchline._cam()
 	if cam.fov != 27.0:

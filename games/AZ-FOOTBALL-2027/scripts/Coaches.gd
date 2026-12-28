@@ -24,6 +24,8 @@ func setup(match_node: Node3D) -> void:
 	for side in 2:
 		var c := Footballer.new()
 		c.data = {"name": "المدرب"}
+		if side == m.human_side() and m.cfg.get("manager", false):
+			c.data["look"] = Game.settings.look
 		var suit := Color("#1c2438") if side == 0 else Color("#3a3d46")
 		c.build(suit, Color("#14171f"), true)
 		c.tie(Color(m.cfg.teams[side].color))

@@ -55,9 +55,11 @@ func box(size_: Vector3, pos: Vector3, c: Color) -> MeshInstance3D:
 	root.add_child(mi)
 	return mi
 
-func person(shirt: Color, trousers: Color, pos: Vector3, face: Vector3, sit := true) -> Footballer:
+func person(shirt: Color, trousers: Color, pos: Vector3, face: Vector3, sit := true, look := {}, suit := true) -> Footballer:
 	var p := Footballer.new()
-	p.build(shirt, trousers, true)
+	if look:
+		p.data = {"name": "", "look": look}
+	p.build(shirt, trousers, suit)
 	p.position = pos
 	p.facing = face.normalized()
 	p.rotation.y = atan2(-p.facing.z, p.facing.x)
@@ -92,7 +94,7 @@ func _build() -> void:
 				if kind_ == 2 and ads:
 					word = ads[(row * 2 + col / 3) % ads.size()]
 				label3(word, Vector3(-3.6 + col * 1.45, 0.6 + row * 0.55, -1.13), 0.0021, Color.WHITE if alt else Color("#35d07f"))
-		speaker = person(accent, Color("#1b1f27"), Vector3(0, 0, -0.35), Vector3(0, 0, 1))
+		speaker = person(accent, Color("#1b1f27"), Vector3(0, 0, -0.35), Vector3(0, 0, 1), true, Game.settings.look)
 		box(Vector3(3.0, 0.85, 0.6), Vector3(0, 0.43, 0.3), accent.darkened(0.55))
 		for i in 4:
 			var x := -0.45 + i * 0.3
@@ -104,8 +106,25 @@ func _build() -> void:
 		cam.position = Vector3(0.0, 1.85, 4.3)
 		cam.look_at(Vector3(0, 0.55, 0))
 		return
+	if kind == "flash": # واقف قدام خلفية الرعاة والمايك قدامه
+		box(Vector3(10, 4, 0.1), Vector3(0, 2, -1.2), Color("#10203a"))
+		var ads := Sponsors.for_club(Game.my_club().name) if Game.career.has("role") else []
+		for row in 6:
+			for col in 6:
+				var word := "AZ FUTURE STUDIO" if (row + col) % 2 == 0 else "AZ FOOTBALL 2027"
+				if (row + col) % 3 == 2 and ads:
+					word = ads[(row + col / 2) % ads.size()]
+				label3(word, Vector3(-3.6 + col * 1.45, 0.4 + row * 0.45, -1.13), 0.0021, Color.WHITE if (row + col) % 2 == 0 else Color("#35d07f"))
+		speaker = person(accent, Color("#f2f2f2"), Vector3(-0.3, 0, 0), Vector3(0.25, 0, 1), false, Game.settings.look, false)
+		var asker := person(Color("#3a3f4d"), Color("#20242c"), Vector3(1.0, -0.05, 0.6), Vector3(-1, 0, -0.1), false)
+		asker.scale = Vector3.ONE * 0.95
+		box(Vector3(0.3, 0.05, 0.05), Vector3(0.22, 1.36, 0.42), Color("#111111"))
+		box(Vector3(0.11, 0.11, 0.11), Vector3(0.05, 1.38, 0.42), Color("#d62828"))
+		cam.position = Vector3(0.15, 1.5, 3.6)
+		cam.look_at(Vector3(0.1, 1.05, 0))
+		return
 	# مكتب
-	box(Vector3(12, 4, 0.1), Vector3(0, 2, -1.9), Color("#263349") if kind == "coach" else Color("#402a2a"))
+	box(Vector3(12, 4, 0.1), Vector3(0, 2, -1.9), Color("#263349") if kind == "coach" else (Color("#14243f") if kind == "board" else Color("#402a2a")))
 	box(Vector3(2.0, 1.1, 0.05), Vector3(-1.9, 2.0, -1.82), Color("#0e1726"))
 	box(Vector3(1.9, 1.0, 0.05), Vector3(-1.9, 2.0, -1.8), Color("#2f7d43"))
 	for i in 7:
@@ -131,8 +150,17 @@ func _build() -> void:
 	box(Vector3(0.85, 0.75, 1.3), Vector3(0, 0.38, 0), Color("#4d331f"))
 	box(Vector3(0.3, 0.012, 0.4), Vector3(0.05, 0.825, 0.15), Color("#f5f5f0"))
 	box(Vector3(0.05, 0.3, 0.45), Vector3(-0.2, 1.0, -0.45), Color("#15181e"))
-	speaker = person(Color("#1f2937") if kind == "coach" else Color("#111827"), Color("#111318"), Vector3(-0.95, 0, 0), Vector3(1, 0, 0.45))
-	person(accent, Color("#f2f2f2"), Vector3(0.95, 0, 0.05), Vector3(-1, 0, 0.35))
+	# اللي بيسأل على اليمين، وإنت على الشمال في مكتب رئيس النادي
+	if kind == "board":
+		var ads := Sponsors.for_club(Game.my_club().name)
+		for i in ads.size():
+			label3(ads[i], Vector3(1.9, 2.3 - i * 0.3, -1.6), 0.0024, Color.WHITE)
+		speaker = person(Color("#111827"), Color("#111318"), Vector3(-0.95, 0, 0), Vector3(1, 0, 0.45), true, Game.settings.look)
+		person(Color("#4b5563"), Color("#20242c"), Vector3(0.95, 0, 0.05), Vector3(-1, 0, 0.35))
+	else:
+		speaker = person(Color("#1f2937") if kind == "coach" else Color("#111827"), Color("#111318"), Vector3(-0.95, 0, 0), Vector3(1, 0, 0.45))
+		var me_look: Dictionary = Game.settings.look if Game.career.get("role", "") == "player" else {}
+		person(accent, Color("#f2f2f2"), Vector3(0.95, 0, 0.05), Vector3(-1, 0, 0.35), true, me_look, me_look.is_empty())
 	cam.position = Vector3(0.15, 1.75, 3.5)
 	cam.look_at(Vector3(0, 0.62, 0))
 
