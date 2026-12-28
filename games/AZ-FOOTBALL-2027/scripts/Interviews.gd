@@ -52,7 +52,7 @@ static func start(ui, who: String, set_: String, title: String, done: Callable, 
 	var color := Color("#ff7a00")
 	if who != "referee":
 		color = Color(Game.my_club().color)
-	var v = ui.scene_screen({"player": "flash", "manager": "flash", "president": "board", "referee": "flash"}[who], color, title)
+	var v = ui.scene_screen({"player": "flash", "manager": "press", "president": "board", "referee": "flash"}[who], color, title)
 	ui.label(v, q[0], 25, ui.GOLD)
 	var holder := VBoxContainer.new()
 	holder.add_theme_constant_override("separation", 8)
