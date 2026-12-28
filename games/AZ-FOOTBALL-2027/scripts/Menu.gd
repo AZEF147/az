@@ -107,3 +107,18 @@ static func _card(ui: Node, parent: Control, art: String, title: String, cb: Cal
 	b.add_child(l)
 	b.modulate.a = 0.0
 	b.create_tween().tween_property(b, "modulate:a", 1.0, 0.2).set_delay(i * 0.035)
+	# الصورة بتتحرك على هادي: تقرّب وتبعد، وكل كارت في وقت مختلف
+	var clip := Control.new()
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.position = pic.position
+	clip.size = pic.size
+	b.add_child(clip)
+	b.move_child(clip, 0)
+	pic.reparent(clip, false)
+	pic.position = Vector2.ZERO
+	pic.pivot_offset = pic.size / 2.0
+	var move := pic.create_tween().set_loops()
+	move.tween_interval(i * 0.4)
+	move.tween_property(pic, "scale", Vector2(1.09, 1.09), 2.6).set_trans(Tween.TRANS_SINE)
+	move.tween_property(pic, "scale", Vector2.ONE, 2.6).set_trans(Tween.TRANS_SINE)

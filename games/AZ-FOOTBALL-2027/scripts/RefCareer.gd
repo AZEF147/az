@@ -71,6 +71,11 @@ static func guide(ui) -> void:
 
 static func play(ui) -> void:
 	var d := load_data()
+	if int(d.matches) % 3 == 2 and int(d.get("asked", -1)) != int(d.matches):
+		d.asked = int(d.matches)
+		store(d)
+		Interviews.pre(ui, "referee", 0, "الحكم قبل الماتش", func(): play(ui))
+		return
 	var teams: Array = d.next.map(func(c): return ui.nation_team(c) if d.level >= 3 else Arena.team(c))
 	var cfg := {"teams": teams, "human": 0, "minutes": 4, "ref": true, "auto": true, "lock": true}
 	ui.start_match(cfg, func(score, _g): # الماتش لسه موجود لحد آخر الإطار

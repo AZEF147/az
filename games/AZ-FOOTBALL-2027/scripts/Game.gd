@@ -197,6 +197,14 @@ func _ready() -> void:
 	apply_quality()
 	Music.play()
 
+var _coaches: Dictionary = {}
+
+## اسم مدرب النادي الحقيقي (لحد 28 ديسمبر 2026)، ولو مش معروف: «مدرب كذا»
+func coach_of(club: String) -> String:
+	if _coaches.is_empty():
+		_coaches = JSON.parse_string(FileAccess.get_file_as_string("res://data/coaches.json"))
+	return str(_coaches.get(club, "مدرب " + club))
+
 ## خفيف / متوسط / عالي: تنعيم الحواف ودقة الرسم
 func apply_quality() -> void:
 	var q := int(settings.quality)

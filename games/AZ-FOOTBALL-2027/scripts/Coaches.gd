@@ -38,7 +38,7 @@ func setup(match_node: Node3D) -> void:
 		home.append(at)
 
 func title(side: int) -> String:
-	return "مدرب %s" % m.cfg.teams[side].name
+	return Game.coach_of(str(m.cfg.teams[side].name))
 
 func goal(side: int) -> void:
 	_hold[side] = 4.0

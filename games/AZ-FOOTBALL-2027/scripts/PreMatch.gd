@@ -30,6 +30,17 @@ static func make(cfg: Dictionary, squads: Array) -> PreMatch:
 		var c := Crest.make(team.name, team.color, 76)
 		c.position = Vector2(28 if side == 0 else view.x - 104, 14)
 		p.add_child(c)
+	for side in 2:
+		var who := Label.new()
+		who.text = "المدير الفني: %s" % Game.coach_of(str(cfg.teams[side].name))
+		if side == int(cfg.get("human", 0)) and cfg.get("manager", false):
+			who.text = "المدير الفني: أنت"
+		who.add_theme_font_size_override("font_size", 16)
+		who.add_theme_color_override("font_color", Color("#c8ff2e"))
+		who.size = Vector2(360, 24)
+		who.position = Vector2(28 if side == 0 else view.x - 388, view.y - 30)
+		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if side == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+		p.add_child(who)
 	board.modulate.a = 0.0
 	board.ready.connect(func(): board.create_tween().tween_property(board, "modulate:a", 1.0, 0.35))
 	return p

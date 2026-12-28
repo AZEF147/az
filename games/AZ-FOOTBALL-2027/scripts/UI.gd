@@ -1468,7 +1468,18 @@ func club_cfg(opp: Dictionary, human: int) -> Dictionary:
 		my_team.squad = sq
 	return cfg
 
+## قبل ماتش المسيرة: مقابلة كل فترة حسب مهنتك، وبعدين صافرة البداية
 func play_career() -> void:
+	var c := Game.career
+	var who := "president" if c.role == "manager" and Game.is_owner() else ("manager" if c.role == "manager" else "player")
+	var every := 4 if who == "president" else 2
+	if int(c.round) % every == every - 1 and int(c.get("asked", -1)) != int(c.season) * 100 + int(c.round):
+		c.asked = int(c.season) * 100 + int(c.round)
+		Interviews.pre(self, who, int(c.round) / every, "قبل الماتش", _career_match)
+		return
+	_career_match()
+
+func _career_match() -> void:
 	var c := Game.career
 	if c.role == "player":
 		Game.place_me()

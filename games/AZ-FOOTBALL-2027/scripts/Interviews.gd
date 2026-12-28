@@ -23,9 +23,28 @@ const REFEREE := {
 	"good": [["كابتن، إدارتك للماتش كانت هادية. سرها إيه؟", [["إني قريب من الكورة دايماً", 0, 0, "اللجنة عجبها الكلام."], ["التركيز لآخر دقيقة", 0, 0, "رد محترف."], ["الفيديو بيساعدنا كلنا", 0, 0, "رد متواضع."]]]],
 	"bad": [["فيه قرارات النهارده عليها جدل، ردك إيه؟", [["الحكم بشر وبيغلط، وهراجع نفسي", 0, 0, "الجماهير هديت شوية."], ["قراراتي كلها صح", 0, 0, "البرامج مش هتسيبك الأسبوع ده."], ["التعليق للجنة الحكام", 0, 0, "رد دبلوماسي."]]]]}
 
-static func start(ui, who: String, set_: String, title: String, done: Callable, step := 0) -> void:
-	var table: Dictionary = {"player": PLAYER, "president": PRESIDENT, "referee": REFEREE}[who]
-	var list: Array = table[set_]
+## قبل الماتش: سؤال واحد كل مرة، وكل مهنة ليها أسئلتها
+const PRE := {
+	"player": [
+		["ماتش النهارده مهم، حاسس بإيه قبل ما تنزل؟", [["جاهز ومركز، وهنلعب للفوز", 2, 3, "المدرب سمعك وعجبه التركيز."], ["هسجل النهارده، استنوني", -1, 4, "وعدت الجمهور، لازم توفي."], ["المهم الفريق مش أنا", 3, 1, "زمايلك قدّروا كلامك."]]],
+		["خايف تقعد على الدكة المرة دي؟", [["المدرب هو اللي يقرر وأنا تحت أمره", 4, 0, "ثقة المدرب زادت."], ["مكاني في الملعب", -3, 3, "المدرب رفع حاجبه."], ["هثبت نفسي في أي دقيقة", 2, 2, "رد ناضج."]]],
+		["إيه رسالتك لجمهورك قبل صافرة البداية؟", [["عاوزين صوتكم من أول دقيقة", 1, 5, "المدرجات ولعت."], ["ادعولنا", 1, 3, "الجمهور معاكم."], ["مش هنخذلكم", 0, 4, "الحماس عالي."]]]],
+	"manager": [
+		["كابتن، داخل الماتش بأي فكرة؟", [["هنضغط من أول دقيقة", 0, 4, "اللعيبة متحمسة."], ["هنأمّن الدفاع ونخطف", 2, 0, "الإدارة مطمنة للخطة."], ["هنلعب لعبنا ومش هنغيّر", 1, 2, "ثقة واضحة."]]],
+		["فيه كلام على خلاف مع نجم الفريق؟", [["مفيش حد أكبر من الفريق", 3, -2, "الانضباط زاد، والنجم متضايق."], ["إشاعات، علاقتنا ممتازة", 0, 3, "أوضة اللبس هادية."], ["مش هتكلم في ده دلوقتي", -1, 0, "الصحافة هتفضل تسأل."]]],
+		["الخصم قوي، إيه اللي يقلقك فيه؟", [["بنحترمهم ومحضرين لكل حاجة", 2, 1, "رد محترم."], ["هما اللي المفروض يقلقوا", -2, 5, "تصريح ناري، واللعيبة مولعة."], ["المرتدات بتاعتهم سريعة", 1, 0, "حللت صح."]]]],
+	"president": [
+		["سيادة الرئيس، إيه المطلوب من الفريق النهارده؟", [["الفوز وبس", -1, 3, "الضغط زاد على الجهاز الفني."], ["أداء يفرّح الجمهور", 2, 2, "الفريق مرتاح."], ["إحنا ورا المدرب مهما حصل", 3, 2, "المدير الفني مقدّر الدعم."]]],
+		["هتكافئ اللعيبة لو كسبوا؟", [["مكافأة مضاعفة", 0, 6, "المعنويات في السما."], ["المكافأة في وقتها", 1, 0, "رد عاقل."], ["اللعب للنادي شرف", 1, -2, "اللعيبة كانت مستنية أكتر."]]]],
+	"referee": [
+		["كابتن، ماتش حساس النهارده، إيه رسالتك للفريقين؟", [["اللعب النضيف هو الأساس", 0, 0, "الرسالة وصلت للاعيبة."], ["أي اعتراض هيتحسب", 0, 0, "هتلاقي الدنيا مشدودة وحازمة."], ["هنستمتع بكورة حلوة", 0, 0, "بداية هادية."]]]]}
+
+static func pre(ui, who: String, turn: int, title: String, done: Callable) -> void:
+	var list: Array = PRE[who]
+	start(ui, who, "pre", title, done, 0, [list[turn % list.size()]])
+
+static func start(ui, who: String, set_: String, title: String, done: Callable, step := 0, only: Array = []) -> void:
+	var list: Array = only if only else {"player": PLAYER, "president": PRESIDENT, "referee": REFEREE}[who][set_]
 	if step >= list.size():
 		done.call()
 		return
@@ -33,7 +52,7 @@ static func start(ui, who: String, set_: String, title: String, done: Callable, 
 	var color := Color("#ff7a00")
 	if who != "referee":
 		color = Color(Game.my_club().color)
-	var v = ui.scene_screen({"player": "flash", "president": "board", "referee": "flash"}[who], color, title)
+	var v = ui.scene_screen({"player": "flash", "manager": "flash", "president": "board", "referee": "flash"}[who], color, title)
 	ui.label(v, q[0], 25, ui.GOLD)
 	var holder := VBoxContainer.new()
 	holder.add_theme_constant_override("separation", 8)
@@ -48,4 +67,4 @@ static func start(ui, who: String, set_: String, title: String, done: Callable, 
 				n.queue_free()
 			ui.scene3d.say()
 			ui.label(holder, a[3], 24)
-			ui.button("السؤال الجاي" if step + 1 < list.size() else "إنهاء المقابلة", func(): start(ui, who, set_, title, done, step + 1), holder), holder).custom_minimum_size.y = 48
+			ui.button("السؤال الجاي" if step + 1 < list.size() else "إنهاء المقابلة", func(): start(ui, who, set_, title, done, step + 1, only), holder), holder).custom_minimum_size.y = 48
