@@ -713,7 +713,7 @@ func mini_table(parent: Node) -> void:
 func tabs(active_i: int) -> void:
 	tab_i = active_i
 
-const ART := [["تشكيلة", "manager", "#4c7dff"], ["طلباتي", "manager", "#9b5cff"], ["مقابلة", "manager", "#4c7dff"], ["سوق", "stadium", "#19c98a"], ["قاعدة", "stadium", "#19c98a"],
+const ART := [["تشكيلة", "manager", "#4c7dff"], ["طلباتي", "manager", "#9b5cff"], ["مقابلة", "manager", "#4c7dff"], ["رعاة", "stadium", "#ffb020"], ["سوق", "stadium", "#19c98a"], ["قاعدة", "stadium", "#19c98a"],
 	["تدريب", "player", "#16c98d"], ["جوائز", "cup", "#ffb020"], ["ألقاب", "cup", "#ffb020"], ["عقود", "manager", "#ff6f91"], ["مالية", "stadium", "#ffb020"], ["أهداف", "match", "#ff6f91"],
 	["مهارات", "match", "#52c7ff"], ["موبايل", "player", "#9b5cff"]]
 
@@ -790,6 +790,8 @@ func my_page() -> void:
 		if Game.me().age >= 30:
 			_big(g, "اعتزل وابقى مدرب", func(): Career.retire_page(self))
 	else:
+		if Game.is_owner():
+			_big(g, "رعاة النادي", func(): Sponsors.page(self))
 		_big(g, "التشكيلة والخطة", squad)
 		_big(g, "سوق الانتقالات", market)
 		_big(g, "بيع وإعارة لاعبيك", my_players)

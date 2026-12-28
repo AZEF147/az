@@ -83,10 +83,15 @@ func _build() -> void:
 	box(Vector3(14, 0.1, 10), Vector3(0, -0.05, 0), Color("#3a2f28"))
 	if kind == "press":
 		box(Vector3(10, 4, 0.1), Vector3(0, 2, -1.2), Color("#10203a"))
+		var ads := Sponsors.for_club(Game.my_club().name)
 		for row in 5:
 			for col in 6:
-				var alt := (row + col) % 2 == 0
-				label3("AZ FUTURE STUDIO" if alt else "AZ FOOTBALL 2027", Vector3(-3.6 + col * 1.45, 0.6 + row * 0.55, -1.13), 0.0021, Color.WHITE if alt else Color("#35d07f"))
+				var kind_ := (row + col) % 3
+				var alt := kind_ == 0
+				var word := "AZ FUTURE STUDIO" if alt else "AZ FOOTBALL 2027"
+				if kind_ == 2 and ads:
+					word = ads[(row * 2 + col / 3) % ads.size()]
+				label3(word, Vector3(-3.6 + col * 1.45, 0.6 + row * 0.55, -1.13), 0.0021, Color.WHITE if alt else Color("#35d07f"))
 		speaker = person(accent, Color("#1b1f27"), Vector3(0, 0, -0.35), Vector3(0, 0, 1))
 		box(Vector3(3.0, 0.85, 0.6), Vector3(0, 0.43, 0.3), accent.darkened(0.55))
 		for i in 4:

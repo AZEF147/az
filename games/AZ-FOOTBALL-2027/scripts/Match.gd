@@ -469,11 +469,12 @@ func _ring(r0: float, r1: float, c: Color) -> MeshInstance3D:
 	return mi
 
 func _build_stands() -> void:
-	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box)
+	var ads := Sponsors.for_club(cfg.teams[0].name) # رعاة صاحب الأرض
+	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box, ads)
 	for i in 14:
 		_box(Vector3(7.6, 1.0, 0.2), Vector3(-49.4 + i * 7.6, 0.5, -HW - 3.5), Color("#0e7a4a") if i % 2 == 0 else Color("#123a75"))
 		var l := Label3D.new()
-		l.text = "Az future studio"
+		l.text = ads[(i / 2) % ads.size()] if i % 2 == 1 and ads else "Az future studio"
 		l.font = load("res://fonts/bold.tres")
 		l.font_size = 96
 		l.pixel_size = 0.0075

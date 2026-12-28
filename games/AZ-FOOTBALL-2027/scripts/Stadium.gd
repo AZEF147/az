@@ -158,7 +158,7 @@ static func _multi(host: Node3D, mesh: Mesh, mat: Material, xf: Array, cols: Arr
 
 ## يرجّع خامة الجمهور عشان يتحمس وقت الأهداف
 ## استاد بدورين ومدرجات في الأركان، كراسي بلون النادي، سلالم، وسقف على جمالونات
-static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable) -> ShaderMaterial:
+static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable, ads: Array = []) -> ShaderMaterial:
 	var mat := _shader(CROWD)
 	var bodies := [[], []] # قريب / بعيد
 	var tints := [[], []]
@@ -233,6 +233,8 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	for x in [-36.0, 0.0, 36.0]:
 		var sign := Label3D.new()
 		sign.text = "AZ FOOTBALL 2027  •  Az future studio"
+		if x != 0.0 and ads: # الرعاة على الجانبين واسم اللعبة والشركة في النص
+			sign.text = "  •  ".join(ads.slice(0, 2) if x < 0.0 else ads.slice(-2))
 		sign.font_size = 96
 		sign.pixel_size = 0.011
 		sign.modulate = Color.WHITE
