@@ -631,6 +631,7 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 		if is_owner():
 			career.trust = 100
 			career.meeting = false
+		Mercato.tick()
 	save()
 	return out
 

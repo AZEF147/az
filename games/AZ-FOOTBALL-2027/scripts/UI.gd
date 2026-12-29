@@ -1185,6 +1185,16 @@ func market() -> void:
 	if last_note:
 		text(last_note, 22, ACCENT)
 		last_note = ""
+	if manager:
+		text(Mercato.status_line(), 22, CYAN if Mercato.window().open else GOLD)
+		for bid in c.get("bids", []):
+			var v := card(box)
+			label(v, "عرض من %s على %s: %d مليون" % [bid.club, bid.name, bid.fee], 23, GOLD)
+			var act := hbox(v)
+			for k in [["sell", "وافق وبيع"], ["raise", "اطلب أكتر"], ["refuse", "ارفض"]]:
+				button(k[1], func():
+					last_note = Mercato.reply(bid, k[0])
+					market(), act)
 	var search := LineEdit.new()
 	search.placeholder_text = "ابحث باسم اللاعب أو النادي (بالإنجليزي)"
 	search.text = m_filter.q
@@ -1192,7 +1202,7 @@ func market() -> void:
 	search.custom_minimum_size.y = 56
 	box.add_child(search)
 	var kinds := hbox()
-	for k in [["all", "الكل"], ["free", "أحرار"], ["loan", "للإعارة"], ["young", "مواهب"]]:
+	for k in [["all", "الكل"], ["free", "أحرار"], ["loan", "للإعارة"], ["young", "مواهب"], ["star", "★ المفضلة"]]:
 		var b := button(k[1], func():
 			m_filter.kind = k[0]
 			m_filter.page = 0
@@ -1229,6 +1239,8 @@ func _market_results(results: VBoxContainer, all: Array) -> void:
 		if m_filter.kind == "free" and p.status != "free":
 			return false
 		if m_filter.kind == "loan" and p.status != "loan":
+			return false
+		if m_filter.kind == "star" and not Mercato.starred(p.name):
 			return false
 		if m_filter.kind == "young" and p.age > 21:
 			return false
@@ -1268,12 +1280,16 @@ func _player_card(g: Node, p: Dictionary) -> void:
 		market()
 	if Game.career.role == "manager":
 		if p.status == "free":
-			button("ضم مجاناً (%d م منحة)" % Plus.fee(p, false), func(): act_done.call(Plus.sign_player(p, false)), act)
-		else:
-			button("شراء %d م" % Plus.fee(p, false), func(): act_done.call(Plus.sign_player(p, false)), act)
-			button("اعرض %d م (ممكن يترفض)" % roundi(Plus.fee(p, false) * 0.8), func(): act_done.call(Plus.sign_player(p, false, 0.8)), act)
+			primary(button("فاوضه (ضم حر)", func(): Mercato.start(self, p, false), act))
+		elif Mercato.window().open:
+			primary(button("فاوض على الشراء (%d م تقريباً)" % Mercato.asking(p, false), func(): Mercato.start(self, p, false), act))
 			if p.status == "loan":
-				button("استعارة %d م" % Plus.fee(p, true), func(): act_done.call(Plus.sign_player(p, true)), act)
+				button("فاوض على الإعارة", func(): Mercato.start(self, p, true), act)
+		else:
+			label(act, "مقفول لحد الميركاتو الجاي", 16, MUTED)
+		button("★ في المفضلة" if Mercato.starred(p.name) else "☆ ضيف للمفضلة", func():
+			Mercato.star(p.name)
+			Tables.offer(self, p), act)
 	elif p.status != "free":
 		button("خلي وكيلي يكلم النادي", func(): act_done.call(Plus.contact(p.li, p.ci)), act)
 

@@ -242,19 +242,21 @@ static func fee(p: Dictionary, loan: bool) -> int:
 	return maxi(1, full / 6) if loan else full
 
 ## المدرب: شراء / ضم حر / استعارة
-static func sign_player(p: Dictionary, loan: bool, factor := 1.0) -> String:
+static func sign_player(p: Dictionary, loan: bool, factor := 1.0, price := -1, wage := -1, starter := false) -> String:
 	var c: Dictionary = Game.career
-	var cost := roundi(fee(p, loan) * factor)
+	var cost := price if price >= 0 else roundi(fee(p, loan) * factor)
+	if wage < 0:
+		wage = Boss.wage_of(p)
 	if factor < 1.0 and randf() > 0.4:
 		return "%s رفض العرض، وعاوز المبلغ كامل" % p.club
-	if Boss.wage_bill() + Boss.wage_of(p) > c.wage_cap:
+	if Boss.wage_bill() + wage > c.wage_cap:
 		return "الإدارة: الراتب يعدي سقف الرواتب (%d ألف)" % c.wage_cap
 	if c.budget < cost:
 		return "الميزانية لا تكفي (%d مليون)" % cost
 	if c.squad.size() >= 30:
 		return "القائمة ممتلئة (30 لاعباً)"
 	Boss.money("transfers", -cost)
-	var q := {"name": p.name, "pos": p.pos, "rating": p.rating, "age": p.age, "contract": 4, "wage": Boss.wage_of(p)}
+	var q := {"name": p.name, "pos": p.pos, "rating": p.rating, "age": p.age, "contract": 4, "wage": wage}
 	if loan:
 		q.loan = true
 	c.squad.append(q)
@@ -264,7 +266,7 @@ static func sign_player(p: Dictionary, loan: bool, factor := 1.0) -> String:
 	for i in 11:
 		if c.squad[i].pos == q.pos and (worst < 0 or c.squad[i].rating < c.squad[worst].rating):
 			worst = i
-	if worst >= 0 and c.squad[worst].rating < q.rating:
+	if worst >= 0 and (starter or c.squad[worst].rating < q.rating):
 		var last: int = c.squad.size() - 1
 		c.squad[last] = c.squad[worst]
 		c.squad[worst] = q
@@ -277,7 +279,7 @@ static func sign_player(p: Dictionary, loan: bool, factor := 1.0) -> String:
 	return line
 
 ## بيع أو إعارة من فريقي
-static func release(i: int, loan: bool) -> String:
+static func release(i: int, loan: bool, price := -1) -> String:
 	var c: Dictionary = Game.career
 	if c.squad.size() <= 15:
 		return "مينفعش، القائمة صغيرة"
@@ -300,7 +302,7 @@ static func release(i: int, loan: bool) -> String:
 		c.loaned.append(p)
 		line = "أعرنا %s لنهاية الموسم" % p.name
 	else:
-		var got := maxi(1, roundi(Game.price(p) * 0.8))
+		var got := price if price >= 0 else maxi(1, roundi(Game.price(p) * 0.8))
 		Boss.money("sales", got)
 		c.gone.append(p.name)
 		line = "بعنا %s مقابل %d مليون" % [p.name, got]
