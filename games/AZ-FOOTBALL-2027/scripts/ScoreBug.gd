@@ -54,9 +54,15 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	position = Vector2(22, 16)
 
+var _redraw_t := 0.0
+
 func _process(delta: float) -> void:
+	var flashing := _flash_t > 0.0
 	_flash_t = maxf(0.0, _flash_t - delta)
-	queue_redraw()
+	_redraw_t -= delta
+	if flashing or _redraw_t <= 0.0: # الشريط مش محتاج يترسم كل فريم
+		_redraw_t = 0.2
+		queue_redraw()
 
 func _draw_flash() -> void:
 	if _flash_t <= 0.0:

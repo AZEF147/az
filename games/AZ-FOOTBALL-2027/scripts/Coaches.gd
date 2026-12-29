@@ -91,7 +91,7 @@ func instruct(side: int) -> void:
 	men[side].act("point", 3.4)
 	_hold[side] = 3.4
 	m.say("%s واقف على الخط وبيدّي تعليمات" % title(side))
-	if int(Game.settings.quality) < 2 or DisplayServer.get_name() == "headless":
+	if Game.quality() < 2 or DisplayServer.get_name() == "headless":
 		return
 	_close_pip()
 	_pip_side = side

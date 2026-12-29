@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 
-config/version="4.0"
+config/version="4.1"
 config/quit_on_go_back=false
 config/name="AZ FOOTBALL 2027"
 config/description="Az future studio"
@@ -33,6 +33,10 @@ pointing/emulate_mouse_from_touch=true
 [gui]
 
 theme/custom_font="res://fonts/ui.tres"
+
+[physics]
+
+common/max_physics_steps_per_frame=3
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

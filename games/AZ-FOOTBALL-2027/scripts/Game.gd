@@ -206,12 +206,21 @@ func coach_of(club: String) -> String:
 	return str(_coaches.get(club, "مدرب " + club))
 
 ## خفيف / متوسط / عالي: تنعيم الحواف ودقة الرسم
+## لو الموبايل طلع تقيل، اللعبة بتخفف الرسم لوحدها درجة درجة (0 = مفيش تخفيف)
+func lite_level() -> int:
+	return int(settings.get("lite_level", 0))
+
+## الجرافيك الفعلي بعد التخفيف التلقائي
+func quality() -> int:
+	return mini(int(settings.quality), [2, 1, 0, 0][lite_level()])
+
 func apply_quality() -> void:
-	var q := int(settings.quality)
+	var lv := lite_level()
+	var q := quality()
 	var root := get_tree().root
 	root.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][q]
-	root.scaling_3d_scale = [0.6, 0.75, 1.0][q]
-	Engine.max_fps = 60
+	root.scaling_3d_scale = [0.6, 0.75, 1.0][q] if lv < 3 else 0.5
+	Engine.max_fps = 30 if lv >= 3 else 60 # ٣٠ ثابتة أنعم من ٤٠ بتتهز
 	RenderingServer.directional_shadow_atlas_set_size([512, 1024, 2048][q], true)
 
 func pick(a: Array):

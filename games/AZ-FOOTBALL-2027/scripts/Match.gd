@@ -283,7 +283,6 @@ func man_of_match() -> String:
 	return best
 
 func _build_weather(env: Environment) -> void:
-	var sun: DirectionalLight3D = get_children().filter(func(c): return c is DirectionalLight3D)[0]
 	match weather:
 		1:
 			env.background_color = Color("#04060f")
@@ -402,6 +401,7 @@ func _box(size: Vector3, pos: Vector3, c: Color) -> MeshInstance3D:
 
 var _still: Array = [] # صناديق الملعب الثابتة
 var blobs: MultiMesh
+var sun: DirectionalLight3D
 
 ## كل الصناديق الثابتة في رسمة واحدة بدل مية رسمة
 func _bake_still() -> void:
@@ -468,14 +468,14 @@ func _build_world() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 28, 0)
 	sun.light_energy = 0.85
 	sun.light_color = Color("#fff3df")
-	sun.shadow_enabled = int(Game.settings.quality) > 1 # في المتوسط والخفيف: ضل دايرة تحت كل لاعب
+	sun.shadow_enabled = Game.quality() > 1 # في المتوسط والخفيف: ضل دايرة تحت كل لاعب
 	sun.shadow_opacity = 0.75
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if int(Game.settings.quality) > 1 else DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 80.0 if int(Game.settings.quality) > 1 else 55.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if Game.quality() > 1 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 80.0 if Game.quality() > 1 else 55.0
 	add_child(sun)
 	var fill := DirectionalLight3D.new() # نور تعبئة من الناحية التانية
 	fill.rotation_degrees = Vector3(-28, -140, 0)
@@ -768,6 +768,37 @@ func kickoff(side: int) -> void:
 	pause_t = 1.2
 
 # ---------- الحلقة ----------
+var _fps_t := -6.0 # أول ثواني التحميل مش بتتحسب
+var _fps_n := 0
+var _radar_tick := 0
+
+## متوسط السرعة كل ٤ ثواني: لو أقل من المطلوب ننزل درجة ونحفظها للماتشات الجاية
+func _process(delta: float) -> void:
+	if done or cfg.get("auto", false) or DisplayServer.get_name() == "headless" or Game.lite_level() >= 3:
+		return
+	_fps_t += delta / maxf(0.01, Engine.time_scale)
+	if _fps_t < 0.0:
+		return
+	_fps_n += 1
+	if _fps_t < 4.0:
+		return
+	var fps := _fps_n / _fps_t
+	_fps_t = -2.0
+	_fps_n = 0
+	if fps >= 45.0:
+		return
+	Game.settings.lite_level = Game.lite_level() + (2 if fps < 25.0 and Game.lite_level() == 0 else 1)
+	Game.save_settings()
+	Game.apply_quality()
+	_lighten()
+
+## الحاجات اللي تتغير والماتش شغال
+func _lighten() -> void:
+	if Game.lite_level() > 0:
+		sun.shadow_enabled = false
+		if blobs == null:
+			_build_blobs()
+
 func _physics_process(delta: float) -> void:
 	for i in sim_speed:
 		_step(delta)
@@ -883,7 +914,9 @@ func _step(delta: float) -> void:
 		poss[owner_p.side] += delta
 	_sample_heat(delta)
 	_record()
-	radar.queue_redraw()
+	_radar_tick += 1
+	if _radar_tick % 4 == 0:
+		radar.queue_redraw()
 	pad.keeping = active != null and active.keeper and owner_p != active
 	pad.defending = owner_p != null and active != null and owner_p.side != active.side
 	name_tag.visible = owner_p != null

@@ -171,7 +171,7 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	var home: Color = colors[0]
 	var second: Color = colors[1]
 	var shirts := [home, home, home, home.lightened(0.25), second, Color("#e8e8e8"), Color("#2c3550"), Color("#20232b"), Color("#8a2f2f"), Color("#c9a227")]
-	var q := int(Game.settings.quality)
+	var q := Game.quality()
 	var empty: float = [0.35, 0.12, 0.03][q]
 	# صف كراسي: نقطة البداية، اتجاه الصف، طوله، واتجاه الوش
 	var line := func(from: Vector3, along: Vector3, length: float, face: float, row: int, tier: int):

@@ -363,6 +363,7 @@ void fragment() {
 """
 static var _cut: Shader
 var hero := false # مجسم بشري كامل للقايمة والمقابلات واللقطات القريبة
+var _skip := 0.0
 var lite := false # نفس المجسم بس أخف، للاعيبة جوه الماتش
 
 func _wear(part: String, variant: int, tex: String, tone := Color.WHITE, dye := 0.0) -> void:
@@ -520,6 +521,15 @@ func _glasses() -> void:
 func _process(delta: float) -> void:
 	if _skel == null:
 		return
+	# اللاعيبة البعيدة عن الكاميرا عظمها يتحدّث نص المرات (تحديث العظم أتقل حاجة على الموبايل)
+	if lite:
+		_skip += delta
+		var cam := get_viewport().get_camera_3d()
+		var far := cam != null and cam.global_position.distance_squared_to(global_position) > (900.0 if Game.lite_level() < 2 else 144.0)
+		if far and (Engine.get_process_frames() + get_index()) % 2 == 0:
+			return
+		delta = _skip
+		_skip = 0.0
 	var mix := 1.0 - exp(-delta * 30.0) # بيلين الانتقال بين الحركات
 	for i in _bones.size():
 		_skel.set_bone_pose_rotation(i, _skel.get_bone_pose_rotation(i).slerp(_bones[i].quaternion, mix))

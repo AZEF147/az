@@ -113,7 +113,8 @@ func take_shot() -> float:
 	return p
 
 func _process(_d: float) -> void:
-	queue_redraw()
+	if Engine.get_process_frames() % 2 == 0: # ٣٠ مرة في الثانية كفاية للأزرار
+		queue_redraw()
 
 func _ellipse(c: Vector2, r: float, col: Color) -> void:
 	draw_circle(c, r, col, true, -1.0, true)

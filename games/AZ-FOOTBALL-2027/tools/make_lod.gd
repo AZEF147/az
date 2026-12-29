@@ -2,7 +2,7 @@ extends SceneTree
 ## نسخ خفيفة من المجسم البشري للاعيبة الماتش (22 لاعب على الموبايل):
 ## godot --headless --path . -s tools/make_lod.gd
 
-const TARGET := {"kit": 5200, "eyes": 300, "hair0": 600, "hair1": 600, "hair2": 500, "hair3": 600, "bare": 5000, "suit": 6000, "shoes": 1400}
+const TARGET := {"kit": 3000, "eyes": 200, "hair0": 400, "hair1": 400, "hair2": 350, "hair3": 400, "bare": 3000, "suit": 4000, "shoes": 700}
 
 func _init() -> void:
 	for v in 3:
