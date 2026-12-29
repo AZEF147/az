@@ -774,7 +774,7 @@ var _radar_tick := 0
 
 ## متوسط السرعة كل ٤ ثواني: لو أقل من المطلوب ننزل درجة ونحفظها للماتشات الجاية
 func _process(delta: float) -> void:
-	if done or cfg.get("auto", false) or DisplayServer.get_name() == "headless" or Game.lite_level() >= 3:
+	if done or (cfg.get("auto", false) and not cfg.get("manager", false)) or DisplayServer.get_name() == "headless" or Game.lite_level() >= 3:
 		return
 	_fps_t += delta / maxf(0.01, Engine.time_scale)
 	if _fps_t < 0.0:

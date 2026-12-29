@@ -632,6 +632,8 @@ func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 			career.trust = 100
 			career.meeting = false
 		Mercato.tick()
+		if is_owner():
+			President.tick()
 	save()
 	return out
 
@@ -844,7 +846,7 @@ func book(cards: int) -> void:
 # ---------- الأحداث ----------
 func _life(my_goals: int) -> void:
 	if randf() < 0.6:
-		var id := Events.random_id(career.role, career.recent)
+		var id := Events.random_id(career.recent)
 		career.events.append(id)
 		career.recent.push_front(id)
 		career.recent = career.recent.slice(0, 9)

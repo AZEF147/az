@@ -770,7 +770,7 @@ func my_page() -> void:
 	var g: Array = []
 	if c.role == "player":
 		_big(g, "العقود والعروض (%d)" % c.offers.size(), offers)
-		_big(g, "التدريب (%d نقطة)" % Game.me().points, training)
+		_big(g, ("تدريب الحراس (%d نقطة)" if Game.me().pos == "GK" else "التدريب (%d نقطة)") % Game.me().points, training)
 		_big(g, "مقابلة المدرب", ask_coach)
 		_big(g, "وكيل أعمالي", agent_screen)
 		_big(g, "المتجر", shop)
@@ -789,9 +789,18 @@ func my_page() -> void:
 		_big(g, "حفلة الجوايز", func(): Awards.gala(self))
 		if Game.me().age >= 30:
 			_big(g, "اعتزل وابقى مدرب", func(): Career.retire_page(self))
+	elif Game.is_owner():
+		_big(g, "مكتب الرئيس", func(): President.office(self))
+		_big(g, "رعاة النادي", func(): Sponsors.page(self))
+		_big(g, "المالية", finances)
+		_big(g, "سوق الانتقالات", market)
+		_big(g, "بيع وإعارة لاعبيك", my_players)
+		_big(g, "العقود والتجديد", contracts)
+		_big(g, "نادي ملكك", func(): Career.club_page(self))
+		_big(g, "قائمة الفريق والأكاديمية", func(): Career.squad_page(self))
+		_big(g, "حفلة الجوايز", func(): Awards.gala(self))
+		_big(g, "سجلي وألقابي", func(): Profile.show(self))
 	else:
-		if Game.is_owner():
-			_big(g, "رعاة النادي", func(): Sponsors.page(self))
 		_big(g, "التشكيلة والخطة", squad)
 		_big(g, "سوق الانتقالات", market)
 		_big(g, "بيع وإعارة لاعبيك", my_players)
@@ -801,7 +810,7 @@ func my_page() -> void:
 		_big(g, "المالية", finances)
 		_big(g, "قائمة الفريق والأكاديمية", func(): Career.squad_page(self))
 		_big(g, "حفلة الجوايز", func(): Awards.gala(self))
-		_big(g, "نادي ملكك" if Game.is_owner() else "اشتري النادي", func(): Career.club_page(self))
+		_big(g, "اشتري النادي", func(): Career.club_page(self))
 		_big(g, "سجلي وألقابي", func(): Profile.show(self))
 	_big(g, "خروج للقائمة", main_menu)
 	box.add_child(Carousel.make(g, Vector2(390, 260), "club_" + c.role))
@@ -927,7 +936,7 @@ func nav_bar(items: Array) -> void:
 # ---------- الأحداث ----------
 func event_screen() -> void:
 	var c := Game.career
-	var e := Events.get_event(c.role, c.events[0])
+	var e := Events.get_event(c.events[0])
 	if e.is_empty():
 		c.events.pop_front()
 		hub()
@@ -1469,7 +1478,8 @@ func club_cfg(opp: Dictionary, human: int) -> Dictionary:
 		cfg.me_energy = c.energy
 	else:
 		cfg.manager = true
-		cfg.auto = watch
+		cfg.president = Game.is_owner()
+		cfg.auto = watch or cfg.president # الرئيس بيتفرج من المقصورة، مبيلعبش
 		watch = false
 	if c.role == "player" and Game.selection() == "bench":
 		var s := Game.sim_score(Game.club_strength(int(c.club)), int(opp.str))

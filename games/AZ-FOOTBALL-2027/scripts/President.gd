@@ -1,0 +1,106 @@
+class_name President
+extends RefCounted
+## رئيس النادي: مكتب للقرارات، وفي الماتش بيتفرج من المقصورة وله أزرار لوحده
+
+const TICKETS := [["رخيصة", "الجماهير مبسوطة والإيراد أقل"], ["عادية", "متوازنة"], ["غالية", "إيراد أكتر والجماهير بتزعل"]]
+
+static func ticket() -> int:
+	return int(Game.career.get("ticket", 1))
+
+## بعد كل جولة: سعر التذكرة بيأثر على الخزنة والجماهير
+static func tick() -> void:
+	var c: Dictionary = Game.career
+	var t := ticket() - 1
+	if t != 0:
+		Boss.money("tickets", maxi(t * maxi(1, Boss.match_income() / 3), -int(c.budget)))
+		c.fans = clampi(int(c.fans) - t * 3, 0, 100)
+	if int(c.fans) >= 75:
+		c.morale = mini(100, int(c.morale) + 1)
+
+## قرارات مرة واحدة في الجولة: [العنوان، التكلفة بالمليون، التأثير، النتيجة]
+const ACTIONS := [
+	["اجتماع مع الفريق ومكافأة", 5, {"morale": 8}, "اللاعيبة خرجوا من الاجتماع مولّعين."],
+	["تذاكر مجانية لطلاب المدارس", 2, {"fans": 6}, "المدرجات اتملت ضحك وهتاف."],
+	["تبرع خيري باسم النادي", 3, {"fans": 5, "morale": 3}, "النادي بقى حديث المدينة."],
+	["معسكر في فندق خمس نجوم", 6, {"morale": 7, "fans": 1}, "الفريق رجع مرتاح."],
+]
+
+static func office(ui) -> void:
+	var c: Dictionary = Game.career
+	ui.screen("مكتب رئيس النادي", "الخزنة %d مليون • الجماهيرية %d%% • المعنويات %d%%" % [c.budget, c.fans, c.morale], Game.my_club())
+	if ui.last_note:
+		ui.text(ui.last_note, 22, ui.ACCENT)
+		ui.last_note = ""
+	var v: VBoxContainer = ui.card(ui.box)
+	ui.label(v, "سعر التذكرة: %s — %s" % [TICKETS[ticket()][0], TICKETS[ticket()][1]], 22, ui.CYAN)
+	var row: HBoxContainer = ui.hbox(v)
+	for i in 3:
+		var b: Button = ui.button(TICKETS[i][0], func():
+			c.ticket = i
+			Game.save()
+			office(ui), row)
+		if i == ticket():
+			ui.primary(b)
+	var key := "%d-%d" % [c.season, int(c.round)]
+	var free: bool = c.get("office_at", "") != key
+	ui.text("قرار واحد كل جولة" if free else "أخدت قرارك الجولة دي، استنى الماتش الجاي", 20, ui.GOLD)
+	var g: GridContainer = ui.grid(2)
+	for a in ACTIONS:
+		var card: VBoxContainer = ui.card(g)
+		ui.label(card, "%s\nالتكلفة %d مليون" % [a[0], a[1]], 21)
+		var b: Button = ui.button("نفّذ القرار", func():
+			if int(c.budget) < a[1]:
+				ui.last_note = "الخزنة ما تكفيش"
+			else:
+				c.office_at = key
+				Boss.money("board", -a[1])
+				ui.last_note = a[3] + "  " + Game.apply(a[2])
+				Game.news("رئيس النادي: " + a[0])
+			office(ui), card)
+		b.disabled = not free
+	ui.button("رجوع", ui.hub)
+
+# ---------- المقصورة وقت الماتش ----------
+## بنقوّي نسخة من بيانات لاعيبتك للماتش ده بس، من غير ما نلمس بيانات المسيرة
+static func _boost(m: Node, side: int, by: int) -> void:
+	for p in m.players:
+		if p.side != side:
+			continue
+		var d: Dictionary = p.data.duplicate()
+		for k in ["rating", "pace", "shoot", "pass", "dribble", "defend"]:
+			if d.has(k):
+				d[k] = int(d[k]) + by
+		p.data = d
+
+## أزرار رئيس النادي تحت الشاشة
+static func box(line: Control, view: Vector2) -> void:
+	var m: Node = line.m
+	var side: int = m.cfg.human
+	var y := view.y - 66.0
+	if m.lbl_name: # الرئيس مبيتحكمش في لاعب، فمفيش اسم تحت
+		m.lbl_name.visible = false
+	var bonus: Button = line._pill("مكافأة فوز (٣ م)", Vector2(22, y), 200, func(): pass, Color("#ffc857"))
+	bonus.pressed.connect(func():
+		var c: Dictionary = Game.career
+		if int(c.budget) < 3:
+			line.push("الخزنة ما تكفيش المكافأة", true)
+			return
+		Boss.money("board", -3)
+		_boost(m, side, 4)
+		bonus.disabled = true
+		bonus.text = "المكافأة اتوعدت ✔"
+		line.push("الرئيس بيوعد اللاعيبة بمكافأة لو كسبوا!", true))
+	var orders := ["دافعوا", "العبوا متوازن", "هاجموا"]
+	var order: Button = line._pill("للمدرب: " + orders[int(m.cfg.teams[side].get("tactic", 1))], Vector2(234, y), 220, func(): pass)
+	order.pressed.connect(func():
+		var t: int = (int(m.cfg.teams[side].get("tactic", 1)) + 1) % 3
+		m.cfg.teams[side].tactic = t
+		order.text = "للمدرب: " + orders[t]
+		line.push("رسالة من المقصورة للمدير الفني: " + orders[t], true))
+	var wave: Button = line._pill("حيّي الجماهير", Vector2(466, y), 190, func(): pass, Color("#2ff0a8"))
+	wave.pressed.connect(func():
+		Game.career.fans = mini(100, int(Game.career.fans) + 3)
+		wave.disabled = true
+		m.crowd_mat.set_shader_parameter("excite", 1.0)
+		_boost(m, side, 1)
+		line.push("الرئيس بيحيّي المدرج والجماهير بتهتف باسم النادي!", true))

@@ -74,7 +74,10 @@ func _ready() -> void:
 		Game.save_settings()
 		cam_btn.text = "كاميرا: " + CAMS[_cam()])
 	skip_btn = _pill("تخطي اللقطة  ⏩", Vector2(view.x / 2 - 100, view.y - 72), 200, m.skip_scene, Color("#ffc857"))
-	if m.cfg.get("manager", false):
+	if m.cfg.get("president", false):
+		President.box(self, view)
+		_speed_button(view, view.y - 66.0)
+	elif m.cfg.get("manager", false):
 		_build_coach(view)
 
 static func _cam() -> int:
@@ -131,9 +134,7 @@ func _build_coach(view: Vector2) -> void:
 		m.cfg.teams[side].tactic = t
 		style_btn.text = "الأسلوب: " + styles[t]
 		push("المدرب يغير الأسلوب إلى " + styles[t], true))
-	speed_btn = _pill("السرعة ×1", Vector2(view.x - 172, y), 150, func():
-		m.sim_speed = {1: 2, 2: 4, 4: 1}[m.sim_speed]
-		speed_btn.text = "السرعة ×%d" % m.sim_speed)
+	_speed_button(view, y)
 
 func open_subs() -> void:
 	if panel or m.done:
@@ -234,3 +235,8 @@ func open_dressing() -> void:
 		dressing.queue_free()
 		dressing = null
 		m.halted = false)
+
+func _speed_button(view: Vector2, y: float) -> void:
+	speed_btn = _pill("السرعة ×1", Vector2(view.x - 172, y), 150, func():
+		m.sim_speed = {1: 2, 2: 4, 4: 1}[m.sim_speed]
+		speed_btn.text = "السرعة ×%d" % m.sim_speed)

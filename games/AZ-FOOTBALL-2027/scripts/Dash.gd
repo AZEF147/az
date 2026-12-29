@@ -232,7 +232,13 @@ static func _match_card(ui: Node, parent: Node) -> void:
 static func _person_card(ui: Node, parent: Node) -> void:
 	var c: Dictionary = Game.career
 	var manager: bool = c.role == "manager"
-	var v := tap_card(ui, parent, "المدير الفني" if manager else "اللاعب", ui.my_page, Vector2(0, 138))
+	var owner_: bool = manager and Game.is_owner()
+	var open_page := func():
+		if owner_:
+			President.office(ui)
+		else:
+			ui.my_page()
+	var v := tap_card(ui, parent, "مكتب الرئيس" if owner_ else ("المدير الفني" if manager else "اللاعب"), open_page, Vector2(0, 138))
 	var h := row(v, 10)
 	var who: String = str(c.get("name", "الكوتش")) if manager else Game.me().name
 	h.add_child(Avatar.make(who, Game.my_club().color, 72))
@@ -244,7 +250,7 @@ static func _person_card(ui: Node, parent: Node) -> void:
 	var rec: Array = c.get("record", [0, 0, 0])
 	if manager:
 		line(info, "فوز %d • تعادل %d • خسارة %d" % rec, 14, MUTED)
-		line(v, "ثقة الإدارة %d%%" % c.trust, 16, MINT)
+		line(v, ("الجماهيرية %d%%" % c.fans) if owner_ else ("ثقة الإدارة %d%%" % c.trust), 16, MINT)
 		var ex := Boss.expiring().size()
 		if ex > 0:
 			line(v, "⚠ %d عقود بتنتهي" % ex, 16, GOLD)
