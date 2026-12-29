@@ -195,7 +195,6 @@ func _ready() -> void:
 		settings.perf = 2
 		settings.quality = mini(int(settings.quality), 1)
 	apply_quality()
-	Music.play()
 
 var _coaches: Dictionary = {}
 

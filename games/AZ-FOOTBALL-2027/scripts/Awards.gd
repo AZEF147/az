@@ -85,21 +85,4 @@ static func gala(ui, step := 0, then := Callable()) -> void:
 		else:
 			ui.hub()
 		return
-	var a: Dictionary = list[step]
-	ui.screen("حفلة الجوايز", "موسم %d  •  %d من %d" % [Game.career.season - 1, step + 1, list.size()], Game.my_club())
-	var v: VBoxContainer = ui.card(ui.box)
-	ui.label(v, a.title, 34, ui.GOLD)
-	var trophy := Trophy.make({"ball": "ball", "afball": "ball", "fifa": "ball", "uefa": "ball", "coach": "league"}.get(a.kind, a.kind), 190)
-	trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(trophy)
-	if a.top.is_empty():
-		ui.label(v, "مفيش مرشحين السنة دي", 22)
-	else:
-		var w: Dictionary = a.top[0]
-		ui.label(v, "★  " + w.name + "  ★", 32, ui.ACCENT if w.get("me", false) else Color.WHITE)
-		ui.label(v, w.club, 19, ui.MUTED)
-		for i in range(1, a.top.size()):
-			ui.label(v, "%d.  %s  —  %s" % [i + 1, a.top[i].name, a.top[i].club], 19, ui.ACCENT if a.top[i].get("me", false) else ui.MUTED)
-		if w.get("me", false):
-			ui.label(v, "مبروك! الجايزة بتاعتك", 26, ui.GOLD)
-	ui.primary(ui.button("الجايزة اللي بعدها" if step < list.size() - 1 else "إنهاء الحفلة", func(): gala(ui, step + 1, then)))
+	Gala.show(ui, list, step, then)

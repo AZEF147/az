@@ -42,7 +42,6 @@ static func page(ui) -> void:
 	_choice(ui, snd, "التعليق الصوتي", "شغال" if Game.settings.voice else "مقفول", func():
 		Game.settings.voice = not Game.settings.voice
 		Voice.speak("أهلاً بيكم في إيه زد فوتبول", true))
-	_slider(ui, snd, "صوت الأغنية", "vol_music")
 	_slider(ui, snd, "صوت المعلق", "vol_voice")
 	_slider(ui, snd, "صوت الجمهور", "vol_crowd")
 	_slider(ui, snd, "صوت المؤثرات", "vol_sfx")
@@ -87,8 +86,7 @@ static func _slider(ui, parent: Node, title: String, key: String) -> void:
 	bar.custom_minimum_size.y = 44
 	bar.value_changed.connect(func(value):
 		Game.settings[key] = int(value)
-		Game.save_settings()
-		Music.refresh())
+		Game.save_settings())
 	row.add_child(bar)
 
 static func _choice(ui, parent: Node, title: String, value: String, change: Callable) -> void:

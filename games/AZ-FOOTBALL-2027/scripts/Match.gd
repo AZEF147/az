@@ -115,12 +115,10 @@ var pad: Control
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
-	Music.play()
 	Voice.stop()
 
 func _ready() -> void:
 	Engine.max_fps = 60
-	Music.stop()
 	if not cfg.get("auto", false) and not cfg.has("net") and not cfg.get("drill", false):
 		Engine.time_scale = float(Game.settings.get("speed", 1.0))
 	var pick := int(Game.settings.get("weather", -1))
@@ -2173,7 +2171,6 @@ func ratings() -> Array:
 
 ## شاشة التقرير، وبعدها نرجع للمسيرة
 func _show_report(final_score: Array, simulated: bool) -> void:
-	Music.play()
 	if sounds.has("crowd"):
 		sounds.crowd.stop()
 	if net and net.host and not net.ended:

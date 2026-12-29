@@ -8,6 +8,11 @@ var speaker: Footballer
 var cam: Camera3D
 var root: Node3D
 var talking := 0.0
+# حفل الجوايز
+var spots: Array = []
+var walker: Footballer
+var walk_to := Vector3.INF
+var suspense := 0.0
 var t := 0.0
 
 func _ready() -> void:
@@ -83,6 +88,9 @@ func label3(txt: String, pos: Vector3, size_: float, c := Color.WHITE) -> void:
 	root.add_child(l)
 
 func _build() -> void:
+	if kind == "gala":
+		Gala.stage(self)
+		return
 	box(Vector3(14, 0.1, 10), Vector3(0, -0.05, 0), Color("#3a2f28"))
 	if kind == "press":
 		box(Vector3(10, 4, 0.1), Vector3(0, 2, -1.2), Color("#10203a"))
@@ -173,4 +181,16 @@ func _process(delta: float) -> void:
 	for p in people:
 		p.idle(t + p.position.x * 3.0, p == speaker and talking > 0.0)
 	talking -= delta
+	if walker:
+		var gap := walk_to - walker.position if walk_to != Vector3.INF else Vector3.ZERO
+		walker.vel = gap.normalized() * minf(1.7, gap.length() * 3.0) if gap.length() > 0.04 else Vector3.ZERO
+		walker.position += walker.vel * delta
+		walker.animate(delta)
+	if kind == "gala":
+		talking = 1.0
+		suspense -= delta
+		for i in spots.size(): # الكشافات بتلف وقت التشويق
+			var s := -1.0 if i == 0 else 1.0
+			var sweep := sin(t * 5.0 + i * PI) * 1.8 if suspense > 0.0 else 0.0
+			spots[i].look_at(Vector3(s * 0.25 + sweep, 0.7, 0))
 	cam.position.x = lerpf(cam.position.x, sin(t * 0.25) * 0.2, delta)
