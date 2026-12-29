@@ -140,7 +140,7 @@ func run() -> void:
 	Game.career.events = ["boot"]
 	ui.hub()
 	await snap("s11_event")
-	Game.apply(Events.get_event("player", "boot")[3][0][1])
+	Game.apply(Events.get_event("boot")[3][0][1])
 	Game.career.events = []
 	Game.career.callup = true
 	ui.hub()
@@ -208,7 +208,7 @@ func run() -> void:
 			print("POINTS ", Game.me().points)
 		Game.career.season_plan = "scorer"
 		if Game.career.events.size() > 0:
-			Game.apply(Events.get_event("player", Game.career.events.pop_front())[3][0][1])
+			Game.apply(Events.get_event(Game.career.events.pop_front())[3][0][1])
 		Game.career.talk = ""
 		Game.finish_round([2, 0], 1, 90)
 	Game.career.talk = ""
