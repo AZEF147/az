@@ -12,27 +12,34 @@ static func make(i: String, c := Color("#35d07f")) -> Look:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+func _band(y0: float, y1: float, w: float, top: Color, bottom: Color) -> void:
+	draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(w, y0), Vector2(w, y1), Vector2(0, y1)]), PackedColorArray([top, top, bottom, bottom]))
+
 func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	if icon == "bg" or icon == "title":
-		var top := Color("#0a1030")
-		var bottom := Color("#05070f")
-		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([top, Color("#1a0b36"), bottom, Color("#062029")]))
-		# خطوط نيون مايلة
-		for ray in [[0.02, 0.55, Color("#8b3dff"), 0.32], [0.0, 0.78, Color("#2ff0a8"), 0.2], [0.62, 1.05, Color("#2ff0a8"), 0.24], [0.8, 0.9, Color("#52c7ff"), 0.18]]:
-			var from := Vector2(w * ray[0], h * ray[1])
-			for k in 3:
-				draw_line(from + Vector2(k * 26.0, k * 8.0), from + Vector2(w * 0.3 + k * 26.0, -h * 0.42 + k * 8.0), Color(ray[2], ray[3] * (1.0 - k * 0.3)), 3.0 - k, true)
-		# شبكة نقط
-		for gx in 26:
-			for gy in 9:
-				if gx + gy * 2 > 12:
-					draw_rect(Rect2(w - 300 + gx * 12, 80 + gy * 12, 3, 3), Color(0.32, 0.78, 1.0, 0.16))
-		for gx in 30:
-			for gy in gx / 4 + 1:
-				if gy < 8 and gx < 30 - gy:
-					draw_rect(Rect2(w * 0.3 + gx * 11, 96 - gy * 11, 3, 3), Color(0.55, 0.3, 1.0, 0.2))
+		# ليلة ماتش: سما كحلي، كشافات، ونجيلة بشرايط القص تحت
+		var horizon := h * 0.56
+		_band(0.0, horizon, w, Color("#071226"), Color("#12304a"))
+		_band(horizon, h, w, Color("#0f3d24"), Color("#06180f"))
+		for x in [w * 0.08, w * 0.92]:
+			for k in 6:
+				draw_circle(Vector2(x, h * 0.07), 190.0 - k * 30.0, Color(1.0, 0.97, 0.85, 0.022))
+			for row_ in 2:
+				for col_ in 4:
+					draw_circle(Vector2(x - 24 + col_ * 16, h * 0.06 + row_ * 14), 4.0, Color(1, 0.98, 0.9, 0.75))
+			var dirx := 1.0 if x < w / 2.0 else -1.0
+			draw_polygon(PackedVector2Array([Vector2(x, h * 0.08), Vector2(x + dirx * w * 0.42, h), Vector2(x + dirx * w * 0.14, h)]), PackedColorArray([Color(1, 1, 0.9, 0.09), Color(1, 1, 0.9, 0.0), Color(1, 1, 0.9, 0.0)]))
+		# شرايط النجيلة بمنظور
+		for k in range(-9, 9, 2):
+			draw_colored_polygon(PackedVector2Array([Vector2(w / 2.0 + k * w * 0.028, horizon), Vector2(w / 2.0 + (k + 1) * w * 0.028, horizon), Vector2(w / 2.0 + (k + 1) * w * 0.16, h), Vector2(w / 2.0 + k * w * 0.16, h)]), Color(1, 1, 1, 0.028))
+		var chalk := Color(1, 1, 1, 0.13)
+		draw_line(Vector2(0, horizon), Vector2(w, horizon), chalk, 2.0, true)
+		draw_line(Vector2(w / 2.0, horizon), Vector2(w / 2.0, h), chalk, 2.0, true)
+		draw_set_transform(Vector2(w / 2.0, h * 0.78), 0.0, Vector2(1.0, 0.32))
+		draw_arc(Vector2.ZERO, w * 0.16, 0, TAU, 64, chalk, 4.0, true)
+		draw_set_transform(Vector2.ZERO)
 		if icon == "title":
 			draw_colored_polygon(PackedVector2Array([Vector2(0, h * 0.93), Vector2(w, h * 0.81), Vector2(w, h * 0.86), Vector2(0, h * 0.98)]), tint)
 			draw_colored_polygon(PackedVector2Array([Vector2(0, h * 0.995), Vector2(w, h * 0.875), Vector2(w, h * 0.895), Vector2(0, h * 1.015)]), Color("#ff6f91"))

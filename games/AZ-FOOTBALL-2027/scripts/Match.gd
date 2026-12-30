@@ -174,11 +174,72 @@ func _ready() -> void:
 		intro_t = 4.5
 		if cfg.get("lineups", false):
 			intro_t = 8.0
+			intro_t += WALK
 			prematch = PreMatch.make(cfg, [0, 1].map(func(s): return team(s).map(func(p): return p.data)))
 			hud.add_child(prematch)
+		else:
+			intro_t = WALK
+		_walkout_setup()
 		lbl_msg.text = "%s  ×  %s\n%s" % [cfg.teams[0].name, cfg.teams[1].name, ["أجواء مشمسة", "مباراة ليلية", "تحت المطر", "وقت الغروب"][weather]]
 	if cfg.get("derby", false):
 		say(line(["مباراة قمة! المدرجات مولعة", "أجواء ولا أروع، والمدرجات على آخرها!", "سيداتي سادتي، الليلة ليلة كورة!"]))
+
+# ---------- دخلة الفريقين ----------
+const WALK := 7.5 # مدة الدخلة: طابور من النفق، تحية، وبعدين كل واحد لمكانه
+var _spots := [] # [اللاعب، مكانه وقت ضربة البداية، اتجاهه، مكانه في الطابور]
+
+func _walkout_setup() -> void:
+	_spots.clear()
+	for side in 2:
+		var list: Array = team(side)
+		for i in list.size():
+			var p: Footballer = list[i]
+			var line := Vector3((-1.0 if side == 0 else 1.0) * (1.6 + i * 1.45), 0, 6.0)
+			_spots.append([p, p.position, p.facing, line])
+			p.position = line + Vector3(0, 0, -16.0 - i * 0.55)
+			p.facing = Vector3(0, 0, 1)
+
+func _walkout(delta: float) -> void:
+	if _spots.is_empty():
+		return
+	var el := WALK - intro_t # سالب طول ما لوحة التشكيلة ظاهرة
+	for s in _spots:
+		var p: Footballer = s[0]
+		var goal: Vector3 = p.position
+		var speed := 0.0
+		if el >= 0.0 and el < 5.0:
+			goal = s[3]
+			speed = 4.6
+		elif el >= 5.0:
+			goal = s[1]
+			speed = maxf(5.5, p.position.distance_to(goal) / maxf(0.2, intro_t))
+		var was := p.position
+		p.position = p.position.move_toward(goal, speed * delta)
+		p.vel = (p.position - was) / maxf(delta, 0.001)
+		if p.vel.length() > 0.4:
+			p.facing = p.vel.normalized()
+		elif el >= 0.0 and el < 5.0:
+			p.facing = Vector3(0, 0, 1)
+			if el > 3.6:
+				p.hold_one = 0.1 if p == team(p.side)[-1] else 0.0 # الكابتن يرفع إيده للجمهور
+
+func _walkout_end() -> void:
+	for s in _spots:
+		var p: Footballer = s[0]
+		p.position = s[1]
+		p.facing = s[2]
+		p.vel = Vector3.ZERO
+		p.hold_one = 0.0
+	_spots.clear()
+
+## لقطة الدخلة: كاميرا واطية بتعدي على الطابور وبعدين بتطلع لمكانها
+func _walkout_cam() -> void:
+	var el := clampf(WALK - intro_t, 0.0, WALK)
+	var a := clampf(el / 5.0, 0.0, 1.0)
+	var out := smoothstep(5.0, WALK, el)
+	var low := Vector3(lerpf(-13.0, 11.0, a), 2.3, 17.0)
+	cam.position = low.lerp(Vector3(8.0, 16.0, 34.0), out)
+	cam.look_at(Vector3(lerpf(-9.0, 7.0, a), 1.1, 5.0).lerp(Vector3(0, 1.0, 0), out))
 
 func _drill_reset() -> void:
 	drill_t = -1.0
@@ -460,10 +521,10 @@ func _build_world() -> void:
 	env.ambient_light_color = Color("#aab6c8")
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 1.18
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -827,16 +888,18 @@ func _step(delta: float) -> void:
 		offside_line.visible = offside_t > 0.0
 	if intro_t > 0.0:
 		intro_t -= delta
+		_walkout(delta)
 		for p in players:
 			p.animate(delta)
-		var t := clampf(1.0 - intro_t / 4.5, 0.0, 1.0)
-		cam.position = Vector3(lerpf(-30.0, 8.0, t), lerpf(3.5, 16.0, t), lerpf(22.0, 34.0, t))
-		cam.look_at(Vector3(lerpf(-12.0, 0.0, t), 1.0, 0))
+		_walkout_cam()
+		if intro_t < WALK - 2.0:
+			lbl_msg.text = ""
 		if is_instance_valid(prematch):
 			lbl_msg.text = ""
-			if intro_t <= 0.0:
+			if intro_t <= WALK:
 				prematch.queue_free()
 		if intro_t <= 0.0:
+			_walkout_end()
 			lbl_msg.text = ""
 			_sfx("whistle")
 			say(line(["ضربة البداية! %s في مواجهة %s، اربطوا الأحزمة!", "انطلقنا! ليلة كبيرة بين %s و %s", "صافرة الحكم، وبدأت الحكاية بين %s و %s!"]) % [cfg.teams[0].name, cfg.teams[1].name], true)
@@ -939,7 +1002,7 @@ func net_view(delta: float) -> void:
 	bug.score = score
 	bug.clock = clock
 	bug.half = half
-	if is_instance_valid(prematch) and intro_t <= 0.0:
+	if is_instance_valid(prematch) and intro_t <= WALK:
 		prematch.queue_free()
 	if is_instance_valid(scorer):
 		cam.fov = 24.0

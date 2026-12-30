@@ -30,7 +30,7 @@ static func play(ui: Node, watch := false) -> void:
 	var f := fixture()
 	if f.is_empty():
 		return
-	ui.watch = watch
+	ui.watch = watch or Game.is_board()
 	var go: Callable = ui.play_pre if f.kind == "pre" else ui.play_ucl if f.kind == "ucl" else (ui.play_cup if f.kind == "cup" else ui.play_career)
 	go.call()
 
@@ -121,6 +121,8 @@ static func home(ui: Node) -> void:
 			Game.pre_skip()
 			ui.hub()])
 	for q in quick:
+		if q[0] == "تدريب" and Game.is_board():
+			continue
 		if q[0] == "تدريب" and (c.acted == Plus.week_key() or Game.season_over()):
 			continue
 		if q[0] == "نشاط" and (c.acted == Plus.week_key() or Game.season_over()):
@@ -221,11 +223,16 @@ static func _match_card(ui: Node, parent: Node) -> void:
 	info.text_direction = Control.TEXT_DIRECTION_RTL
 	var br := row(v, 8)
 	if can_play():
-		ui.primary(ui.button("العب المباراة", func(): play(ui), br)).custom_minimum_size.y = 44
-		if c.role == "manager":
+		if Game.is_board():
+			ui.primary(ui.button("شوف من المقصورة", func(): play(ui, true), br)).custom_minimum_size.y = 44
+		else:
+			ui.primary(ui.button("العب المباراة", func(): play(ui), br)).custom_minimum_size.y = 44
+		if c.role == "manager" and not Game.is_board():
 			ui.button("اتفرج من الدكة", func(): play(ui, true), br).custom_minimum_size.y = 42
 	ui.button("محاكاة", func(): simulate(ui), br).custom_minimum_size.y = 42
-	if c.role == "manager":
+	if Game.is_board():
+		ui.button("المكتب", func(): President.office(ui), br).custom_minimum_size.y = 42
+	elif c.role == "manager":
 		ui.button("التشكيلة", ui.squad, br).custom_minimum_size.y = 42
 	else:
 		ui.button("مسيرتي", ui.my_page, br).custom_minimum_size.y = 42
@@ -239,7 +246,7 @@ static func _person_card(ui: Node, parent: Node) -> void:
 			President.office(ui)
 		else:
 			ui.my_page()
-	var v := tap_card(ui, parent, "مكتب الرئيس" if owner_ else ("المدير الفني" if manager else "اللاعب"), open_page, Vector2(0, 138))
+	var v := tap_card(ui, parent, ("مكتب " + Game.board_title()) if owner_ else ("المدير الفني" if manager else "اللاعب"), open_page, Vector2(0, 138))
 	var h := row(v, 10)
 	var who: String = str(c.get("name", "الكوتش")) if manager else Game.me().name
 	h.add_child(Avatar.make(who, Game.my_club().color, 72))
@@ -247,13 +254,13 @@ static func _person_card(ui: Node, parent: Node) -> void:
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(info)
-	line(info, who, 18)
+	line(info, "إنت" if Game.is_board() else who, 18)
 	var rec: Array = c.get("record", [0, 0, 0])
 	if manager:
 		line(info, "فوز %d • تعادل %d • خسارة %d" % rec, 14, MUTED)
 		line(v, ("الجماهيرية %d%%" % c.fans) if owner_ else ("ثقة الإدارة %d%%" % c.trust), 16, MINT)
 		var ex := Boss.expiring().size()
-		if ex > 0:
+		if ex > 0 and not Game.is_board():
 			line(v, "⚠ %d عقود بتنتهي" % ex, 16, GOLD)
 	else:
 		var p := Game.me()

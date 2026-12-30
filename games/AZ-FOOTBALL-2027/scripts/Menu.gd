@@ -44,7 +44,7 @@ static func show(ui: Node) -> void:
 		["player", "مسيرة لاعب", func(): look.call(false, ui.create_player)],
 		["keeper", "مسيرة حارس", func(): look.call(false, func(): ui.create_player("GK"))],
 		["manager", "مسيرة مدرب", func(): look.call(true, func(): ui.choose_league("manager"))],
-		["president", "رئيس نادي", func(): look.call(true, func(): ui.choose_league("president"))],
+		["president", "مالك أو رئيس", func(): President.choose(ui, look)],
 		["referee", "مسيرة حكم", func(): look.call(false, func(): RefCareer.page(ui))],
 		["friendly", "مباراة ودية", ui.friendly],
 		["events", "أحداث وبطولات", func(): Arena.page(ui)],

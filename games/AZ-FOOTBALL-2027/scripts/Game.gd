@@ -99,6 +99,16 @@ func salary() -> int: # ألف أسبوعياً
 func club_price() -> int: # مليون
 	return maxi(8, int(pow(maxf(float(my_club().str) - 60.0, 1.0), 2.0) * 0.15))
 
+## اتبدأت المسيرة كرئيس أو مالك: ملوش في التشكيلة والخطة، دي شغلة المدير الفني
+func is_board() -> bool:
+	return is_owner() and bool(career.get("board_only", false))
+
+func is_ceo() -> bool:
+	return is_board() and bool(career.get("ceo", false))
+
+func board_title() -> String:
+	return "الرئيس التنفيذي" if is_ceo() else ("مالك النادي" if is_board() else "رئيس النادي")
+
 func is_owner() -> bool:
 	return career.role == "manager" and career.get("owner", "") == my_club().name
 
@@ -710,10 +720,14 @@ func _finish_round(my_score: Array, my_goals: int, minutes: int) -> String:
 		if was_banned:
 			career.suspended = maxi(0, career.suspended - 1)
 	else:
+		var earned := 0
 		if home:
+			earned += Boss.match_income()
 			Boss.money("tickets", Boss.match_income())
 		if res > 0:
+			earned += 1
 			Boss.money("prize", 1)
+		Ads.offer("m", earned, "إيراد الماتش")
 		if int(career.round) % 6 == 4:
 			career.meeting = true
 		if int(career.round) % 10 == 7 and not Boss.expiring().is_empty():

@@ -793,6 +793,14 @@ func animate(delta: float) -> void:
 			_feet[i].rotation.z += flex * 0.6
 			_elbows[i].rotation.z += 0.25 * still
 		_body.position += Vector3(0, -0.018 * still, 0.018 * sway * still)
+	var sprint := clampf((speed - 5.6) / 2.0, 0.0, 1.0)
+	if sprint > 0.0: # سبرنت: ميل لقدام وركب عالية ودراعين أقوى
+		spine.rotation.z -= 0.14 * sprint
+		_head.rotation.z += 0.1 * sprint
+		for i in 2:
+			_arms[i].rotation.z *= 1.0 + 0.28 * sprint
+			_elbows[i].rotation.z += 0.3 * sprint
+			_knees[i].rotation.z *= 1.0 + 0.12 * sprint
 	var quick := 18.0
 	if _kick > 0.0: # مرجحة للخلف، ضربة، ومتابعة
 		_kick -= delta
@@ -826,6 +834,8 @@ func animate(delta: float) -> void:
 			_elbows[i].rotation.z = lerpf(_elbows[i].rotation.z, 1.1, still)
 			_hands[i].rotation.z = 0.5 * still
 		_body.position.y -= 0.09 * still
+		_body.position.y += absf(sin(_t * 2.4)) * 0.045 * still # نطة خفيفة على المشط وهو مستني التسديدة
+		_body.position.z += sin(_t * 1.2) * 0.05 * still
 		spine.rotation.z -= 0.18 * still
 	if cheer > 0.0: # احتفال: كل لاعب له طريقته
 		cheer -= delta

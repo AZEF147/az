@@ -393,7 +393,9 @@ func choose_club(role: String, li: int) -> void:
 			Game.new_career("manager", li, i, "", "")
 			if role == "president": # رئيس النادي: مالكه، وبيدير الفلوس والفريق
 				Game.career.owner = Game.my_club().name
-				Game.career.wallet = 100.0
+				Game.career.board_only = true
+				Game.career.ceo = President.next_ceo
+				Game.career.wallet = 0.0 if President.next_ceo else 100.0
 				Game.career.trust = 100
 				Game.career.meeting = false
 				Game.news("رئيس جديد لنادي %s" % Game.my_club().name)

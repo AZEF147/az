@@ -173,7 +173,7 @@ static func drawer(ui: Node) -> void:
 		items.append(["board", "مكتب الرئيس", func(): President.office(ui)])
 	elif manager:
 		items.append(["tactics", "التكتيكات", ui.squad])
-	items += [["shield", "النادي", func(): City.open(ui)], ["transfer", "انتقالات", ui.market], ["globe", "استكشف الأندية", func(): Career.explore(ui)], ["person", "رئيس النادي" if owner_ else ("المدير الفني" if manager else "مسيرتي"), ui.my_page],
+	items += [["shield", "النادي", func(): City.open(ui)], ["transfer", "انتقالات", ui.market], ["globe", "استكشف الأندية", func(): Career.explore(ui)], ["person", Game.board_title() if owner_ else ("المدير الفني" if manager else "مسيرتي"), ui.my_page],
 		["trophy", "المسابقات", ui.table], ["news", "الصحافة", func(): ui.press(0)], ["globe", "أخبار العالم", func(): Screens.world(ui)], ["news", "قناة الأخبار", func(): Screens.channel(ui)], ["news", "صندوق الوارد", func(): Screens.inbox(ui)], ["calendar", "مباريات الجولة", func(): Screens.fixtures(ui)], ["gift", "المكافآت اليومية", func(): Dash.rewards(ui)], ["globe", "القائمة الرئيسية", ui.main_menu]]
 	for it in items:
 		var b: Button = ui.button("", it[2], v)

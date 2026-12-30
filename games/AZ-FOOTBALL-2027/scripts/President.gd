@@ -4,6 +4,22 @@ extends RefCounted
 
 const TICKETS := [["رخيصة", "الجماهير مبسوطة والإيراد أقل"], ["عادية", "متوازنة"], ["غالية", "إيراد أكتر والجماهير بتزعل"]]
 
+static var next_ceo := false
+
+## مهنتين منفصلين: المالك بفلوسه، والرئيس التنفيذي موظف بيدير
+static func choose(ui, look: Callable) -> void:
+	ui.screen("اختار مهنتك في الإدارة", "التشكيلة والخطة في الحالتين شغلة المدير الفني")
+	var g: GridContainer = ui.grid(2)
+	for o in [[false, "مالك النادي", "النادي ملكك ومعاك 100 مليون من جيبك\nتضخ فلوس وقت ما تحب وتحدد كل حاجة"],
+			[true, "الرئيس التنفيذي", "موظف بمرتب، من غير فلوس خاصة\nتدير الخزنة وتطلب دعم من مجلس الإدارة لما الجماهير تبقى راضية"]]:
+		var v: VBoxContainer = ui.card(g)
+		ui.label(v, o[1], 28, ui.ACCENT)
+		ui.label(v, o[2], 19)
+		ui.primary(ui.button("اختار", func():
+			next_ceo = o[0]
+			look.call(true, func(): ui.choose_league("president")), v))
+	ui.button("رجوع", ui.main_menu)
+
 static func ticket() -> int:
 	return int(Game.career.get("ticket", 1))
 
@@ -27,7 +43,7 @@ const ACTIONS := [
 
 static func office(ui) -> void:
 	var c: Dictionary = Game.career
-	ui.screen("مكتب رئيس النادي", "الخزنة %d مليون • الجماهيرية %d%% • المعنويات %d%%" % [c.budget, c.fans, c.morale], Game.my_club())
+	ui.screen("مكتب " + Game.board_title(), "الخزنة %d مليون • الجماهيرية %d%% • المعنويات %d%%" % [c.budget, c.fans, c.morale], Game.my_club())
 	if ui.last_note:
 		ui.text(ui.last_note, 22, ui.ACCENT)
 		ui.last_note = ""
@@ -42,6 +58,27 @@ static func office(ui) -> void:
 		if i == ticket():
 			ui.primary(b)
 	var key := "%d-%d" % [c.season, int(c.round)]
+	if Game.is_board():
+		var money: VBoxContainer = ui.card(ui.box)
+		if Game.is_ceo():
+			var asked: bool = c.get("asked_funds", -1) == c.season
+			ui.label(money, "دعم من مجلس الإدارة: مرة في الموسم، ولازم الجماهيرية 60%", 19, ui.MUTED)
+			var ask: Button = ui.button("اطلب 15 مليون", func():
+				c.asked_funds = c.season
+				Boss.money("board", 15)
+				ui.last_note = "المجلس وافق على 15 مليون"
+				Game.save()
+				office(ui), money)
+			ask.disabled = asked or int(c.fans) < 60
+		else:
+			ui.label(money, "فلوسك الخاصة: %.1f مليون" % c.get("wallet", 0.0), 19, ui.MUTED)
+			var put: Button = ui.button("ضخ 10 مليون من جيبك في الخزنة", func():
+				c.wallet -= 10
+				Boss.money("board", 10)
+				ui.last_note = "ضخيت 10 مليون في النادي"
+				Game.save()
+				office(ui), money)
+			put.disabled = float(c.get("wallet", 0.0)) < 10
 	var free: bool = c.get("office_at", "") != key
 	ui.text("قرار واحد كل جولة" if free else "أخدت قرارك الجولة دي، استنى الماتش الجاي", 20, ui.GOLD)
 	var g: GridContainer = ui.grid(2)

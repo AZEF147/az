@@ -14,8 +14,8 @@ void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float stripe = smoothstep(0.47, 0.53, abs(fract((world.x + 52.5) / 11.0) - 0.5) * 2.0); // شرايط قص كل 5.5 متر
 	float band = step(0.5, fract((world.z + 34.0) / 13.6));
-	vec3 a = vec3(0.180, 0.385, 0.085);
-	vec3 b = vec3(0.115, 0.285, 0.062);
+	vec3 a = vec3(0.205, 0.455, 0.092);
+	vec3 b = vec3(0.125, 0.330, 0.064);
 	vec3 col = mix(a, b, stripe) * (0.93 + 0.13 * band);
 	col *= 1.07 - 0.16 * smoothstep(15.0, 62.0, length(world.xz * vec2(0.9, 1.25))); // النور متركز في النص
 	float fine = texture(grain, world.xz * 0.23).r;
