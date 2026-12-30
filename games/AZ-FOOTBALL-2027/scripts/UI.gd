@@ -39,6 +39,7 @@ func _sb(bg: Color, border: Color, left := 0) -> StyleBoxFlat:
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
+	Ads.start()
 	theme.default_font = load("res://fonts/ui.tres")
 	theme.default_font_size = 22
 	theme.set_stylebox("normal", "Button", _sb(NAVY, EDGE))
@@ -51,6 +52,7 @@ func _ready() -> void:
 	theme.set_color("font_hover_pressed_color", "Button", INK)
 	if "--shots" in OS.get_cmdline_user_args():
 		add_child(load("res://scripts/Shots.gd").new())
+	Engine.max_fps = 30 # القوايم مش محتاجة ٦٠، وده بيقلل سخونة الموبايل
 	title_screen()
 
 var at_hub := false
@@ -60,14 +62,52 @@ var _ask: CanvasLayer
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		go_back()
+	elif what == NOTIFICATION_APPLICATION_PAUSED: # مكالمة أو خرجت برّه: الماتش يقف لحد ما ترجع
+		Game.save_settings()
+		if _live() and not is_instance_valid(_ask):
+			_pause_ask()
+	elif what == NOTIFICATION_OS_MEMORY_WARNING and Game.lite_level() < 3:
+		# الموبايل مزنوق: نخفف قبل ما النظام يقفل اللعبة
+		Game.settings.lite_level = Game.lite_level() + 1
+		Game.save_settings()
+		Game.apply_quality()
+
+var _back_at := -10000
+
+func _live() -> bool:
+	return is_instance_valid(match_node) and not match_node.done
+
+func _pause_ask() -> void:
+	ask("الماتش متوقف", "كمّل اللعب", "خلّص الماتش بالمحاكاة", func(): match_node._skip())
+
+func _toast(t: String) -> void:
+	var c := CanvasLayer.new()
+	c.layer = 60
+	add_child(c)
+	var l := Label.new()
+	l.theme = theme
+	l.text = t
+	l.add_theme_font_size_override("font_size", 26)
+	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	l.offset_top = 150
+	get_tree().create_timer(1.5).timeout.connect(c.queue_free)
 
 func go_back() -> void:
 	if is_instance_valid(_ask):
 		_close_ask()
 		return
 	if layer == null or not is_instance_valid(layer): # جوه الماتش
-		if is_instance_valid(match_node) and not match_node.done:
-			ask("الماتش شغال", "كمّل اللعب", "خلّص الماتش بالمحاكاة", func(): match_node._skip())
+		if _live():
+			var now := Time.get_ticks_msec()
+			if now - _back_at > 1500: # إصبعك على العصاية بيسحب من جنب الشاشة: أول سحبة تنبيه بس
+				_back_at = now
+				_toast("اسحب تاني عشان توقف الماتش")
+			else:
+				_pause_ask()
 		return
 	var backs := layer.find_children("*", "Button", true, false).filter(func(b): return "رجوع" in b.text and b.is_visible_in_tree() and not b.disabled)
 	if not backs.is_empty():
@@ -1388,9 +1428,31 @@ func phone() -> void:
 
 func sponsors_screen() -> void:
 	screen("الرعاة", "جماهيريتك %d" % Game.career.fans, Game.my_club())
+	var offer: Dictionary = Game.career.get("sponsor_offer", {})
+	if not offer.is_empty():
+		var o := card(box)
+		var mark := Logo.make(offer.name, 54)
+		mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		o.add_child(mark)
+		label(o, "عرض جديد من %s: %d ألف مقدم • %d للمباراة • %d للهدف" % [offer.name, offer.sign, offer.app, offer.goal], 20, ACCENT)
+		var h := HBoxContainer.new()
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		o.add_child(h)
+		button("أقبل", func():
+			Plus.answer_offer(true)
+			sponsors_screen(), h)
+		button("أرفض", func():
+			Plus.answer_offer(false)
+			sponsors_screen(), h)
+	var cur: Dictionary = Game.career.sponsor
+	if not cur.is_empty():
+		label(box, "راعيك: %s • مكافأة التألق %d ألف (تقييم 8 أو هدفين)" % [cur.name, int(cur.app) * 3], 18, CYAN)
 	var g := grid(3)
 	for sp in Plus.SPONSORS:
 		var v := card(g)
+		var sm := Logo.make(sp.name, 54)
+		sm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(sm)
 		label(v, sp.name, 26, ACCENT)
 		label(v, "%d ألف للمباراة • %d ألف للهدف" % [sp.app, sp.goal], 18)
 		label(v, "يحتاج جماهيرية %d" % sp.fans, 17, MUTED)

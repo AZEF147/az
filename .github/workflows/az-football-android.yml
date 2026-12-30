@@ -48,7 +48,12 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
-          mkdir -p build
+          mkdir -p build android/build
+          unzip -q ~/.local/share/godot/export_templates/${V}.stable/android_source.zip -d android/build
+          echo "${V}.stable" > android/.build_version
+          touch android/build/.gdignore
+          chmod +x android/build/gradlew
+          python3 android_plugin/patch.py android/build
           $RUNNER_TEMP/godot --headless --import || true
           $RUNNER_TEMP/godot --headless --export-debug Android build/az-football-2027.apk
           test -s build/az-football-2027.apk
@@ -59,4 +64,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 28"
+        run: gh release create az-football-${{ github.run_number }} build/az-football-2027.apk --target ${{ github.sha }} --prerelease --title "AZ FOOTBALL 2027 (${{ github.run_number }})" --notes "Az future studio - stage 29"

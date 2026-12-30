@@ -28,76 +28,185 @@ static func _cyl(top: float, bottom: float, h: float) -> CylinderMesh:
 	c.height = h
 	return c
 
-## الكاس: تصميمنا (كرة ذهبية، حذاء، أو كأس)
+static func _box(parent: Node3D, size_: Vector3, m: Material, pos: Vector3) -> MeshInstance3D:
+	var b := BoxMesh.new()
+	b.size = size_
+	return _mesh(parent, b, m, pos)
+
+static func _ball(parent: Node3D, r: float, m: Material, pos: Vector3) -> MeshInstance3D:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	return _mesh(parent, s, m, pos)
+
+static func _ring(parent: Node3D, inner: float, outer: float, m: Material, pos: Vector3, upright := false) -> MeshInstance3D:
+	var t := TorusMesh.new()
+	t.inner_radius = inner
+	t.outer_radius = outer
+	var mi := _mesh(parent, t, m, pos)
+	if upright:
+		mi.rotation.x = PI / 2.0
+	return mi
+
+## كل جايزة ليها شكل على اسمها (تصميمنا إحنا، مش نسخ من الكاسات الرسمية)
 static func _trophy(kind: String) -> Node3D:
 	var n := Node3D.new()
 	var gold := _mat(Color("#f2bd3a"), 0.85, 0.12)
-	_mesh(n, _cyl(0.1, 0.13, 0.08), _mat(Color("#1a1430")), Vector3(0, 0.04, 0))
-	if kind == "boot":
-		var sole := BoxMesh.new()
-		sole.size = Vector3(0.3, 0.07, 0.12)
-		_mesh(n, sole, gold, Vector3(0.02, 0.2, 0))
-		var heel := BoxMesh.new()
-		heel.size = Vector3(0.13, 0.15, 0.12)
-		_mesh(n, heel, gold, Vector3(-0.07, 0.3, 0))
-		_mesh(n, _cyl(0.025, 0.04, 0.1), gold, Vector3(0, 0.12, 0))
-	elif kind in ["ball", "afball", "fifa", "uefa", "young"]:
-		_mesh(n, _cyl(0.04, 0.09, 0.18), gold, Vector3(0, 0.17, 0))
-		var s := SphereMesh.new()
-		s.radius = 0.14
-		s.height = 0.28
-		_mesh(n, s, gold, Vector3(0, 0.39, 0))
-	else:
-		_mesh(n, _cyl(0.03, 0.08, 0.2), gold, Vector3(0, 0.18, 0))
-		_mesh(n, _cyl(0.16, 0.05, 0.22), gold, Vector3(0, 0.39, 0))
+	var silver := _mat(Color("#dfe6f0"), 0.9, 0.1)
+	var dark := _mat(Color("#1a1430"))
+	var green := _mat(Color("#1f8a5b"), 0.4, 0.1)
+	_mesh(n, _cyl(0.11, 0.14, 0.08), dark, Vector3(0, 0.04, 0))
+	_ring(n, 0.1, 0.125, gold, Vector3(0, 0.08, 0))
+	match kind:
+		"boot": # الحذاء الذهبي بمسامير
+			_box(n, Vector3(0.3, 0.07, 0.12), gold, Vector3(0.02, 0.22, 0))
+			_box(n, Vector3(0.13, 0.15, 0.12), gold, Vector3(-0.07, 0.32, 0))
+			_ball(n, 0.065, gold, Vector3(0.16, 0.235, 0))
+			for x in [-0.1, -0.03, 0.06, 0.13]:
+				_mesh(n, _cyl(0.014, 0.008, 0.04), silver, Vector3(x, 0.17, 0))
+			_mesh(n, _cyl(0.025, 0.045, 0.08), gold, Vector3(0, 0.12, 0))
+		"ball": # كرة ذهبية على قاعدة صخر
+			_mesh(n, _cyl(0.06, 0.1, 0.16), _mat(Color("#8a6a2a"), 0.6), Vector3(0, 0.16, 0))
+			_ball(n, 0.15, gold, Vector3(0, 0.38, 0))
+			for i in 6:
+				var a := i * TAU / 6.0
+				_ball(n, 0.028, _mat(Color("#a9781a"), 0.8), Vector3(cos(a) * 0.128, 0.38 + (0.04 if i % 2 == 0 else -0.04), sin(a) * 0.128))
+		"afball": # الأفريقية: عمود رفيع بحلقات خضرا وكرة
+			_mesh(n, _cyl(0.025, 0.06, 0.32), gold, Vector3(0, 0.24, 0))
+			for y in [0.18, 0.27, 0.36]:
+				_ring(n, 0.035, 0.06, green, Vector3(0, y, 0))
+			_ball(n, 0.11, gold, Vector3(0, 0.5, 0))
+			_ring(n, 0.11, 0.128, green, Vector3(0, 0.5, 0), true)
+		"fifa": # الأفضل في العالم: ذراعين شايلين الكورة الأرضية
+			for side in [-1.0, 1.0]:
+				for i in 4:
+					var seg := _mesh(n, _cyl(0.018, 0.024, 0.12), gold, Vector3(side * (0.05 + [0.0, 0.05, 0.07, 0.045][i]), 0.14 + i * 0.1, 0))
+					seg.rotation.z = -side * [0.6, 0.35, -0.15, -0.55][i]
+			_ball(n, 0.1, _mat(Color("#2b6fd6"), 0.5, 0.15), Vector3(0, 0.5, 0))
+			_ring(n, 0.103, 0.115, gold, Vector3(0, 0.5, 0))
+			_ring(n, 0.103, 0.115, gold, Vector3(0, 0.5, 0), true)
+		"uefa", "league": # كاس كبير بودنين، والدوري عليه شرايط
+			var cup := silver if kind == "uefa" else gold
+			_mesh(n, _cyl(0.035, 0.085, 0.18), cup, Vector3(0, 0.17, 0))
+			_mesh(n, _cyl(0.17, 0.07, 0.3), cup, Vector3(0, 0.41, 0))
+			_ring(n, 0.155, 0.18, gold, Vector3(0, 0.56, 0))
+			for side in [-1.0, 1.0]:
+				_ring(n, 0.07, 0.092, cup, Vector3(side * 0.17, 0.45, 0), true)
+				if kind == "league":
+					var ribbon := _box(n, Vector3(0.028, 0.34, 0.012), _mat(Color("#d81e45") if side < 0 else Color("#1f8a5b"), 0.0, 0.2), Vector3(side * 0.22, 0.29, 0.04))
+					ribbon.rotation.z = side * 0.12
+			if kind == "league":
+				_ball(n, 0.055, silver, Vector3(0, 0.63, 0))
+		"young": # نجمة الموهبة
+			_mesh(n, _cyl(0.025, 0.06, 0.16), silver, Vector3(0, 0.16, 0))
+			for i in 5:
+				var a := i * TAU / 5.0
+				var ray := _mesh(n, _cyl(0.0, 0.055, 0.16), gold, Vector3(sin(a) * 0.09, 0.4 + cos(a) * 0.09, 0))
+				ray.rotation.z = -a
+			_ball(n, 0.065, gold, Vector3(0, 0.4, 0))
+		"glove": # القفاز الذهبي
+			_mesh(n, _cyl(0.055, 0.06, 0.1), dark, Vector3(0, 0.14, 0))
+			_box(n, Vector3(0.19, 0.17, 0.09), gold, Vector3(0, 0.27, 0))
+			for i in 4:
+				var x := -0.072 + i * 0.048
+				var h: float = [0.13, 0.16, 0.155, 0.12][i]
+				_mesh(n, _cyl(0.021, 0.023, h), gold, Vector3(x, 0.35 + h / 2.0, 0))
+				_ball(n, 0.021, gold, Vector3(x, 0.35 + h, 0))
+			var thumb := _mesh(n, _cyl(0.024, 0.028, 0.13), gold, Vector3(0.12, 0.32, 0))
+			thumb.rotation.z = -0.8
+		"coach": # المدرب: لوحة خطة فضية بإطار دهب
+			_mesh(n, _cyl(0.025, 0.05, 0.14), gold, Vector3(0, 0.15, 0))
+			_box(n, Vector3(0.36, 0.26, 0.03), gold, Vector3(0, 0.35, 0))
+			_box(n, Vector3(0.32, 0.22, 0.012), _mat(Color("#14603f")), Vector3(0, 0.35, 0.02))
+			_ring(n, 0.035, 0.042, silver, Vector3(0, 0.35, 0.03), true)
+			_box(n, Vector3(0.006, 0.22, 0.006), silver, Vector3(0, 0.35, 0.03))
+		_: # أحسن لاعب في الدوري: كريستالة على دهب
+			var glass := _mat(Color(0.65, 0.85, 1.0, 0.75), 0.6, 0.35)
+			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			var prism := PrismMesh.new()
+			prism.size = Vector3(0.24, 0.4, 0.09)
+			_mesh(n, prism, glass, Vector3(0, 0.34, 0))
+			_box(n, Vector3(0.2, 0.06, 0.12), gold, Vector3(0, 0.12, 0))
 	return n
 
-## المسرح (بيتبني جوه Scene3D)
+## المسرح (بيتبني جوه Scene3D): مسرح كبير، منصة تلات درجات، أعمدة، وحيطة الرعاة
 static func stage(sc) -> void:
 	var root: Node3D = sc.root
-	sc.box(Vector3(12, 0.1, 6), Vector3(0, -0.05, 0.4), Color("#141a2e"))
-	sc.box(Vector3(12, 0.04, 0.08), Vector3(0, 0.02, 1.9), Color("#f2bd3a"))
-	sc.box(Vector3(12, 5, 0.1), Vector3(0, 2.4, -1.7), Color("#0c1024"))
-	for i in 22: # ستارة حمرا على الجنبين
-		var x := 2.6 + i * 0.16
-		for s in [-1.0, 1.0]:
-			_mesh(root, _cyl(0.11, 0.11, 4.6), _mat(Color("#7a0f22") if i % 2 == 0 else Color("#5c0a19")), Vector3(s * x, 2.3, -1.45 + (i % 2) * 0.06))
-	sc.label3("AZ FOOTBALL 2027", Vector3(0, 2.28, -1.62), 0.0036, Color("#f2bd3a"))
-	sc.label3("Az future studio", Vector3(0, 2.01, -1.62), 0.0022, Color("#35d07f"))
-	for i in 17: # لمبات حوالين الشاشة
-		var b := SphereMesh.new()
-		b.radius = 0.028
-		b.height = 0.056
-		for y in [1.84, 2.48]:
-			_mesh(root, b, _mat(Color("#ffe29a"), 0.0, 2.0), Vector3(-1.6 + i * 0.2, y, -1.6))
+	var gold := _mat(Color("#d9a62e"), 0.8, 0.15)
+	var marble := _mat(Color("#e9e4da"), 0.15)
+	_box(root, Vector3(16, 0.1, 7), _mat(Color("#10152a"), 0.4), Vector3(0, -0.05, 0.4))
+	_box(root, Vector3(16, 0.04, 0.07), gold, Vector3(0, 0.02, 2.1))
+	_box(root, Vector3(1.0, 0.012, 2.6), _mat(Color("#8e1027")), Vector3(0, 0.006, 1.35)) # سجادة حمرا
+	_box(root, Vector3(16, 7, 0.1), _mat(Color("#0b1022")), Vector3(0, 3.4, -1.75))
+	# المنصة: الأول في النص وأعلى
+	for p in [[0.0, 0.5, "1"], [-0.95, 0.32, "2"], [0.95, 0.2, "3"]]:
+		_box(root, Vector3(0.9, p[1], 0.85), marble, Vector3(p[0], p[1] / 2.0, -0.05))
+		_box(root, Vector3(0.94, 0.035, 0.89), gold, Vector3(p[0], p[1], -0.05))
+		_box(root, Vector3(0.94, 0.03, 0.89), gold, Vector3(p[0], 0.015, -0.05))
+		sc.label3(p[2], Vector3(p[0], p[1] / 2.0, 0.385), 0.0035, Color("#9a6f10"))
+	# أعمدة كلاسيك بتيجان
+	for s in [-1.0, 1.0]:
+		for x in [2.15, 3.35]:
+			var at := Vector3(s * x, 0, -1.45)
+			_box(root, Vector3(0.46, 0.18, 0.46), gold, at + Vector3(0, 0.09, 0))
+			_mesh(root, _cyl(0.15, 0.17, 3.0), marble, at + Vector3(0, 1.68, 0))
+			for i in 8:
+				var a := i * TAU / 8.0
+				_mesh(root, _cyl(0.016, 0.018, 2.9), _mat(Color("#cfc8ba")), at + Vector3(cos(a) * 0.155, 1.68, sin(a) * 0.155))
+			_box(root, Vector3(0.48, 0.16, 0.48), gold, at + Vector3(0, 3.26, 0))
+		for i in 12: # ستارة على الأطراف
+			_mesh(root, _cyl(0.12, 0.12, 5.0), _mat(Color("#7a0f22") if i % 2 == 0 else Color("#560916")), Vector3(s * (3.85 + i * 0.17), 2.5, -1.4))
+	# شاشة الحفل: لوجو اللعبة والشركة
+	_box(root, Vector3(3.6, 1.2, 0.05), gold, Vector3(0, 2.62, -1.68))
+	_box(root, Vector3(3.5, 1.1, 0.06), _mat(Color("#0d1a3d"), 0.0, 0.3), Vector3(0, 2.62, -1.67))
+	var logo := Sprite3D.new()
+	logo.texture = load("res://art/logo.png")
+	logo.pixel_size = 0.9 / logo.texture.get_height()
+	logo.position = Vector3(0, 2.68, -1.62)
+	root.add_child(logo)
+	sc.label3("Az future studio", Vector3(0, 2.14, -1.6), 0.0024, Color("#35d07f"))
+	for i in 25:
+		for y in [2.0, 3.25]:
+			_ball(root, 0.025, _mat(Color("#ffe29a"), 0.0, 2.0), Vector3(-1.8 + i * 0.15, y, -1.62))
+	# رعاة النادي على الجنبين
+	var sponsors: Array = Sponsors.for_club(Game.my_club().name) if Game.career.has("role") else []
+	if sponsors.is_empty():
+		sponsors = ["NOVIRA", "FALAKO Energy", "QIMMA Sport"]
+	for i in 6:
+		var side := -1.0 if i < 3 else 1.0
+		Logo.board3(root, sponsors[i % sponsors.size()], Vector3(side * 2.75, 1.75 - (i % 3) * 0.42, -1.25), 0.95)
 	for s in [-1.0, 1.0]:
 		var spot := SpotLight3D.new()
-		spot.position = Vector3(s * 1.8, 3.6, 1.6)
+		spot.position = Vector3(s * 2.2, 4.2, 2.2)
 		spot.light_color = Color("#fff0c8")
-		spot.light_energy = 1.5
-		spot.spot_range = 8.0
+		spot.light_energy = 1.4
+		spot.spot_range = 9.0
 		spot.spot_angle = 20.0
 		root.add_child(spot)
-		spot.look_at(Vector3(s * 0.25, 0.7, 0))
+		spot.look_at(Vector3(s * 0.25, 1.0, 0))
 		sc.spots.append(spot)
 	# المذيع والمايك
-	sc.speaker = sc.person(Color("#111827"), Color("#0e0f14"), Vector3(1.25, 0, 0.1), Vector3(-0.35, 0, 1), false)
-	sc.box(Vector3(0.45, 1.0, 0.35), Vector3(1.2, 0.5, 0.55), Color("#2a2140"))
-	sc.box(Vector3(0.02, 0.22, 0.02), Vector3(1.15, 1.1, 0.55), Color("#111111"))
-	sc.box(Vector3(0.07, 0.09, 0.07), Vector3(1.15, 1.22, 0.53), Color("#111111"))
-	_mesh(root, _cyl(0.22, 0.26, 0.85), _mat(Color("#1b2140")), Vector3(0.6, 0.43, 0.35))
+	sc.speaker = sc.person(Color("#111827"), Color("#0e0f14"), Vector3(2.05, 0, 0.35), Vector3(-0.4, 0, 1), false)
+	_box(root, Vector3(0.45, 1.0, 0.35), _mat(Color("#2a2140")), Vector3(1.95, 0.5, 0.8))
+	_box(root, Vector3(0.47, 0.04, 0.37), gold, Vector3(1.95, 1.0, 0.8))
+	_box(root, Vector3(0.02, 0.22, 0.02), _mat(Color("#111111")), Vector3(1.9, 1.11, 0.8))
+	_box(root, Vector3(0.07, 0.09, 0.07), _mat(Color("#111111")), Vector3(1.9, 1.24, 0.78))
+	# ترابيزة الكاس
+	_mesh(root, _cyl(0.2, 0.26, 0.85), _mat(Color("#1b2140"), 0.3), Vector3(-2.0, 0.43, 0.6))
+	_ring(root, 0.19, 0.22, gold, Vector3(-2.0, 0.86, 0.6))
 	# الحضور من ضهرهم
 	for row in 2:
-		for i in 11:
-			var x := -3.0 + i * 0.6 + row * 0.3
-			var z := 2.55 + row * 0.55
-			var head := SphereMesh.new()
-			head.radius = 0.12
-			head.height = 0.26
-			_mesh(root, head, _mat(Color("#07090f")), Vector3(x, 0.28 - row * 0.05, z))
+		for i in 13:
+			var x := -3.6 + i * 0.6 + row * 0.3
+			var z := 2.85 + row * 0.55
+			_ball(root, 0.12, _mat(Color("#07090f")), Vector3(x, 0.28 - row * 0.05, z))
 			_mesh(root, _cyl(0.14, 0.25, 0.3), _mat(Color("#05060b")), Vector3(x, 0.06 - row * 0.05, z))
-	sc.cam.position = Vector3(0.0, 1.6, 5.35)
-	sc.cam.look_at(Vector3(0, 0.85, 0))
+	sc.cam.position = Vector3(0.0, 1.9, 6.4)
+	sc.cam.look_at(Vector3(0, 1.05, 0))
+
+## الاسم من غير اللي بين القوسين (زي عدد الأهداف)، علشان يتنطق صح
+static func _clean(n: String) -> String:
+	return n.get_slice(" (", 0).trim_prefix("مدرب ")
 
 static func _club_color(name: String) -> Color:
 	for l in Game.world.leagues:
@@ -161,12 +270,16 @@ static func show(ui, list: Array, step: int, then: Callable) -> void:
 	var names: Array = a.top.map(func(x): return str(x.name))
 	info.text = "المرشحين:  " + "  •  ".join(names)
 	var welcome := "أهلاً بيكم في حفل الجوايز. " if step == 0 else ""
-	Voice.speak("%sالمرشحين لجايزة %s هم: %s" % [welcome, a.title, "، ".join(names.map(func(n): return Voice.arabic(n)))], true)
+	Voice.speak("%sالمرشحين لجايزة %s هم: %s" % [welcome, a.title, "، ".join(names.map(func(n): return Voice.arabic(_clean(n))))], true)
 	var trophy := _trophy(a.kind)
-	trophy.position = Vector3(0.6, 0.86, 0.35)
+	trophy.position = Vector3(-2.0, 0.87, 0.6)
 	sc.root.add_child(trophy)
 	var coach: bool = a.kind == "coach"
-	var winner: Footballer = sc.person(_club_color(w.club), Color("#f2f2f2"), Vector3(-4.2, 0, 0.3), Vector3(1, 0, 0), false,
+	var club_award: bool = a.kind == "league"
+	if not coach and not club_award: # التاني والتالت واقفين على درجاتهم
+		for i in range(1, a.top.size()):
+			sc.person(_club_color(a.top[i].club), Color("#f2f2f2"), Vector3(-0.95, 0.335, -0.05) if i == 1 else Vector3(0.95, 0.215, -0.05), Vector3(0, 0, 1), false)
+	var winner: Footballer = sc.person(_club_color(w.club), Color("#f2f2f2"), Vector3(-4.0, 0, 0.6), Vector3(1, 0, 0), false,
 		Game.settings.look if w.get("me", false) else {}, coach)
 	winner.data["name"] = w.name
 	sc.people.erase(winner)
@@ -180,17 +293,17 @@ static func show(ui, list: Array, step: int, then: Callable) -> void:
 		Voice.speak("والفايز هو", true))
 	tw.tween_interval(2.6)
 	tw.tween_callback(func():
-		info.text = "★  %s  ★\n%s%s" % [w.name, w.club, "  •  مبروك! الجايزة بتاعتك" if w.get("me", false) else ""]
+		info.text = "★  %s  ★    %s%s" % [w.name, w.club, "  •  مبروك! الجايزة بتاعتك" if w.get("me", false) else ""]
 		info.add_theme_color_override("font_color", ui.ACCENT)
-		Voice.speak("%s! مبروك" % Voice.arabic(w.name), true)
+		Voice.speak("%s! مبروك" % Voice.arabic(_clean(w.name)), true)
 		_applause(sc)
 		_confetti(sc.root)
 		winner.facing = Vector3(1, 0, 0)
-		sc.walk_to = Vector3(0.05, 0, 0.3))
-	tw.tween_interval(3.0)
+		sc.walk_to = Vector3(0.0, 0.52, -0.05))
+	tw.tween_interval(3.4)
 	tw.tween_callback(func():
 		winner.facing = Vector3(0, 0, 1)
 		winner.hold_up = 60.0
 		var lift := trophy.create_tween()
-		lift.tween_property(trophy, "position", winner.position + Vector3(0, 1.98 * winner.scale.y, 0.05), 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		lift.tween_property(trophy, "position", Vector3(0.0, 0.52 + 1.98 * winner.scale.y, 0.05), 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		next.disabled = false)

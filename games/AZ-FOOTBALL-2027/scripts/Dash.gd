@@ -112,6 +112,7 @@ static func home(ui: Node) -> void:
 	if ui.last_note:
 		ui.text(ui.last_note, 18, GOLD)
 		ui.last_note = ""
+	Ads.button(ui, ui.box, ui.hub)
 	# صف الاختصارات وشريط الأخبار
 	var top := row(ui.box, 8)
 	var quick := [["الأهداف", ui.goals_screen], ["تدريب", ui.team_training], ["طلباتي", ui.requests]] if manager else [["الأهداف", ui.goals_screen], ["نشاط", ui.activities], ["موبايلي", ui.phone]]
@@ -166,7 +167,6 @@ static func home(ui: Node) -> void:
 	for p in pool.slice(0, 2):
 		var r := row(tr)
 		line(r, "%d م" % Game.price(p), 14, MINT, HORIZONTAL_ALIGNMENT_LEFT)
-		line(r, str(p.club), 14, MUTED)
 		line(r, str(p.name), 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
 	var fac := tap_card(ui, low, "مرافق النادي", func(): City.open(ui), Vector2(0, 108))
 	var fr := row(fac, 14)
@@ -182,6 +182,7 @@ static func home(ui: Node) -> void:
 	fr.add_child(fv)
 	line(fv, "المستوى العام", 15, MUTED)
 	line(fv, "%d / 25" % sum, 22, GOLD)
+	ClubStory.card(ui, low)
 	for card in low.get_children():
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_side(ui, right)
@@ -333,6 +334,7 @@ static func claim() -> String:
 		Game.me().money += PRIZES_P[day]
 		c.energy = mini(100, int(c.energy) + 10)
 		out = "+%d ألف و +10 طاقة" % PRIZES_P[day]
+	Ads.offer("m" if c.role == "manager" else "p", PRIZES_M[day] if c.role == "manager" else PRIZES_P[day], "مكافأة النهارده")
 	Game.settings.reward_next = day + 1
 	Game.settings.reward_last = today()
 	Game.save_settings()
@@ -344,6 +346,7 @@ static func rewards(ui: Node) -> void:
 	if ui.last_note:
 		ui.text(ui.last_note, 24, GOLD)
 		ui.last_note = ""
+	Ads.button(ui, ui.box, func(): rewards(ui))
 	var manager: bool = Game.career.role == "manager"
 	var day := reward_day()
 	var done := day if reward_ready() else (day if day > 0 else 7)

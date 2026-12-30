@@ -772,7 +772,9 @@ func _player_after(res: int, goals: int, minutes: int) -> String:
 	m.xp += int((r - 4.0) * 13.0 * clampf(minutes / 90.0, 0.3, 1.0) * [0.7, 1.0, 1.35][career.plan] * (1.2 if "trainer" in career.items else 1.0)) * (2 if m.age < 21 else 1)
 	if "chef" in career.items:
 		career.morale = mini(100, career.morale + 1)
+	var before := int(m.money)
 	Plus.after_match(goals, minutes, r)
+	Ads.offer("p", int(m.money) - before, "مكافأة الرعاة")
 	return "تقييمك في المباراة: %.1f" % r
 
 # ---------- الهدافون والإيقاف ----------

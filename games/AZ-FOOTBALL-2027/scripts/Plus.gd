@@ -158,6 +158,8 @@ static func after_match(goals: int, minutes: int, rating: float) -> void:
 	c.stats.rsum += rating
 	if not c.sponsor.is_empty():
 		m.money += c.sponsor.app + c.sponsor.goal * goals
+	if rating >= 8.0 or goals >= 2:
+		sponsor_reward(c, m)
 	for n in [1, 10, 25, 50, 100, 200]:
 		if goals > 0 and m.goals >= n and m.goals - goals < n:
 			Game.award("الهدف رقم %d في المسيرة" % n, n, 3)
@@ -167,6 +169,36 @@ static func after_match(goals: int, minutes: int, rating: float) -> void:
 	if not c.captain and c.trust >= 85 and m.apps >= 30:
 		c.captain = true
 		Game.award("شارة الكابتن", 50, 10)
+
+## رعاة كبار مبيعرضوش غير على اللي بيتألق: عرضهم بيوصل بعد ماتش مميز
+const ELITE := [{"name": "Aurum Sport", "fans": 0, "app": 25, "goal": 60, "sign": 120},
+	{"name": "Pulse Cola", "fans": 0, "app": 55, "goal": 90, "sign": 250},
+	{"name": "Titan Motors", "fans": 0, "app": 100, "goal": 150, "sign": 500}]
+
+static func sponsor_reward(c: Dictionary, m: Dictionary) -> void:
+	if not c.sponsor.is_empty():
+		var bonus := int(c.sponsor.app) * 3
+		m.money += bonus
+		Game.news("مكافأة تألق من %s: %d ألف" % [c.sponsor.name, bonus])
+	if not c.get("sponsor_offer", {}).is_empty():
+		return
+	for sp in ELITE:
+		if int(sp.app) > int(c.sponsor.get("app", 0)):
+			c["sponsor_offer"] = sp.duplicate()
+			Game.news("عرض رعاية جديد من %s بعد أدائك المميز" % sp.name)
+			return
+
+static func answer_offer(accept: bool) -> void:
+	var c: Dictionary = Game.career
+	var sp: Dictionary = c.get("sponsor_offer", {})
+	if sp.is_empty():
+		return
+	if accept:
+		c.sponsor = sp
+		Game.me().money += int(sp.sign)
+		Game.news("وقّعت مع %s وأخدت %d ألف مقدم" % [sp.name, int(sp.sign)])
+	c["sponsor_offer"] = {}
+	Game.save()
 
 # ---------- سوق الانتقالات ----------
 const FIRST := ["Karim", "Mateo", "Luka", "Youssef", "Andre", "Marco", "Ivan", "Diego", "Sami", "Jonas", "Pedro", "Malik", "Nikola", "Emre", "Kofi", "Rafa", "Tarek", "Bruno", "Milan", "Arda"]

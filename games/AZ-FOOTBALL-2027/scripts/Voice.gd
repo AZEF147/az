@@ -14,7 +14,19 @@ const KNOWN := {"mohamed": "محمد", "mohammed": "محمد", "muhammad": "مح
 	"mbappé": "مبابي", "mbappe": "مبابي", "haaland": "هالاند", "neymar": "نيمار", "vinícius": "فينيسيوس",
 	"bellingham": "بيلينجهام", "kane": "كين", "saka": "ساكا", "bruyne": "دي بروين", "lewandowski": "ليفاندوفسكي",
 	"yamal": "يامال", "pedri": "بيدري", "rodri": "رودري", "rice": "رايس", "saliba": "ساليبا", "gabriel": "جابرييل",
-	"martin": "مارتن", "david": "دافيد", "kevin": "كيفين", "bruno": "برونو", "junior": "جونيور", "júnior": "جونيور"}
+	"martin": "مارتن", "lamine": "لامين", "kylian": "كيليان", "erling": "إيرلينج", "harry": "هاري",
+	"jude": "جود", "florian": "فلوريان", "wirtz": "فيرتز", "musiala": "موسيالا", "jamal": "جمال", "michael": "مايكل",
+	"olise": "أوليسيه", "ousmane": "عثمان", "dembélé": "ديمبيلي", "dembele": "ديمبيلي", "raphinha": "رافينيا",
+	"federico": "فيديريكو", "valverde": "فالفيردي", "vitinha": "فيتينيا", "declan": "ديكلان", "bukayo": "بوكايو",
+	"cole": "كول", "palmer": "بالمر", "isak": "إيزاك", "alexander": "ألكسندر", "osimhen": "أوسيمين", "victor": "فيكتور",
+	"achraf": "أشرف", "hakimi": "حكيمي", "brahim": "براهيم", "diaz": "دياز", "díaz": "دياز", "riyad": "رياض",
+	"mahrez": "محرز", "sadio": "ساديو", "mané": "ماني", "mane": "ماني", "semenyo": "سيمينيو", "mbeumo": "مبيومو",
+	"bryan": "برايان", "antoine": "أنطوان", "thibaut": "تيبو", "courtois": "كورتوا", "alisson": "أليسون",
+	"donnarumma": "دوناروما", "gianluigi": "جانلويجي", "ederson": "إيدرسون", "pau": "باو", "cubarsí": "كوبارسي",
+	"cubarsi": "كوبارسي", "güler": "جولر", "guler": "جولر", "arda": "أردا", "hugo": "أوجو", "ekitike": "إيكيتيكي",
+	"viktor": "فيكتور", "gyökeres": "جيوكيريس", "gyokeres": "جيوكيريس", "khvicha": "خفيتشا", "kvaratskhelia": "كفاراتسخيليا",
+	"désiré": "ديزيريه", "doué": "دوي", "joão": "جواو", "neves": "نيفيش", "zizo": "زيزو", "emam": "إمام",
+	"ashour": "عاشور", "sherbiny": "الشربيني", "shenawy": "الشناوي", "afsha": "أفشة", "david": "دافيد", "kevin": "كيفين", "bruno": "برونو", "junior": "جونيور", "júnior": "جونيور"}
 const PAIRS := {"sch": "ش", "tch": "تش", "sh": "ش", "ch": "تش", "kh": "خ", "gh": "غ", "th": "ث", "ph": "ف", "ou": "و",
 	"oo": "و", "ee": "ي", "ai": "اي", "ay": "اي", "ei": "اي", "ck": "ك", "qu": "كو", "ll": "ل", "nn": "ن", "ss": "س",
 	"rr": "ر", "tt": "ت", "mm": "م", "ff": "ف", "dd": "د", "pp": "ب", "bb": "ب", "zz": "تز", "cc": "ك"}

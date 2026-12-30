@@ -64,7 +64,9 @@ static func page(ui) -> void:
 		var d := deal(s[0])
 		ui.label(v, s[1], 22, ui.GOLD)
 		if d:
-			ui.label(v, d.name, 34, ui.ACCENT)
+			var head: HBoxContainer = ui.hbox(v)
+			head.add_child(Logo.make(d.name, 72))
+			ui.label(head, d.name, 34, ui.ACCENT)
 			ui.label(v, "عقد لآخر الموسم • دخّل %d مليون للميزانية" % d.value, 18, ui.MUTED)
 		else:
 			var row: HBoxContainer = ui.hbox(v)
@@ -74,4 +76,8 @@ static func page(ui) -> void:
 					page(ui), row)
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b.custom_minimum_size.y = 84
+				var mark := Logo.make(o[0], 54)
+				mark.position = Vector2(12, 15)
+				mark.size = Vector2(54, 54)
+				b.add_child(mark)
 	ui.button("رجوع", ui.my_page)

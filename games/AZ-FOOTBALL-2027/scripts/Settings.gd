@@ -8,7 +8,7 @@ const BUTTONS := [0.85, 1.0, 1.15]
 const PRIVACY := [
 	["بياناتك", "اللعبة مش بتطلب رقمك ولا إيميلك ولا موقعك ولا صورك. مسيرتك بتتحفظ على موبايلك."],
 	["اللعب مع صاحبك", "من غير إنترنت ومن غير سيرفر: الموبايلين بيتوصلوا ببعض على نفس الواي فاي أو الهوتسبوت."],
-	["الإعلانات", "مفيش إعلانات ولا تتبع في النسخة دي."],
+	["الإعلانات", "فيه إعلانات اختيارية من Google AdMob: مبتظهرش غير لو دوست «شاهد إعلان وضاعف». جوجل ممكن تجمع معرّف الإعلانات ومعلومات عن الجهاز عشان تعرضها."],
 	["مسح بياناتك", "امسح التطبيق وكل بياناتك بتتمسح معاه."]]
 const PRIVACY_URL := "https://github.com/AZEF147/az/blob/az-football-stage1/games/AZ-FOOTBALL-2027/PRIVACY.md"
 const GUIDE := [
@@ -99,7 +99,7 @@ static func _choice(ui, parent: Node, title: String, value: String, change: Call
 		page(ui), row)
 
 static func privacy(ui) -> void:
-	ui.screen("سياسة الخصوصية", "AZ FOOTBALL 2027  •  آخر تحديث 27 ديسمبر 2026")
+	ui.screen("سياسة الخصوصية", "AZ FOOTBALL 2027  •  آخر تحديث 29 ديسمبر 2026")
 	ui.button("‹ رجوع", func(): page(ui), ui.box)
 	_parts(ui, PRIVACY)
 	var link: VBoxContainer = ui.card(ui.box)

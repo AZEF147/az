@@ -115,10 +115,11 @@ var pad: Control
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	Engine.max_fps = 30
 	Voice.stop()
 
 func _ready() -> void:
-	Engine.max_fps = 60
+	Engine.max_fps = 30 if Game.lite_level() >= 3 else 60
 	if not cfg.get("auto", false) and not cfg.has("net") and not cfg.get("drill", false):
 		Engine.time_scale = float(Game.settings.get("speed", 1.0))
 	var pick := int(Game.settings.get("weather", -1))
@@ -772,6 +773,10 @@ var _radar_tick := 0
 
 ## متوسط السرعة كل ٤ ثواني: لو أقل من المطلوب ننزل درجة ونحفظها للماتشات الجاية
 func _process(delta: float) -> void:
+	var ui: Node = get_parent()
+	if not done and "layer" in ui and ui.layer != null and is_instance_valid(ui.layer):
+		ui.layer.queue_free()
+		ui.layer = null
 	if done or (cfg.get("auto", false) and not cfg.get("manager", false)) or DisplayServer.get_name() == "headless" or Game.lite_level() >= 3:
 		return
 	_fps_t += delta / maxf(0.01, Engine.time_scale)
