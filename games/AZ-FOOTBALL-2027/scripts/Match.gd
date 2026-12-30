@@ -523,8 +523,8 @@ func _build_world() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.1
-	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.08
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -755,6 +755,7 @@ func _build_teams() -> void:
 			p.hero = true
 			p.lite = true
 			p.build(kit, Colors.shorts_for("" if changed else str(t.name), kit), false, second, pat)
+			p.scale *= Vector3(1.2, 1.14, 1.2) # أعرض وأطول شوية فيبانوا زي مجسم القايمة
 			p.home = spots[i] * Vector3(1.0 if side == 0 else -1.0, 1, 1)
 			var ink := Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE
 			p.shirt_name(p.data.name, ink)
@@ -2215,6 +2216,7 @@ func _build_referee() -> void:
 	referee.hero = true
 	referee.lite = true
 	referee.build(Color("#ff7a00"), Color("#141418"))
+	referee.scale *= Vector3(1.18, 1.12, 1.18)
 	var tag := Label3D.new()
 	tag.text = "الحكم"
 	tag.font = load("res://fonts/bold.tres")
@@ -2460,26 +2462,30 @@ func _camera(delta: float) -> void:
 				zk = 0.85
 	var tx := clampf(focus.x, -45 if not sp.is_empty() else -40, 45 if not sp.is_empty() else 40)
 	var tz := focus.z * zk
-	var offset := Vector3(0, 16.5, 29.5)
+	var offset := Vector3(0, 12.0, 27.0)
+	var aim := Vector3(0, 0, -3.2) # الكاميرا بتبص لفوق شوية فالمدرجات والإعلانات تبان
 	match mode:
 		1: # بعيدة
-			offset = Vector3(0, 31, 49)
+			offset = Vector3(0, 26, 46)
 		2: # قريبة
-			offset = Vector3(0, 10, 20)
+			offset = Vector3(0, 8, 18)
+			aim = Vector3(0, 0, -1.5)
 			tx = focus.x
 			tz = focus.z * 0.92
 		3: # طولية خلف الهجمة
 			var att := dir(human_side())
-			offset = Vector3(-att * 34.0, 17, 0)
+			offset = Vector3(-att * 34.0, 15, 0)
+			aim = Vector3.ZERO
 			tx = clampf(focus.x, -40, 40)
 			tz = focus.z * 0.6
 		4: # تكتيكية من فوق
 			offset = Vector3(0, 58, 22)
+			aim = Vector3.ZERO
 			tx = focus.x * 0.6
 			tz = focus.z * 0.3
 	var want := Vector3(tx, 0, tz) + offset
 	cam.position = cam.position.lerp(want, minf(1.0, delta * 3.5))
-	cam.look_at(cam.position - offset)
+	cam.look_at(cam.position - offset + aim)
 
 # ---------- الواجهة ----------
 func _label(size: int, anchor: int) -> Label:

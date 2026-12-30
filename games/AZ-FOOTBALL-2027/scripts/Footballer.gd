@@ -336,7 +336,9 @@ void fragment() {
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
-	SPECULAR = 0.3;
+	SPECULAR = 0.35;
+	RIM = 0.35; // حرف منور بيفصل اللاعب عن النجيلة
+	RIM_TINT = 0.4;
 }
 """
 static var _kit: Shader
@@ -484,7 +486,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 			_wear("shoes", variant, "shoes.png")
 		_wear("eyes", variant, "eyes.png")
 		_wear("brow", variant, "brow.png", hair, 1.0)
-	var style := clampi(int(look.style), 0, 4) if look else randi() % 5 # الخامس حليق
+	var style := clampi(int(look.style), 0, 4) if look else (randi() % 4 if randf() < 0.93 else 4) # الخامس حليق
 	if style < 4 and hero:
 		_wear("hair%d" % style, variant, "hair%d.png" % style, hair, 1.0)
 	elif style < 4:
