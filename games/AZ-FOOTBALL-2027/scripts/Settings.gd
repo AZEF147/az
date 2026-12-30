@@ -67,7 +67,7 @@ static func page(ui) -> void:
 		Game.settings.vibrate = not Game.settings.vibrate)
 	ui.button("ازاي تلعب وأطوار اللعبة", func(): guide(ui), ui.box)
 	ui.button("سياسة الخصوصية", func(): privacy(ui), ui.box)
-	ui.button("عن اللعبة", func(): about(ui), ui.box)
+	ui.button("حول اللعبة", func(): about(ui), ui.box)
 	ui.button("رجوع", back)
 	ui.button("خروج من اللعبة", func(): ui.ask("تخرج من اللعبة؟", "لأ، كمّل", "اخرج", func():
 		Game.save_settings()
@@ -123,7 +123,7 @@ static func _parts(ui, list: Array) -> void:
 		ui.label(v, part[1], 19)
 
 static func about(ui) -> void:
-	ui.screen("عن اللعبة")
+	ui.screen("حول اللعبة")
 	ui.button("‹ رجوع", func(): page(ui), ui.box)
 	var logo := TextureRect.new()
 	logo.texture = load("res://art/logo.png")
@@ -131,6 +131,15 @@ static func about(ui) -> void:
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.custom_minimum_size = Vector2(0, 230)
 	ui.box.add_child(logo)
+	var story: VBoxContainer = ui.card(ui.box)
+	for text in ["AZ FOOTBALL 2027 لعبة مقدمة من شركة Az future studio، اتعملت لكل واحد بيحب الكورة وبيحلم يعيشها من جوا الملعب ومن برا.",
+			"هنا تقدر تبدأ لاعب أو حارس من أول تمرينة وتطلع سلمة سلمة، أو تقف على الخط مدرب، أو تدير نادي مالك أو رئيس تنفيذي، أو تمسك الصفارة حكم.",
+			"هدفنا في Az future studio نقدم لعبة عربية بشكل حلو وتعليق بلغتنا، وكل تحديث بنضيف فيه جديد من ملاحظاتكم. شكراً إنكم بتلعبوها."]:
+		var t: Label = ui.label(story, text, 21, Color.WHITE)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.text_direction = Control.TEXT_DIRECTION_RTL
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v: VBoxContainer = ui.card(ui.box)
 	for line in ["تصميم وإنتاج", "Az future studio"] + ([OWNER] if OWNER else []) + ["الإصدار %s" % ProjectSettings.get_setting("application/config/version", "3.0"), "© 2026 جميع الحقوق محفوظة"]:
 		var l: Label = ui.label(v, line, 30 if line in ["Az future studio", OWNER] else 19, ui.ACCENT if line in ["Az future studio", OWNER] else ui.MUTED)

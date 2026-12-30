@@ -126,6 +126,10 @@ func _press(k: String) -> void:
 	elif k != "pass": # التمرير بيتنفذ لما ترفع صباعك عشان نعرف سحبت فين
 		tapped[k] = true
 
+## صباعك على التمرير دلوقتي (من غير سحب لمهارة أو عرضية)
+func aiming_pass() -> bool:
+	return "pass" in touches.values() and absf(pass_swipe.y) <= SWIPE
+
 func charge() -> float:
 	return clampf((Time.get_ticks_msec() - shot_start) / 800.0, 0.15, 1.0) if shot_start >= 0 else -1.0
 
@@ -168,12 +172,6 @@ func _hints() -> void:
 	var tag := func(at: Vector2, t: String, lit: bool) -> void:
 		draw_string_outline(font, at + Vector2(-60, 0), t, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, 6, Color(0, 0, 0, 0.6))
 		draw_string(font, at + Vector2(-60, 0), t, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, Color("#ffe14d") if lit else Color(1, 1, 1, 0.85))
-	if all.has("pass") and not defending:
-		var c: Vector2 = all.pass[0]
-		var r: float = all.pass[1]
-		var on := "pass" in held_now
-		tag.call(c + Vector2(0, -r - 8), "▲ مهارة", on and pass_swipe.y < -SWIPE)
-		tag.call(c + Vector2(0, r + 18), "▼ عرضية", on and pass_swipe.y > SWIPE)
 	if all.has("shoot") and "shoot" in held_now and not defending and not keeping:
 		var c: Vector2 = all.shoot[0]
 		var r: float = all.shoot[1]
@@ -232,13 +230,11 @@ func _draw() -> void:
 	for key in buttons():
 		var b: Array = buttons()[key]
 		var col := Color(0.55, 0.58, 0.64)
-		var tint: Color = b[3]
 		var on := held(key)
 		var r: float = b[1] * (0.92 if on else 1.0)
 		var o: Vector2 = b[0]
 		# لون صريح مريح للعين، وينور لما تدوس
 		_ellipse(o, r, Color(0.9, 0.92, 0.95, 0.55) if on else Color(col, 0.34))
-		_ellipse(o, r * 0.74, Color(tint.lightened(0.25) if on else tint, 0.82))
 		draw_arc(o, r - 2.0, 0, TAU, 72, Color(1, 1, 1, 0.95 if on else 0.55), 4.0 if on else 2.5, true)
 		_icon(key, o - Vector2(0, r * 0.2), r * 0.9, Color.WHITE)
 		var at := o + Vector2(-r, r * 0.56)

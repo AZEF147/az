@@ -1306,7 +1306,7 @@ func _aim_guide() -> void:
 		aim_name.outline_size = 12
 		aim_name.modulate = Color("#ffef6a")
 		add_child(aim_name)
-	var on: bool = sp.is_empty() and not done and active != null and owner_p == active and not cfg.get("auto", false) and not cfg.get("drill", false)
+	var on: bool = sp.is_empty() and not done and active != null and owner_p == active and not cfg.get("auto", false) and not cfg.get("drill", false) and pad.aiming_pass() # الخط بيظهر وإنت ماسك التمرير بس
 	var to: Footballer = null
 	if on:
 		to = pass_target(active, stick(pad.direction()), 0.0)
