@@ -140,7 +140,7 @@ func _ready() -> void:
 	_build_hud()
 	_build_audio()
 	if cfg.get("ref", false):
-		pad.off_keys = ["pass", "through", "lob", "shoot", "r2", "switch", "curve"]
+		pad.off_keys = ["pass", "through", "lob", "shoot", "r2", "switch"]
 		line_up.visible = false
 		ref_panel = RefPanel.new()
 		hud.add_child(ref_panel)
@@ -162,7 +162,7 @@ func _ready() -> void:
 				players.erase(p)
 				p.queue_free()
 		drill_left = 5
-		pad.off_keys = ["pass", "through", "lob", "switch", "curve"]
+		pad.off_keys = ["pass", "through", "lob", "switch"]
 		clock = 0.0
 		_drill_reset()
 	else:
@@ -826,6 +826,32 @@ func kickoff(side: int) -> void:
 	ball.position = Vector3(0, 0.16, 0)
 	bvel = Vector3.ZERO
 	pause_t = 1.2
+	_kick_mate = null
+	if not cfg.get("drill", false):
+		# سنترة حقيقية: زميل جنب الكرة، والخصم برا الدايرة لحد ما تتلعب
+		var mate: Footballer = team(side)[-2]
+		mate.position = Vector3(-1.4 * dir(side), 0, 4.0)
+		mate.facing = (taker.position - mate.position).normalized()
+		for p in players:
+			if p.side != side and p.position.length() < 9.4:
+				p.position = Vector3(-9.6 * dir(p.side), 0, p.position.z * 1.6 + signf(p.position.z + 0.1) * 2.0)
+		_kick_mate = mate
+		_kick_t = 0.0
+
+var _kick_mate: Footballer = null
+var _kick_t := 0.0
+
+## لحد ما الكرة تتلعب من النص: محدش بيتحرك، واللي عليه السنترة يمرر
+func _kick_wait(delta: float) -> void:
+	_kick_t += delta
+	var taker := owner_p
+	var mine: bool = not cfg.get("auto", false) and taker != null and taker.side == human_side()
+	var go: bool = pad.take("pass") if mine else false
+	if go or _kick_t > (3.5 if mine else 0.7):
+		if taker:
+			do_pass(taker, _kick_mate.position - taker.position, _kick_mate)
+		_kick_mate = null
+		_sfx("whistle")
 
 # ---------- الحلقة ----------
 var _fps_t := -6.0 # أول ثواني التحميل مش بتتحسب
@@ -868,6 +894,7 @@ func _physics_process(delta: float) -> void:
 		_step(delta)
 
 func _step(delta: float) -> void:
+	_aim_line()
 	if halted or cfg.get("net", "") == "guest":
 		return
 	var cinematic := intro_t > 0.0 or celeb_t > 0.0 or replay.size() > 0 or done
@@ -919,6 +946,14 @@ func _step(delta: float) -> void:
 			lbl_msg.text = ""
 		for p in players:
 			p.animate(delta)
+		return
+	if _kick_mate:
+		_kick_wait(delta)
+		for p in players:
+			p.vel = Vector3.ZERO
+			p.animate(delta)
+		if _kick_mate and owner_p and owner_p.side == human_side() and _kick_t < delta * 1.5:
+			_flash("دوس تمرير للسنترة", Color("#2979ff"), "info", 2.6)
 		return
 	_referee_step(delta)
 	if not sp.is_empty():
@@ -1087,10 +1122,13 @@ func _human(p: Footballer, pd) -> Vector3:
 		_slide(p)
 	if power >= 0.0 and owner_p == p:
 		var back := v.x * dir(p.side) < -0.6
-		if (pd.held("r2") or pd.curve_shot):
-			shoot(p, power * 0.8, v.z, true, back)
+		var kind: String = pd.shot_kind if "shot_kind" in pd else "normal"
+		if back:
+			kind = "chip"
+		if kind == "curve":
+			shoot(p, power * 0.85, v.z, true, false, kind, pd.curve_side)
 		else:
-			shoot(p, power, v.z, false, back)
+			shoot(p, power, v.z, false, kind == "chip", kind)
 	# في السهل: العصاية للآخر = جري من غير زرار
 	return v * speed_of(p, pd.held("sprint") or (level() == 0 and d.length() > 0.96))
 
@@ -1362,29 +1400,27 @@ func _cross(p: Footballer, aim: Vector3) -> void:
 	passes += 1
 
 ## aim_z: يمين/شمال. القوة: واطية/عالية. lift: العصاية لورا ترفعها
-func shoot(p: Footballer, power: float, aim_z: float, finesse := false, lift := false) -> void:
+func shoot(p: Footballer, power: float, aim_z: float, finesse := false, lift := false, kind := "normal", side := 0.0) -> void:
 	shots += 1
 	shot_n[p.side] += 1
 	if cfg.get("drill", false):
 		drill_t = 3.0
 	say(line(["تسديدة مقوسة من %s! شوفوا الرسم!", "%s يلفها بوش رجله!"] if finesse else ["%s يسدد!", "%s يطلق القذيفة!", "%s يجرب حظه من بعيد!", "يا ساتر! تصويبة من %s!"]) % p.data.name)
+	if kind == "chip":
+		say("%s يلعبها ساقطة فوق الحارس!" % p.data.name)
+	elif kind == "low":
+		say("%s يسددها أرضية زاحفة!" % p.data.name)
+	elif ball.position.y > 0.9:
+		say("%s على الطاير!" % p.data.name, true)
+	elif power > 0.92:
+		say("صاروخ من %s!" % p.data.name)
 	receiver = null
 	var goal := Vector3(HL * dir(p.side), 0, clampf(aim_z * 1.2, -1, 1) * 2.9)
 	var err := (108.0 - attr(p, "shoot")) * 0.13 * (0.45 + power) * (0.55 if finesse else 1.0)
 	if not foe(p) and level() == 0:
 		err *= 0.6
 	goal.z += randf_range(-err, err)
-	var dv := goal - ball.position
-	dv.y = 0
-	var pace := 19.0 + power * 14.0
-	var height := lerpf(0.2, 2.05, clampf((power - 0.25) / 0.6, 0.0, 1.0)) + maxf(0.0, power - 0.92) * 11.0
-	if lift:
-		height = 2.2
-		pace *= 0.72
-	height += randf_range(-0.6, 1.0) * err * 0.12
-	var fly := maxf(0.15, dv.length() / pace)
-	var v := dv.normalized() * pace
-	v.y = (maxf(0.16, height) - ball.position.y + 4.9 * fly * fly) / fly
+	var v := _shot_velocity(goal, power, lift, kind, attr(p, "shoot"), randf_range(-0.6, 1.0) * err * 0.12)
 	p.kick()
 	_release(p, v)
 	shot_live = true
@@ -1394,14 +1430,100 @@ func shoot(p: Footballer, power: float, aim_z: float, finesse := false, lift := 
 	if absf(goal.z) < GOAL_HW:
 		on_target += 1
 		target_n[p.side] += 1
-	if finesse: # انحناء نحو الزاوية
-		var c := 1.0 if goal.z >= ball.position.z else -1.0
-		var side_v := v.normalized().cross(Vector3.UP)
-		if side_v.z * c < 0:
-			side_v = -side_v
-		bvel -= side_v * 3.2
-		curl_dir = side_v
+	if finesse:
+		var bend := _bend(v, goal.z, side)
+		bvel -= bend * 3.2
+		curl_dir = bend
 		curl = 1.0
+
+## سرعة الكرة لحظة التسديد (بيستخدمها خط التوضيح كمان)
+func _shot_velocity(goal: Vector3, power: float, lift: bool, kind: String, skill_: float, wobble: float) -> Vector3:
+	var dv := goal - ball.position
+	dv.y = 0
+	var pace := 19.0 + power * 14.0 + maxf(0.0, skill_ - 82.0) * 0.18 # الهداف تسديدته أقوى
+	var height := lerpf(0.2, 2.05, clampf((power - 0.25) / 0.6, 0.0, 1.0)) + maxf(0.0, power - 0.92) * 11.0
+	if lift:
+		height = 2.2
+		pace *= 0.72
+	elif kind == "low":
+		height = 0.18
+		pace *= 1.06
+	height += wobble
+	var fly := maxf(0.15, dv.length() / pace)
+	var v := dv.normalized() * pace
+	v.y = (maxf(0.16, height) - ball.position.y + 4.9 * fly * fly) / fly
+	return v
+
+## اتجاه القوس: side من سحب اللاعب (يمين/شمال المسدد)، ولو صفر ناحية الزاوية
+func _bend(v: Vector3, goal_z: float, side: float) -> Vector3:
+	var right := Vector3(v.x, 0, v.z).normalized().cross(Vector3.UP)
+	if side != 0.0:
+		return -right * side
+	var c := 1.0 if goal_z >= ball.position.z else -1.0
+	return -right if right.z * c < 0 else right
+
+# ---------- خط توضيح التسديدة ----------
+var _aim: MeshInstance3D
+
+func _aim_line() -> void:
+	var p: Footballer = active
+	var show: bool = pad.visible and pad.shot_start >= 0 and p != null and owner_p == p
+	if _aim == null:
+		if not show:
+			return
+		_aim = MeshInstance3D.new()
+		_aim.mesh = ImmediateMesh.new()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.vertex_color_use_as_albedo = true
+		mat.no_depth_test = true
+		_aim.material_override = mat
+		add_child(_aim)
+	var im: ImmediateMesh = _aim.mesh
+	im.clear_surfaces()
+	_aim.visible = show
+	if not show:
+		return
+	var power: float = pad.charge()
+	var kind: String = pad.shot_kind
+	if kind == "curve":
+		power *= 0.85
+	var push: Vector2 = pad.direction()
+	var goal := Vector3(HL * dir(p.side), 0, clampf(push.y * speed_of(p, false) * 1.2, -1, 1) * 2.9)
+	var v := _shot_velocity(goal, power, kind == "chip", kind, attr(p, "shoot"), 0.0)
+	var bend := Vector3.ZERO
+	if kind == "curve":
+		bend = _bend(v, goal.z, pad.curve_side)
+		v -= bend * 3.2
+	var at := ball.position
+	var left := 1.0
+	var col := Color(1.0, 0.88, 0.2).lerp(Color(1.0, 0.25, 0.2), power)
+	var step := 1.0 / 30.0
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var drawn := 0
+	for i in 60:
+		var was := at
+		if kind == "curve" and left > 0.0:
+			left -= step
+			v += bend * 8.0 * step
+		v.y -= 9.8 * step
+		at += v * step
+		at.y = maxf(0.12, at.y)
+		var w := Vector3(-v.z, 0, v.x).normalized() * 0.17
+		if i % 3 != 2: # خط متقطع
+			for q in [was - w, was + w, at + w, was - w, at + w, at - w]:
+				im.surface_set_color(Color(col, 0.9))
+				im.surface_add_vertex(q)
+				drawn += 1
+		if absf(at.x) >= HL:
+			break
+	if drawn == 0:
+		im.surface_add_vertex(at)
+		im.surface_add_vertex(at)
+		im.surface_add_vertex(at)
+	im.surface_end()
 
 func _try_steal(p: Footballer, chance: float) -> void:
 	if owner_p == null or owner_p.side == p.side:
@@ -1603,7 +1725,7 @@ func _check_out() -> void:
 		if absf(b.z) < GOAL_HW and b.y < GOAL_H:
 			var reviewable: bool = net == null and not cfg.get("ref", false) and not cfg.get("auto", false)
 			if reviewable and randf() < 0.07:
-				_flash("الفار: الهدف اتلغى للتسلل", Color("#e8362d"), "goal", 4.0)
+				_flash("الهدف اتلغى للتسلل", Color("#e8362d"), "var", 4.5)
 				say("الحكم رجع للفار... والهدف اتلغى للتسلل!", true)
 				_sfx("whistle")
 				shot_live = false

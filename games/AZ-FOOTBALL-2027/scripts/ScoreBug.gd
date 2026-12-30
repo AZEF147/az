@@ -57,6 +57,7 @@ func _ready() -> void:
 var _redraw_t := 0.0
 
 func _process(delta: float) -> void:
+	_scroll(delta)
 	var flashing := _flash_t > 0.0
 	_flash_t = maxf(0.0, _flash_t - delta)
 	_redraw_t -= delta
@@ -64,26 +65,36 @@ func _process(delta: float) -> void:
 		_redraw_t = 0.2
 		queue_redraw()
 
+## الهدف والكارت: سلايد أبيض فوق شريط النتيجة نفسه، العنوان وبعده اسم اللاعب
 func _draw_flash() -> void:
 	if _flash_t <= 0.0:
 		return
-	var inn := clampf((_flash_len - _flash_t) * 5.0, 0.0, 1.0)
-	var a := minf(inn, clampf(_flash_t * 2.0, 0.0, 1.0))
-	var x := -30.0 * (1.0 - inn)
-	var y := 134.0
-	draw_rect(Rect2(x, y, 376, 38), Color(0.04, 0.05, 0.11, 0.92 * a))
-	draw_rect(Rect2(x, y, 7, 38), Color(_flash_color, a))
-	var c := Vector2(x + 30, y + 19)
-	if _flash_icon == "goal":
-		draw_circle(c, 11, Color(1, 1, 1, a), true, -1.0, true)
-		draw_circle(c, 4.5, Color(0.08, 0.08, 0.12, a), true, -1.0, true)
-		for i in 5:
-			draw_circle(c + Vector2.UP.rotated(i * TAU / 5) * 9.0, 2.2, Color(0.08, 0.08, 0.12, a))
+	var el := _flash_len - _flash_t
+	var inn := clampf(el * 4.0, 0.0, 1.0)
+	var out := clampf(_flash_t * 3.0, 0.0, 1.0)
+	var w := 376.0 * minf(inn, out)
+	draw_rect(Rect2(0, 0, w, 44), Color("#ffffff"))
+	draw_rect(Rect2(0, 41, w, 3), _flash_color)
+	if w < 370.0:
+		return
+	var title: String = {"goal": "جوووووووول!", "yellow": "كارت أصفر", "red": "كارت أحمر", "var": "تقنية الفار", "info": ""}.get(_flash_icon, "")
+	var ink := Color("#0a0a14")
+	var card := _flash_icon == "yellow" or _flash_icon == "red"
+	if card:
+		draw_rect(Rect2(16, 9, 18, 26), Color("#ffd400") if _flash_icon == "yellow" else Color("#e8212e"))
+	if title and el < 1.7:
+		var fs := 24 + int(sin(el * 14.0) * 2.0) if _flash_icon == "goal" else 23
+		_txt(title, 0, 376, 31, fs, ink)
 	else:
-		draw_rect(Rect2(c - Vector2(8, 12), Vector2(16, 24)), Color(Color("#ffd400") if _flash_icon == "yellow" else Color("#e8212e"), a))
-	draw_string(font, Vector2(x + 52, y + 27), _flash, HORIZONTAL_ALIGNMENT_CENTER, 316, 20, Color(1, 1, 1, a))
+		if _flash_icon == "goal":
+			draw_circle(Vector2(24, 22), 11, ink, true, -1.0, true)
+			draw_circle(Vector2(24, 22), 4.5, Color.WHITE, true, -1.0, true)
+		_txt(_flash, 44, 324, 30, 21, ink)
 
-## مربع ثابت جنب النتيجة بنفس الأسلوب
+## مربع ثابت جنب النتيجة، والكلام جواه هو اللي بيتحرك
+const PRAYER := "الرجاء الدعاء لإخواتنا في فلسطين   ✦   والدعاء لإخواتنا في حادث دائري الوراق"
+var _ticker: Label
+
 func _draw_prayer(h: float) -> void:
 	var x := 388.0
 	draw_rect(Rect2(x + 4, 5, 318, h), Color(0, 0, 0, 0.3))
@@ -93,30 +104,54 @@ func _draw_prayer(h: float) -> void:
 	draw_rect(Rect2(x, h / 3.0, 9, h / 3.0), Color("#ffffff"))
 	draw_rect(Rect2(x, h * 2.0 / 3.0, 9, h / 3.0), Color("#149954"))
 	draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + 20, h / 2.0), Vector2(x, h)]), Color("#d8242f"))
-	var t := "الرجاء الدعاء لإخواتنا في فلسطين"
-	var fs := 18
-	while fs > 12 and font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 284.0:
-		fs -= 1
-	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string(font, Vector2(x + 24 + (290.0 - w) / 2.0, 29), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#0a0a14"))
+
+func _make_ticker() -> void:
+	var clip := Control.new()
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.position = Vector2(412, 0)
+	clip.size = Vector2(290, 44)
+	add_child(clip)
+	_ticker = Label.new()
+	_ticker.text = PRAYER
+	_ticker.text_direction = Control.TEXT_DIRECTION_RTL
+	_ticker.add_theme_font_override("font", font)
+	_ticker.add_theme_font_size_override("font_size", 19)
+	_ticker.add_theme_color_override("font_color", Color("#0a0a14"))
+	_ticker.position = Vector2(290 - font.get_string_size(PRAYER, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x, 8)
+	clip.add_child(_ticker)
+
+func _scroll(delta: float) -> void:
+	if _ticker == null:
+		_make_ticker()
+	_ticker.position.x += 42.0 * delta # العربي بيتقرا من اليمين، فالشريط ماشي لليمين
+	if _ticker.position.x > 290.0:
+		_ticker.position.x = -_ticker.size.x
 
 func _txt(t: String, x: float, w: float, y: float, fs: int, c: Color) -> void:
 	draw_string(font, Vector2(x, y), t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, c)
 
 func _draw() -> void:
 	var h := 44.0
-	_draw_flash()
 	_draw_prayer(h)
 	draw_rect(Rect2(4, 5, 372, h), Color(0, 0, 0, 0.3))
 	# الوقت
 	draw_rect(Rect2(0, 0, 82, h), Color("#c8ff2e"))
 	var secs := int(clock * 60.0)
 	_txt("%02d:%02d" % [secs / 60, secs % 60], 0, 82, 31, 21, Color("#0a0a14"))
+	if _flash_t > 0.0 and not note:
+		_draw_rest(h)
+		_draw_flash()
+		return
 	if note:
 		draw_rect(Rect2(82, 0, 294, h), Color("#14122b"))
 		_txt(note, 82, 294, 31, 20, Color.WHITE)
 		return
 	draw_rect(Rect2(82, 0, 294, h), Color("#f4f5fb"))
+	_draw_teams(h)
+	_draw_rest(h)
+
+func _draw_teams(h: float) -> void:
 	for i in 2:
 		var x := 82.0 if i == 0 else 270.0
 		draw_rect(Rect2(x if i == 0 else x + 98, 0, 8, h), colors[i])
@@ -125,6 +160,7 @@ func _draw() -> void:
 	_txt(str(score[0]), 180, 38, 32, 25, Color.WHITE)
 	_txt("-", 218, 14, 31, 20, Color("#8f93b8"))
 	_txt(str(score[1]), 232, 38, 32, 25, Color.WHITE)
+func _draw_rest(h: float) -> void:
 	# شريط صغير
 	draw_rect(Rect2(0, h, 150, 20), Color(0.04, 0.04, 0.1, 0.85))
 	_txt("الشوط 1" if half == 1 else "الشوط 2", 0, 82, h + 15, 13, Color.WHITE)

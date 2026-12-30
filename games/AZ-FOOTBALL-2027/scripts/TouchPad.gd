@@ -9,7 +9,13 @@ var tapped := {}
 var off_keys: Array = []
 var shot_start := -1.0
 var shot_power := -1.0
-var curve_shot := false
+var shot_kind := "normal" # normal | curve | chip | low
+var curve_side := 0.0
+var shot_from := Vector2.ZERO
+var shot_swipe := Vector2.ZERO
+var pass_from := Vector2.ZERO
+var pass_swipe := Vector2.ZERO
+const SWIPE := 34.0
 var defending := false
 var keeping := false
 var font: Font = load("res://fonts/bold.tres")
@@ -25,16 +31,12 @@ func buttons() -> Dictionary:
 	var sc: float = Game.settings.btn
 	var at := func(x: float, y: float) -> Vector2: return s + Vector2(x, y) * sc
 	# أربع أزرار معيّن (تمرير تحت، عرضية يمين، تسديد شمال، بينية فوق) وحواليهم الجري والمهارة والتبديل
-	var all := {"shoot": [at.call(-306, -196), 68.0 * sc, "ارتماء" if keeping else ("زحلقة" if defending else "تسديد"), Color("#e8489b")],
-		"pass": [at.call(-192, -82), 70.0 * sc, "ضغط" if defending else "تمرير", Color("#2979ff")],
-		"through": [at.call(-192, -312), 60.0 * sc, "بينية", Color("#16a85a")],
-		"lob": [at.call(-76, -196), 60.0 * sc, "عرضية", Color("#e8362d")],
-		"sprint": [at.call(-60, -62), 48.0 * sc, "جري", Color("#4a5578")],
-		"r2": [at.call(-66, -336), 44.0 * sc, "مهارة", Color("#4a5578")],
-		"switch": [at.call(-330, -340), 44.0 * sc, "تبديل", Color("#4a5578")],
-		"curve": [at.call(-436, -96), 50.0 * sc, "مقوسة", Color("#4a5578")]}
-	if keeping or defending:
-		all.erase("curve")
+	# تسديد وتمرير كبار، والمهارة والعرضية بالسحب من زرار التمرير
+	var all := {"shoot": [at.call(-262, -172), 82.0 * sc, "ارتماء" if keeping else ("زحلقة" if defending else "تسديد"), Color("#e8489b")],
+		"pass": [at.call(-98, -196), 80.0 * sc, "ضغط" if defending else "تمرير", Color("#2979ff")],
+		"through": [at.call(-206, -340), 56.0 * sc, "بينية", Color("#16a85a")],
+		"sprint": [at.call(-70, -54), 48.0 * sc, "جري", Color("#ff8f00")],
+		"switch": [at.call(-360, -318), 44.0 * sc, "تبديل", Color("#7e57c2")]}
 	for k in off_keys:
 		all.erase(k)
 	return all
@@ -42,9 +44,15 @@ func buttons() -> Dictionary:
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
-			var near := _near(e.position, 1.3)
+			var near := _near(e.position, 1.25)
 			if near:
 				touches[e.index] = near
+				if near == "shoot":
+					shot_from = e.position
+					shot_swipe = Vector2.ZERO
+				elif near == "pass":
+					pass_from = e.position
+					pass_swipe = Vector2.ZERO
 				_press(near)
 				return
 			if e.position.x < size.x * 0.45 and e.position.y > 130:
@@ -54,26 +62,50 @@ func _input(e: InputEvent) -> void:
 			if e.index == stick_id:
 				stick_id = -1
 				stick_vec = Vector2.ZERO
-			if touches.get(e.index) in ["shoot", "curve"]:
+			if touches.get(e.index) == "shoot":
 				_release_shot()
+			elif touches.get(e.index) == "pass":
+				_release_pass()
 			touches.erase(e.index)
 	elif e is InputEventScreenDrag and e.index == stick_id:
 		var pull: Vector2 = e.position - stick_origin
 		if pull.length() > 95.0:
 			stick_origin = e.position - pull.normalized() * 95.0
 		stick_vec = ((e.position - stick_origin) / 70.0).limit_length(1.0)
-	elif e is InputEventScreenDrag and touches.has(e.index):
-		# سحب الصباع من زرار للجري أو العكس من غير ما ترفعه
-		var to := _near(e.position, 1.0)
-		if to and to != touches[e.index] and (to == "sprint" or touches[e.index] == "sprint"):
-			touches[e.index] = to
-			_press(to)
+	elif e is InputEventScreenDrag and touches.get(e.index) == "shoot":
+		shot_swipe = e.position - shot_from
+		_read_shot()
+	elif e is InputEventScreenDrag and touches.get(e.index) == "pass":
+		pass_swipe = e.position - pass_from
 	elif e is InputEventKey and not e.echo:
 		var k: String = {KEY_X: "pass", KEY_C: "shoot", KEY_Z: "through", KEY_V: "lob", KEY_E: "r2", KEY_Q: "switch"}.get(e.keycode, "")
-		if k and e.pressed:
-			_press(k)
-		elif k == "shoot":
-			_release_shot()
+		if k == "shoot":
+			if e.pressed:
+				shot_swipe = Vector2.ZERO
+				_press(k)
+			else:
+				_release_shot()
+		elif k and e.pressed:
+			tapped[k] = true
+
+## اتجاه السحب من زرار التسديد بيحدد نوعها
+func _read_shot() -> void:
+	curve_side = 0.0
+	if shot_swipe.length() < SWIPE:
+		shot_kind = "normal"
+	elif absf(shot_swipe.x) > absf(shot_swipe.y):
+		shot_kind = "curve"
+		curve_side = signf(shot_swipe.x)
+	else:
+		shot_kind = "chip" if shot_swipe.y < 0 else "low"
+
+func _release_pass() -> void:
+	if pass_swipe.y < -SWIPE:
+		tapped["r2"] = true # لفوق: مهارة
+	elif pass_swipe.y > SWIPE:
+		tapped["lob"] = true # لتحت: عرضية
+	else:
+		tapped["pass"] = true
 
 ## أقرب زرار للمسة
 func _near(at: Vector2, reach: float) -> String:
@@ -88,14 +120,19 @@ func _near(at: Vector2, reach: float) -> String:
 	return found
 
 func _press(k: String) -> void:
-	tapped[k] = true
-	if k == "shoot" or k == "curve":
-		curve_shot = k == "curve"
+	if k == "shoot":
 		shot_start = Time.get_ticks_msec()
+		_read_shot()
+	elif k != "pass": # التمرير بيتنفذ لما ترفع صباعك عشان نعرف سحبت فين
+		tapped[k] = true
+
+func charge() -> float:
+	return clampf((Time.get_ticks_msec() - shot_start) / 800.0, 0.15, 1.0) if shot_start >= 0 else -1.0
 
 func _release_shot() -> void:
 	if shot_start >= 0:
-		shot_power = clampf((Time.get_ticks_msec() - shot_start) / 800.0, 0.15, 1.0)
+		tapped["shoot"] = true
+		shot_power = charge()
 		shot_start = -1.0
 
 func direction() -> Vector2:
@@ -123,6 +160,26 @@ func _process(_d: float) -> void:
 
 func _ellipse(c: Vector2, r: float, col: Color) -> void:
 	draw_circle(c, r, col, true, -1.0, true)
+
+## كتابة صغيرة توضح السحب
+func _hints() -> void:
+	var all := buttons()
+	var held_now := touches.values()
+	var tag := func(at: Vector2, t: String, lit: bool) -> void:
+		draw_string_outline(font, at + Vector2(-60, 0), t, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, 6, Color(0, 0, 0, 0.6))
+		draw_string(font, at + Vector2(-60, 0), t, HORIZONTAL_ALIGNMENT_CENTER, 120, 17, Color("#ffe14d") if lit else Color(1, 1, 1, 0.85))
+	if all.has("pass") and not defending:
+		var c: Vector2 = all.pass[0]
+		var r: float = all.pass[1]
+		var on := "pass" in held_now
+		tag.call(c + Vector2(0, -r - 8), "▲ مهارة", on and pass_swipe.y < -SWIPE)
+		tag.call(c + Vector2(0, r + 18), "▼ عرضية", on and pass_swipe.y > SWIPE)
+	if all.has("shoot") and "shoot" in held_now and not defending and not keeping:
+		var c: Vector2 = all.shoot[0]
+		var r: float = all.shoot[1]
+		tag.call(c + Vector2(0, -r - 24), "▲ ساقطة", shot_kind == "chip")
+		tag.call(c + Vector2(0, r + 34), "▼ أرضية", shot_kind == "low")
+		tag.call(c + Vector2(-r - 52, 6), "◀▶ مقوسة", shot_kind == "curve")
 
 func _icon(k: String, c: Vector2, r: float, col: Color) -> void:
 	var w := maxf(3.0, r * 0.1)
@@ -175,16 +232,19 @@ func _draw() -> void:
 	for key in buttons():
 		var b: Array = buttons()[key]
 		var col := Color(0.55, 0.58, 0.64)
+		var tint: Color = b[3]
 		var on := held(key)
 		var r: float = b[1] * (0.92 if on else 1.0)
 		var o: Vector2 = b[0]
 		# لون صريح مريح للعين، وينور لما تدوس
-		_ellipse(o, r, Color(0.9, 0.92, 0.95, 0.6) if on else Color(col, 0.34))
+		_ellipse(o, r, Color(0.9, 0.92, 0.95, 0.55) if on else Color(col, 0.34))
+		_ellipse(o, r * 0.74, Color(tint.lightened(0.25) if on else tint, 0.82))
 		draw_arc(o, r - 2.0, 0, TAU, 72, Color(1, 1, 1, 0.95 if on else 0.55), 4.0 if on else 2.5, true)
 		_icon(key, o - Vector2(0, r * 0.2), r * 0.9, Color.WHITE)
 		var at := o + Vector2(-r, r * 0.56)
 		draw_string_outline(font, at, b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.34), 6, Color(0, 0, 0, 0.45))
 		draw_string(font, at, b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.34), Color.WHITE)
+	_hints()
 	if shot_start >= 0:
 		var p := clampf((Time.get_ticks_msec() - shot_start) / 800.0, 0.0, 1.0)
 		var sb: Array = buttons().shoot
