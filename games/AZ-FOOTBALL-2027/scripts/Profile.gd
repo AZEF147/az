@@ -87,7 +87,7 @@ static func show(ui) -> void:
 			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			g.add_child(col)
 			col.add_child(Trophy.make(title.kind, 100))
-			ui.label(col, "%s\nموسم %d" % [Trophy.NAMES[title.kind], title.season], 16)
+			ui.label(col, "%s\nموسم %d" % [title.get("name", Trophy.NAMES[title.kind]), title.season], 16)
 	var path: Node = ui.card(ui.box)
 	ui.label(path, "مسيرتي", 24, ui.GOLD)
 	var lines: Array = c.history + c.moves

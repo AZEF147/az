@@ -59,22 +59,9 @@ func _ready() -> void:
 		p.rotation.y = -PI / 2
 		root.add_child(p)
 		people.append(p)
-	cup = Node3D.new()
+	cup = Gala._trophy(kind)
+	cup.scale = Vector3.ONE * 1.6
 	root.add_child(cup)
-	var gold := Color("#ffcb3d") if kind != "ucl" else Color("#dfe6f2")
-	_cyl(cup, 0.34, 0.14, 0.42, Vector3(0, 0.46, 0), gold)
-	_cyl(cup, 0.05, 0.08, 0.2, Vector3(0, 0.15, 0), gold.darkened(0.2))
-	_cyl(cup, 0.18, 0.2, 0.08, Vector3(0, 0.02, 0), Color("#2a2140"))
-	for s in [-1.0, 1.0]:
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.11
-		tm.outer_radius = 0.15
-		ring.mesh = tm
-		ring.material_override = _mat(gold, true)
-		ring.position = Vector3(s * 0.34, 0.5, 0)
-		ring.rotation.x = PI / 2
-		cup.add_child(ring)
 	for c in [col, Color("#ffcb3d"), Color.WHITE]:
 		var fx := CPUParticles3D.new()
 		var q := QuadMesh.new()
@@ -101,7 +88,7 @@ func _ready() -> void:
 	root.add_child(cam)
 	cam.current = true
 	var title := Label.new()
-	title.text = "%s\n%s — %s" % ["أبطال!", Trophy.NAMES[kind], club.name]
+	title.text = "%s\n%s — %s" % ["أبطال!", Game.comp_name(kind), club.name]
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", load("res://fonts/bold.tres"))
 	title.add_theme_font_size_override("font_size", 46)
@@ -142,17 +129,6 @@ func _box(root: Node3D, size_: Vector3, pos: Vector3, c: Color) -> void:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	mi.material_override = m
-	mi.position = pos
-	root.add_child(mi)
-
-func _cyl(root: Node3D, top: float, bottom: float, h: float, pos: Vector3, c: Color) -> void:
-	var mi := MeshInstance3D.new()
-	var b := CylinderMesh.new()
-	b.top_radius = top
-	b.bottom_radius = bottom
-	b.height = h
-	mi.mesh = b
-	mi.material_override = _mat(c, true)
 	mi.position = pos
 	root.add_child(mi)
 

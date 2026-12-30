@@ -18,8 +18,7 @@ static func fixture() -> Dictionary:
 	if Game.cup_due():
 		return {"kind": "cup", "pair": [mine, clubs[Game.cup_opponent()]], "title": Game.cup_name()}
 	if Game.ucl_due():
-		var o: Array = Game.ucl_opponent()
-		return {"kind": "ucl", "pair": [mine, Game.world.leagues[o[0]].clubs[o[1]]], "title": "دوري الأبطال — " + ["دور الـ16", "ربع النهائي", "نصف النهائي", "النهائي"][int(c.ucl.stage)]}
+		return {"kind": "ucl", "pair": [mine, Game.ucl_opponent()], "title": Game.ucl_round_name()}
 	var m: Array = Game.my_match()
 	return {"kind": "league", "pair": [clubs[m[0]], clubs[m[1]]], "title": "الجولة %d من %d" % [c.round + 1, c.fixtures.size()]}
 

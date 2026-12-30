@@ -1514,10 +1514,9 @@ var watch := false # المدرب يتفرج والكمبيوتر يلعب
 func play_ucl() -> void:
 	if Game.career.role == "player":
 		Game.place_me()
-	var o: Array = Game.ucl_opponent()
-	var cfg := club_cfg(Game.world.leagues[o[0]].clubs[o[1]], 0)
+	var cfg := club_cfg(Game.ucl_opponent(), 0)
 	cfg.derby = true
-	cfg.comp = "دوري الأبطال"
+	cfg.comp = Game.ucl_title()
 	cfg.date = Press.date(int(Game.career.season), int(Game.career.round))
 	cfg.lock = Game.career.role == "player" and Game.selection() != "out"
 	start_match(cfg, func(s, _g):

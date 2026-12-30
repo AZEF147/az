@@ -544,23 +544,69 @@ func cup_opponent() -> int:
 		career.cup.opp = pick(ids)
 	return int(career.cup.opp)
 
+## اسم البطولة الحقيقي حسب دوريك وقارتك
+func comp_name(kind: String) -> String:
+	match kind:
+		"league": return league().name
+		"cup": return cup_title()
+		"super": return CUPS[cup_key()][1]
+		"ucl": return ucl_title()
+	return Trophy.NAMES.get(kind, "")
+
 func add_title(kind: String) -> void:
-	career.titles.append({"kind": kind, "season": career.season, "club": my_club().name})
+	career.titles.append({"kind": kind, "season": career.season, "club": my_club().name, "name": comp_name(kind)})
+
+# ---------- دوري أبطال كل قارة ----------
+const CONT := {"eg": "af", "sa": "as", "jp": "as", "cn": "as", "br": "sam", "ar": "sam", "co": "sam", "us": "na"}
+const CONT_NAMES := {"eu": "دوري أبطال أوروبا", "af": "دوري أبطال أفريقيا", "as": "دوري أبطال آسيا",
+	"sam": "كأس ليبرتادوريس", "na": "دوري أبطال أمريكا الشمالية"}
+## أندية القارة اللي دورياتها مش في اللعبة [الاسم، اللون، القوة]
+const GUESTS := {
+	"af": [["الترجي", "#d81e2c", 76], ["الوداد", "#c1121f", 76], ["الرجاء", "#0a7d3b", 75], ["صن داونز", "#f7d117", 78],
+		["نهضة بركان", "#f57c00", 74], ["أورلاندو بيراتس", "#111111", 73], ["مازيمبي", "#2b2b2b", 72], ["شباب بلوزداد", "#d32f2f", 72],
+		["مولودية الجزائر", "#1b7f3a", 72], ["سيمبا", "#c62828", 71], ["الهلال السوداني", "#1d4ed8", 71], ["النجم الساحلي", "#b71c1c", 71]],
+	"na": [["كلوب أمريكا", "#f4d000", 76], ["مونتيري", "#0b2a5b", 76], ["تيجريس", "#f5a100", 76], ["كروز أزول", "#1248a0", 75],
+		["تولوكا", "#c8102e", 74], ["ساباريسا", "#6a1b4d", 68]],
+	"as": [["أوراوا ريد", "#d50032", 74], ["أولسان", "#0a4ea2", 73], ["جونبك", "#0f8a3d", 73], ["العين", "#6a1b9a", 75],
+		["السد", "#111111", 73], ["برسبوليس", "#c62828", 72]],
+	"sam": [["بينيارول", "#f2c400", 74], ["ناسيونال", "#1e50a0", 73], ["أوليمبيا", "#222222", 71], ["كولو كولو", "#303030", 72],
+		["ليغا دي كيتو", "#e8e8e8", 72], ["بوليفار", "#5bc0eb", 68]]}
+
+func continent() -> String:
+	return CONT.get(cup_key(), "eu")
+
+func ucl_title() -> String:
+	return CONT_NAMES[continent()]
+
+func ucl_round_name() -> String:
+	return ucl_title() + " — " + ["دور الـ16", "ربع النهائي", "نصف النهائي", "النهائي"][mini(int(career.ucl.stage), 3)]
 
 func ucl_due() -> bool:
 	return career.ucl.alive and career.ucl.stage < 4 and int(career.round) >= [3, 9, 16, 24][int(career.ucl.stage)]
 
-## [دوري، نادي]
-func ucl_opponent() -> Array:
-	if not career.ucl.has("opp"):
+## اسم النادي الخصم، وقوته بتزيد كل دور
+func ucl_opponent() -> Dictionary:
+	if not (career.ucl.has("opp") and career.ucl.opp is Dictionary):
+		var cont := continent()
 		var all := []
 		for li in world.leagues.size():
-			for ci in world.leagues[li].clubs.size():
-				if li != int(career.league) and int(world.leagues[li].clubs[ci].str) >= 76 + int(career.ucl.stage) * 2:
-					all.append([li, ci])
-		if all.is_empty():
-			all = [[(int(career.league) + 1) % world.leagues.size(), 0]]
-		career.ucl.opp = pick(all)
+			var id: String = world.leagues[li].id
+			if li == int(career.league) or world.leagues[li].has("up") or CONT.get(id, "eu") != cont:
+				continue
+			for cl in world.leagues[li].clubs:
+				all.append({"name": cl.name, "color": cl.color, "str": int(cl.str), "players": cl.players})
+		for g in GUESTS.get(cont, []):
+			all.append({"name": g[0], "color": g[1], "str": g[2], "players": []})
+		# لو دوريي الوحيد في القارة، أنديته بتقابل بعض كمان
+		if cont == "af":
+			for i in league().clubs.size():
+				var cl: Dictionary = league().clubs[i]
+				if i != int(career.club) and int(cl.str) >= 72:
+					all.append({"name": cl.name, "color": cl.color, "str": int(cl.str), "players": cl.players})
+		all.sort_custom(func(a, b): return a.str > b.str)
+		var st: int = int(career.ucl.stage)
+		var n: int = maxi(3, int(all.size() * [1.0, 0.6, 0.4, 0.2][st]))
+		career.ucl.opp = pick(all.slice(0, n))
 	return career.ucl.opp
 
 func ucl_result(gf: int, ga: int) -> void:
@@ -568,16 +614,16 @@ func ucl_result(gf: int, ga: int) -> void:
 	career.ucl.erase("opp")
 	if not won:
 		career.ucl.alive = false
-		news("ودعنا دوري الأبطال (%d - %d)" % [gf, ga])
+		news("ودعنا %s (%d - %d)" % [ucl_title(), gf, ga])
 	else:
 		career.ucl.stage += 1
 		career.budget += 8
-		news("تأهلنا في دوري الأبطال (%d - %d)" % [gf, ga])
+		news("تأهلنا في %s (%d - %d)" % [ucl_title(), gf, ga])
 		if career.ucl.stage == 4:
 			career.trophies += 1
 			add_title("ucl")
 			career.party = "ucl"
-			news("أبطال دوري الأبطال! 🏆")
+			news("أبطال %s! 🏆" % ucl_title())
 	save()
 
 func cup_result(gf: int, ga: int) -> void:

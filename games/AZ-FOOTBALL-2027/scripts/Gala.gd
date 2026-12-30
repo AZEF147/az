@@ -49,7 +49,91 @@ static func _ring(parent: Node3D, inner: float, outer: float, m: Material, pos: 
 	return mi
 
 ## كل جايزة ليها شكل على اسمها (تصميمنا إحنا، مش نسخ من الكاسات الرسمية)
+## ألوان كل بلد على كاساتها
+const FLAGS := {"en": ["#f4f6fb", "#c8102e"], "es": ["#c60b1e", "#ffc400"], "de": ["#111111", "#dd0000"], "it": ["#009246", "#ce2b37"],
+	"fr": ["#0055a4", "#ef4135"], "nl": ["#ff6600", "#21468b"], "pt": ["#006600", "#ff0000"], "eg": ["#ce1126", "#111111"], "sa": ["#006c35", "#f4f6fb"],
+	"tr": ["#e30a17", "#f4f6fb"], "be": ["#fdda24", "#ef3340"], "sco": ["#005eb8", "#f4f6fb"], "gr": ["#0d5eaf", "#f4f6fb"], "at": ["#ed2939", "#f4f6fb"],
+	"br": ["#009c3b", "#ffdf00"], "ar": ["#74acdf", "#f4f6fb"], "co": ["#fcd116", "#003893"], "us": ["#3c3b6e", "#b22234"], "jp": ["#bc002d", "#f4f6fb"], "cn": ["#de2910", "#ffde00"]}
+const CONT_COLORS := {"eu": ["#dfe6f0", "#1d3fbf"], "af": ["#f2bd3a", "#1f8a5b"], "as": ["#f2bd3a", "#0a7f9e"], "sam": ["#dfe6f0", "#c58a2a"], "na": ["#f2bd3a", "#7a2bbf"]}
+
+static func _sides(c: CylinderMesh, n: int) -> CylinderMesh:
+	c.radial_segments = n
+	return c
+
+## كاس البطولة: لكل دوري شكله، وغير كاس البلد والسوبر ودوري أبطال القارة
+static func _comp_trophy(kind: String) -> Node3D:
+	var key: String = Game.cup_key()
+	var cols: Array = FLAGS.get(key, ["#f2bd3a", "#d81e45"])
+	var idx: int = maxi(0, FLAGS.keys().find(key))
+	if kind == "ucl":
+		cols = CONT_COLORS[Game.continent()]
+		idx = CONT_COLORS.keys().find(Game.continent())
+	var n := Node3D.new()
+	var gold := _mat(Color("#f2bd3a"), 0.85, 0.12)
+	var silver := _mat(Color("#dfe6f0"), 0.9, 0.1)
+	var a := _mat(Color(cols[0]), 0.35, 0.15)
+	var b := _mat(Color(cols[1]), 0.35, 0.15)
+	var body := silver if (Game.league().has("up") or idx % 2 == 1) else gold
+	var sides: int = [32, 8, 6, 12][idx % 4]
+	_mesh(n, _sides(_cyl(0.13, 0.16, 0.09), sides), _mat(Color("#1a1430")), Vector3(0, 0.045, 0))
+	_ring(n, 0.115, 0.14, a, Vector3(0, 0.095, 0))
+	match kind:
+		"league":
+			_mesh(n, _sides(_cyl(0.035, 0.09, 0.18), sides), body, Vector3(0, 0.18, 0))
+			_mesh(n, _sides(_cyl(0.19 if idx % 3 == 0 else 0.16, 0.07, 0.3), sides), body, Vector3(0, 0.42, 0))
+			_ring(n, 0.155, 0.185, gold, Vector3(0, 0.57, 0))
+			for side in [-1.0, 1.0]:
+				_ring(n, 0.07, 0.092, body, Vector3(side * 0.18, 0.45, 0), true)
+				var ribbon := _box(n, Vector3(0.032, 0.34, 0.012), a if side < 0 else b, Vector3(side * 0.23, 0.29, 0.04))
+				ribbon.rotation.z = side * 0.12
+			match idx % 3:
+				0: # تاج
+					for i in 8:
+						var t := i * TAU / 8.0
+						_mesh(n, _cyl(0.0, 0.026, 0.09), gold, Vector3(cos(t) * 0.15, 0.62, sin(t) * 0.15))
+					_ball(n, 0.05, b, Vector3(0, 0.63, 0))
+				1: # كورة
+					_mesh(n, _cyl(0.05, 0.14, 0.06), body, Vector3(0, 0.6, 0))
+					_ball(n, 0.075, silver, Vector3(0, 0.69, 0))
+				2: # غطا بقمة
+					_mesh(n, _sides(_cyl(0.02, 0.17, 0.12), sides), body, Vector3(0, 0.63, 0))
+					_ball(n, 0.035, a, Vector3(0, 0.71, 0))
+		"cup": # كاس البلد: إناء طويل بغطا ومقابض طويلة
+			_mesh(n, _sides(_cyl(0.03, 0.08, 0.14), sides), silver, Vector3(0, 0.16, 0))
+			_ball(n, 0.12, silver, Vector3(0, 0.34, 0))
+			_mesh(n, _sides(_cyl(0.075, 0.11, 0.2), sides), silver, Vector3(0, 0.48, 0))
+			_mesh(n, _sides(_cyl(0.02, 0.1, 0.1), sides), body, Vector3(0, 0.63, 0))
+			_ball(n, 0.035, b, Vector3(0, 0.71, 0))
+			_ring(n, 0.11, 0.135, a, Vector3(0, 0.34, 0))
+			_ring(n, 0.08, 0.098, b, Vector3(0, 0.57, 0))
+			for side in [-1.0, 1.0]:
+				_ring(n, 0.1, 0.118, silver, Vector3(side * 0.13, 0.46, 0), true)
+		"super": # طبق السوبر على حامل
+			_mesh(n, _cyl(0.025, 0.06, 0.16), body, Vector3(0, 0.17, 0))
+			for r in [[0.26, body], [0.2, a], [0.13, b], [0.065, gold]]:
+				var disc := _mesh(n, _sides(_cyl(r[0], r[0], 0.04), 32), r[1], Vector3(0, 0.49, 0.012 * (0.3 - r[0]) / 0.05))
+				disc.rotation.x = PI / 2
+		"ucl": # كاس القارة: كبير بودنين عاليين
+			var metal := _mat(Color(cols[0]), 0.9, 0.12)
+			_mesh(n, _cyl(0.05, 0.1, 0.16), metal, Vector3(0, 0.17, 0))
+			_mesh(n, _sides(_cyl(0.14, 0.09, 0.34), sides), metal, Vector3(0, 0.42, 0))
+			_mesh(n, _cyl(0.19, 0.14, 0.1), metal, Vector3(0, 0.64, 0))
+			_ring(n, 0.11, 0.135, b, Vector3(0, 0.36, 0))
+			for side in [-1.0, 1.0]:
+				_ring(n, 0.13, 0.155, metal, Vector3(side * 0.2, 0.52, 0), true)
+			if idx == 1: # أفريقيا: كورة فوق
+				_ball(n, 0.09, gold, Vector3(0, 0.76, 0))
+		_: # البطولة الودية
+			var bronze := _mat(Color("#d99a62"), 0.8, 0.12)
+			_mesh(n, _cyl(0.03, 0.07, 0.16), bronze, Vector3(0, 0.17, 0))
+			_mesh(n, _cyl(0.14, 0.06, 0.2), bronze, Vector3(0, 0.35, 0))
+			for side in [-1.0, 1.0]:
+				_ring(n, 0.05, 0.068, bronze, Vector3(side * 0.13, 0.37, 0), true)
+	return n
+
 static func _trophy(kind: String) -> Node3D:
+	if kind in ["league", "cup", "super", "ucl", "pre"] and Game.career.has("role"):
+		return _comp_trophy(kind)
 	var n := Node3D.new()
 	var gold := _mat(Color("#f2bd3a"), 0.85, 0.12)
 	var silver := _mat(Color("#dfe6f0"), 0.9, 0.1)
