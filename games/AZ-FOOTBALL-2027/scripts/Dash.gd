@@ -354,6 +354,7 @@ static func rewards(ui: Node) -> void:
 		ui.text(ui.last_note, 24, GOLD)
 		ui.last_note = ""
 	Ads.button(ui, ui.box, func(): rewards(ui))
+	Ads.card(ui, func(): rewards(ui))
 	var manager: bool = Game.career.role == "manager"
 	var day := reward_day()
 	var done := day if reward_ready() else (day if day > 0 else 7)

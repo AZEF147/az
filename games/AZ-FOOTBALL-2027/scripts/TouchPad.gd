@@ -9,6 +9,7 @@ var tapped := {}
 var off_keys: Array = []
 var shot_start := -1.0
 var shot_power := -1.0
+var curve_shot := false
 var defending := false
 var keeping := false
 var font: Font = load("res://fonts/bold.tres")
@@ -30,7 +31,10 @@ func buttons() -> Dictionary:
 		"lob": [at.call(-76, -196), 60.0 * sc, "عرضية", Color("#e8362d")],
 		"sprint": [at.call(-60, -62), 48.0 * sc, "جري", Color("#4a5578")],
 		"r2": [at.call(-66, -336), 44.0 * sc, "مهارة", Color("#4a5578")],
-		"switch": [at.call(-330, -340), 44.0 * sc, "تبديل", Color("#4a5578")]}
+		"switch": [at.call(-330, -340), 44.0 * sc, "تبديل", Color("#4a5578")],
+		"curve": [at.call(-436, -96), 50.0 * sc, "مقوسة", Color("#4a5578")]}
+	if keeping or defending:
+		all.erase("curve")
 	for k in off_keys:
 		all.erase(k)
 	return all
@@ -50,7 +54,7 @@ func _input(e: InputEvent) -> void:
 			if e.index == stick_id:
 				stick_id = -1
 				stick_vec = Vector2.ZERO
-			if touches.get(e.index) == "shoot":
+			if touches.get(e.index) in ["shoot", "curve"]:
 				_release_shot()
 			touches.erase(e.index)
 	elif e is InputEventScreenDrag and e.index == stick_id:
@@ -85,7 +89,8 @@ func _near(at: Vector2, reach: float) -> String:
 
 func _press(k: String) -> void:
 	tapped[k] = true
-	if k == "shoot":
+	if k == "shoot" or k == "curve":
+		curve_shot = k == "curve"
 		shot_start = Time.get_ticks_msec()
 
 func _release_shot() -> void:
@@ -141,6 +146,9 @@ func _icon(k: String, c: Vector2, r: float, col: Color) -> void:
 		"sprint":
 			for x in [-0.2, 0.1]:
 				draw_polyline(PackedVector2Array([p.call(x, -0.24), p.call(x + 0.24, 0), p.call(x, 0.24)]), col, w, true)
+		"curve":
+			draw_arc(p.call(-0.05, 0.12), r * 0.34, PI * 1.05, PI * 1.85, 20, col, w, true)
+			_ellipse(p.call(0.3, -0.08), r * 0.12, col)
 		"switch":
 			draw_arc(c, r * 0.3, 0.3, PI - 0.3, 16, col, w, true)
 			draw_arc(c, r * 0.3, PI + 0.3, TAU - 0.3, 16, col, w, true)
@@ -166,15 +174,13 @@ func _draw() -> void:
 	_ellipse(k, 30, Color(0.78, 0.82, 0.92, 0.95))
 	for key in buttons():
 		var b: Array = buttons()[key]
-		var col: Color = b[3]
+		var col := Color(0.55, 0.58, 0.64)
 		var on := held(key)
 		var r: float = b[1] * (0.92 if on else 1.0)
 		var o: Vector2 = b[0]
 		# لون صريح مريح للعين، وينور لما تدوس
-		_ellipse(o + Vector2(0, 4), r, Color(0, 0, 0, 0.28))
-		_ellipse(o, r, col.lightened(0.3) if on else Color(col, 0.82))
-		draw_arc(o, r - 2.0, 0, TAU, 72, Color(1, 1, 1, 1.0 if on else 0.75), 4.0 if on else 3.0, true)
-		draw_arc(o, r - 8.0, 0, TAU, 72, Color(1, 1, 1, 0.22), 2.0, true)
+		_ellipse(o, r, Color(0.9, 0.92, 0.95, 0.6) if on else Color(col, 0.34))
+		draw_arc(o, r - 2.0, 0, TAU, 72, Color(1, 1, 1, 0.95 if on else 0.55), 4.0 if on else 2.5, true)
 		_icon(key, o - Vector2(0, r * 0.2), r * 0.9, Color.WHITE)
 		var at := o + Vector2(-r, r * 0.56)
 		draw_string_outline(font, at, b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.34), 6, Color(0, 0, 0, 0.45))

@@ -38,7 +38,16 @@ static func page(ui) -> void:
 	ui.in_career = false
 	Game.reset_world()
 	var d := load_data()
-	ui.screen("مسيرة الحكم", LEVELS[d.level])
+	var age := 20 + int(d.matches) / 10 # كل 10 ماتشات سنة
+	if age >= 50:
+		ui.screen("اعتزال الحكم", "وصلت 50 سنة")
+		ui.text("أدرت %d ماتش وكسبت %d ألف. آخر مستوى: %s" % [d.matches, d.money, LEVELS[d.level]], 24)
+		ui.button("ابدأ مسيرة حكم جديدة", func():
+			store({"level": 0, "matches": 0, "money": 0, "marks": [], "log": []})
+			page(ui))
+		ui.button("رجوع", ui.main_menu)
+		return
+	ui.screen("مسيرة الحكم", "%s  •  %d سنة" % [LEVELS[d.level], age])
 	if not d.has("next"):
 		var pair := fixture(d.level)
 		d.next = [pair[0], pair[1]]

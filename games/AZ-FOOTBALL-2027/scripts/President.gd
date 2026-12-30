@@ -95,6 +95,65 @@ static func office(ui) -> void:
 				Game.news("رئيس النادي: " + a[0])
 			office(ui), card)
 		b.disabled = not free
+	var cv: VBoxContainer = ui.card(ui.box)
+	var line: HBoxContainer = ui.hbox(cv)
+	var who: String = Game.coach_of(Game.my_club().name)
+	line.add_child(Avatar.make(who, "#1c2438", 72))
+	ui.label(line, "المدير الفني: " + who, 22, Color.WHITE, false)
+	ui.button("أقيله وعيّن مدرب جديد", func(): hire(ui), cv)
+	ui.button("ترتيب المدربين", func(): ranking(ui), cv)
+	ui.button("رجوع", ui.hub)
+
+## تلات مرشحين بأسعار ومستويات مختلفة
+static func hire(ui) -> void:
+	var c: Dictionary = Game.career
+	ui.screen("مدرب جديد", "الخزنة %d مليون" % c.budget, Game.my_club())
+	var mine: String = Game.my_club().name
+	var pool := []
+	for lg in Game.world.leagues:
+		for club in lg.clubs:
+			if club.name != mine and Game.coach_of(club.name) != "مدرب " + club.name:
+				pool.append([Game.coach_of(club.name), int(club.str), club.name])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%d-%d-%s" % [c.season, int(c.round), Game.coach_of(mine)])
+	var g: GridContainer = ui.grid(3)
+	for i in mini(3, pool.size()):
+		var m: Array = pool.pop_at(rng.randi() % pool.size())
+		var fee := maxi(1, int((m[1] - 60) / 3.0))
+		var v: VBoxContainer = ui.card(g)
+		var av := Avatar.make(m[0], "#1c2438", 100)
+		av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(av)
+		ui.label(v, m[0], 24, ui.ACCENT)
+		ui.label(v, "آخر نادي: %s\nالمستوى %d • التكلفة %d مليون" % [m[2], m[1], fee], 18)
+		var b: Button = ui.button("عيّنه", func():
+			var hired: Dictionary = c.get("hired", {})
+			hired[mine] = m[0]
+			c.hired = hired
+			Boss.money("board", -fee)
+			c.morale = mini(100, int(c.morale) + clampi((m[1] - int(Game.my_club().str)) + 6, 0, 15))
+			Game.news("رسمياً: %s مديراً فنياً لنادي %s" % [m[0], mine])
+			Game.save()
+			ui.last_note = "اتعين " + m[0]
+			office(ui), v)
+		b.disabled = int(c.budget) < fee
+	ui.button("رجوع", func(): office(ui))
+
+## ترتيب مدربين الدوري بيتحدث لوحده من جدول الترتيب
+static func ranking(ui) -> void:
+	var c: Dictionary = Game.career
+	ui.screen("ترتيب المدربين", Game.league().name, Game.my_club())
+	var v: VBoxContainer = ui.card(ui.box)
+	var n := 1
+	for i in Game.standings():
+		var club: Dictionary = Game.league().clubs[i]
+		var mine: bool = club.name == Game.my_club().name
+		var who := "إنت" if mine and c.role == "manager" and not Game.is_board() else Game.coach_of(club.name)
+		var t: Dictionary = c.table[i]
+		var line: HBoxContainer = ui.hbox(v)
+		line.add_child(Avatar.make(who, club.color, 40))
+		ui.label(line, "%d.  %s  •  %s  •  %d نقطة (%d فوز)" % [n, who, club.name, t.pts, t.w], 18, ui.ACCENT if mine else Color.WHITE, false)
+		n += 1
 	ui.button("رجوع", ui.hub)
 
 # ---------- المقصورة وقت الماتش ----------

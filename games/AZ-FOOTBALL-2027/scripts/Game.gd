@@ -113,7 +113,7 @@ func is_owner() -> bool:
 	return career.role == "manager" and career.get("owner", "") == my_club().name
 
 func buy_block() -> String:
-	if is_owner():
+	if is_owner() and not is_ceo():
 		return "إنت صاحب النادي"
 	if int(career.season) - int(career.get("club_since", career.season)) < 2:
 		return "لازم تكمل موسمين مع النادي الأول"
@@ -128,6 +128,7 @@ func buy_club() -> void:
 		return
 	career.wallet -= club_price()
 	career.owner = my_club().name
+	career.ceo = false
 	career.trust = 100
 	career.meeting = false
 	news("رسمياً: المدير الفني يشتري نادي %s ويبقى المالك" % my_club().name)
@@ -212,7 +213,8 @@ var _coaches: Dictionary = {}
 func coach_of(club: String) -> String:
 	if _coaches.is_empty():
 		_coaches = JSON.parse_string(FileAccess.get_file_as_string("res://data/coaches.json"))
-	return str(_coaches.get(club, "مدرب " + club))
+	var hired: Dictionary = career.get("hired", {}) if career else {}
+	return str(hired.get(club, _coaches.get(club, "مدرب " + club)))
 
 ## خفيف / متوسط / عالي: تنعيم الحواف ودقة الرسم
 ## لو الموبايل طلع تقيل، اللعبة بتخفف الرسم لوحدها درجة درجة (0 = مفيش تخفيف)
@@ -635,6 +637,9 @@ func news(t: String) -> void:
 ## minutes: دقائق لعب لاعبي (0 لو لم يشارك)
 func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
 	var out := _finish_round(my_score, my_goals, minutes)
+	if career.role == "manager" and not is_owner() and int(career.trust) <= 20 and int(career.round) >= 5:
+		career.sacked = true
+		news("رسمياً: %s يقيل المدير الفني بعد سوء النتائج" % my_club().name)
 	if career.role == "manager":
 		career.wallet = float(career.get("wallet", 0.0)) + salary() / 1000.0
 		if is_owner():
@@ -1120,7 +1125,7 @@ func next_season() -> void:
 	if career.role == "player":
 		var m := me()
 		m.age += 1
-		if m.age >= 36:
+		if m.age >= 38:
 			career.retire_due = true
 		m.years -= 1
 		if m.age > 32:

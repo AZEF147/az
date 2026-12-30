@@ -29,7 +29,9 @@ static func show(ui) -> void:
 	var row: Node = ui.hbox(top)
 	if player:
 		var m: Dictionary = Game.me()
-		row.add_child(Avatar.make(m.name, Game.my_club().color, 150))
+		var model := Appearance.view(Color(Game.my_club().color), false) # نفس المجسم اللي اخترته
+		model.custom_minimum_size = Vector2(150, 230)
+		row.add_child(model)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)

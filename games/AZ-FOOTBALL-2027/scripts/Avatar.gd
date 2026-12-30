@@ -22,6 +22,12 @@ func _draw() -> void:
 	var style := r.randi() % 5
 	var beard := r.randi() % 3
 	var wide := r.randf_range(0.9, 1.1)
+	if not Game.career.is_empty() and Game.career.has("me") and seed_name == str(Game.me().name):
+		var look: Dictionary = Appearance.mine()
+		skin = Color(Appearance.SKIN[int(look.skin)])
+		hair = Color(Appearance.HAIR[int(look.hair)])
+		style = [0, 1, 3, 2, 4][int(look.style)]
+		beard = int(look.beard)
 	var p := func(x: float, y: float) -> Vector2: return Vector2(x, y) * s
 	draw_circle(p.call(0.5, 0.5), s * 0.5, Color.from_hsv(r.randf(), 0.45, 0.42), true, -1.0, true)
 	# القميص والرقبة

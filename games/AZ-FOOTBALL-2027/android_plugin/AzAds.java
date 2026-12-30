@@ -27,6 +27,7 @@ public class AzAds extends GodotPlugin {
     private boolean loading = false;
     private boolean earned = false;
     private String unit = "";
+    private volatile String lastError = "";
 
     public AzAds(Godot godot) {
         super(godot);
@@ -72,6 +73,7 @@ public class AzAds extends GodotPlugin {
                 ad = loaded;
                 loading = false;
                 ready = true;
+                lastError = "";
             }
 
             @Override
@@ -79,7 +81,28 @@ public class AzAds extends GodotPlugin {
                 ad = null;
                 loading = false;
                 ready = false;
+                lastError = error.getCode() + ": " + error.getMessage();
             }
+        });
+    }
+
+    @UsedByGodot
+    public String lastError() {
+        return lastError;
+    }
+
+    /** Switches the ad unit (real or Google test) and loads it. */
+    @UsedByGodot
+    public void use(String unitId) {
+        final Activity activity = getActivity();
+        if (activity == null) return;
+        activity.runOnUiThread(() -> {
+            unit = unitId;
+            ad = null;
+            ready = false;
+            loading = false;
+            lastError = "";
+            load();
         });
     }
 

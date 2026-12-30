@@ -140,7 +140,7 @@ func _ready() -> void:
 	_build_hud()
 	_build_audio()
 	if cfg.get("ref", false):
-		pad.off_keys = ["pass", "through", "lob", "shoot", "r2", "switch"]
+		pad.off_keys = ["pass", "through", "lob", "shoot", "r2", "switch", "curve"]
 		line_up.visible = false
 		ref_panel = RefPanel.new()
 		hud.add_child(ref_panel)
@@ -162,7 +162,7 @@ func _ready() -> void:
 				players.erase(p)
 				p.queue_free()
 		drill_left = 5
-		pad.off_keys = ["pass", "through", "lob", "switch"]
+		pad.off_keys = ["pass", "through", "lob", "switch", "curve"]
 		clock = 0.0
 		_drill_reset()
 	else:
@@ -1087,7 +1087,7 @@ func _human(p: Footballer, pd) -> Vector3:
 		_slide(p)
 	if power >= 0.0 and owner_p == p:
 		var back := v.x * dir(p.side) < -0.6
-		if pd.held("r2"):
+		if (pd.held("r2") or pd.curve_shot):
 			shoot(p, power * 0.8, v.z, true, back)
 		else:
 			shoot(p, power, v.z, false, back)
@@ -1601,6 +1601,16 @@ func _check_out() -> void:
 		var s := signf(b.x)
 		var att_side := 0 if dir(0) == s else 1
 		if absf(b.z) < GOAL_HW and b.y < GOAL_H:
+			var reviewable: bool = net == null and not cfg.get("ref", false) and not cfg.get("auto", false)
+			if reviewable and randf() < 0.07:
+				_flash("الفار: الهدف اتلغى للتسلل", Color("#e8362d"), "goal", 4.0)
+				say("الحكم رجع للفار... والهدف اتلغى للتسلل!", true)
+				_sfx("whistle")
+				shot_live = false
+				_set_piece("free", 1 - att_side, Vector3((HL - 14.0) * s, 0, randf_range(-9.0, 9.0)))
+				return
+			if reviewable and randf() < 0.18:
+				say("الفار راجع اللقطة، والهدف سليم!", true)
 			score[att_side] += 1
 			if Game.settings.vibrate:
 				Input.vibrate_handheld(350)
@@ -2372,6 +2382,7 @@ func _build_hud() -> void:
 	bug.setup(cfg.teams[0], cfg.teams[1])
 	hud.add_child(bug)
 	lbl_msg = _label(54, Control.PRESET_CENTER)
+	lbl_msg.visible = bool(cfg.get("drill", false)) # مفيش كلام في نص الملعب، الشريط والمعلق كفاية
 	lbl_msg.grow_vertical = Control.GROW_DIRECTION_BOTH
 	lbl_name = _label(22, Control.PRESET_CENTER_BOTTOM)
 	lbl_name.grow_vertical = Control.GROW_DIRECTION_BEGIN

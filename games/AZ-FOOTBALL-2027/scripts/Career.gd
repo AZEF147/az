@@ -4,7 +4,7 @@ extends RefCounted
 
 static func club_page(ui) -> void:
 	var c: Dictionary = Game.career
-	var owner := Game.is_owner()
+	var owner := Game.is_owner() and not Game.is_ceo()
 	ui.screen("نادي ملكك" if owner else "اشتري النادي", Game.my_club().name, Game.my_club())
 	if ui.last_note:
 		ui.text(ui.last_note, 22, ui.GOLD)
@@ -34,7 +34,7 @@ static func club_page(ui) -> void:
 		b.disabled = why != ""
 	ui.button("رجوع", ui.my_page)
 
-## اعتزال اللاعب: إجباري من 36 سنة واختياري من 30
+## اعتزال اللاعب: إجباري من 38 سنة واختياري من 30
 static func retire_page(ui) -> void:
 	var m := Game.me()
 	var forced: bool = Game.career.get("retire_due", false)
@@ -45,6 +45,15 @@ static func retire_page(ui) -> void:
 	ui.button("اعتزل وابقى مدرب", func():
 		Game.retire()
 		Jobs.page(ui), ui.box)
+	ui.button("اعتزل وابقى مدير تنفيذي", func():
+		Game.retire()
+		Game.career.owner = Game.my_club().name
+		Game.career.board_only = true
+		Game.career.ceo = true
+		Game.career.trust = 80
+		Game.news("رسمياً: %s رئيساً تنفيذياً لنادي %s" % [Game.career.past.name, Game.my_club().name])
+		Game.save()
+		ui.hub(), ui.box)
 	if not forced:
 		ui.button("لسه بدري، رجوع", ui.my_page, ui.box)
 

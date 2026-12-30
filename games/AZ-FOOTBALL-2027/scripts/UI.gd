@@ -688,6 +688,9 @@ func hub() -> void:
 	var c := Game.career
 	if not Game.world_of_career:
 		Game.apply_pyramid()
+	if c.role == "manager" and c.get("sacked", false):
+		Jobs.sacked(self)
+		return
 	if c.role == "player" and c.get("retire_due", false):
 		Career.retire_page(self)
 		return

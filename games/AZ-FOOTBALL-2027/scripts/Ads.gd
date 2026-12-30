@@ -40,6 +40,50 @@ static func _closed(earned: bool) -> void:
 	if earned and cb.is_valid():
 		cb.call_deferred()
 
+static var testing := false # وضع التشخيص: إعلان جوجل التجريبي (مبيكسبش)
+
+static func set_testing(on: bool) -> void:
+	testing = on
+	if _plugin:
+		_plugin.use(TEST_UNIT if on else UNIT)
+
+static func status() -> String:
+	if _plugin == null:
+		return "الإعلانات بتشتغل في نسخة الأندرويد بس"
+	if _plugin.isReady():
+		return "الإعلان جاهز" + (" (تجريبي)" if testing else "")
+	var e := str(_plugin.lastError())
+	if e == "":
+		return "الإعلان بيحمّل..."
+	var code := e.get_slice(":", 0)
+	var why: String = {"0": "مشكلة داخلية عند جوجل", "1": "رقم الوحدة أو إعدادها في AdMob غلط", "2": "مفيش اتصال بالنت", "3": "جوجل مبعتتش إعلان للتطبيق ده (جديد أو لسه متراجعش)"}.get(code, "سبب تاني")
+	return "%s\nكود جوجل %s" % [why, e]
+
+## كارت ثابت في صفحة المكافآت: اتفرج واكسب، ولو مش شغال يقولك ليه
+static func card(ui: Node, refresh: Callable) -> void:
+	if _plugin and not _plugin.isReady():
+		_plugin.retry()
+	var v: VBoxContainer = ui.card(ui.box)
+	ui.label(v, "إعلان بمكافأة", 24, ui.GOLD)
+	var info: Label = ui.label(v, status(), 17, ui.MUTED)
+	var t := Timer.new()
+	t.wait_time = 2.0
+	t.autostart = true
+	t.timeout.connect(func(): info.text = status())
+	v.add_child(t)
+	var row: HBoxContainer = ui.hbox(v)
+	ui.primary(ui.button("▶ شاهد إعلان واكسب", func():
+		var manager: bool = Game.career.role == "manager"
+		if not show(func():
+				offer("m" if manager else "p", 3 if manager else 10, "مكافأة الإعلان")
+				ui.last_note = grant()
+				refresh.call()):
+			ui.last_note = status()
+			refresh.call(), row))
+	ui.button("رجّع الإعلان الحقيقي" if testing else "فحص بإعلان تجريبي", func():
+		set_testing(not testing)
+		refresh.call(), row)
+
 # ---------- المكافآت اللي ينفع تتضاعف ----------
 ## kind: "m" ميزانية المدرب بالمليون، "p" رصيد اللاعب بالألف
 static func offer(kind: String, amount: int, why: String) -> void:

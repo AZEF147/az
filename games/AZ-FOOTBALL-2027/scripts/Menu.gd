@@ -95,8 +95,19 @@ static func _card(ui: Node, parent: Control, art: String, title: String, cb: Cal
 	strip.position = Vector2(4, rect.size.y - 50)
 	strip.size = Vector2(rect.size.x - 8, 46)
 	b.add_child(strip)
+	var hue := Color(["#2979ff", "#ffb300", "#00c853", "#ff3d71", "#aa66ff", "#00c6d7", "#ff6d00", "#ffd600"][i % 8])
+	strip.color = Color(hue.darkened(0.6), 0.9)
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(hue, 0.35)
+		sb.border_color = hue
+		sb.set_border_width_all(3)
+		sb.set_corner_radius_all(16)
+		sb.shadow_color = Color(hue, 0.45)
+		sb.shadow_size = 9
+		b.add_theme_stylebox_override(st, sb)
 	var edge := ColorRect.new()
-	edge.color = Color("#2ff0a8")
+	edge.color = hue
 	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	edge.position = Vector2(4, rect.size.y - 52)
 	edge.size = Vector2(rect.size.x - 8, 3)
