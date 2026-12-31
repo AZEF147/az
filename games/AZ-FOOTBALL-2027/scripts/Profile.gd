@@ -67,6 +67,21 @@ static func show(ui) -> void:
 		ui.label(v, "المدير الفني", 34)
 		ui.label(v, "فوز %d  •  تعادل %d  •  خسارة %d" % [c.record[0], c.record[1], c.record[2]], 24, ui.ACCENT)
 		ui.label(v, "مواسم: %d  •  ثقة الإدارة: %d" % [c.season, c.trust], 20, ui.MUTED)
+	var links: Node = ui.grid(4, ui.box)
+	if player:
+		pic(ui, links, "training", "التدريب", ui.training)
+		pic(ui, links, "offers", "العقود والعروض", ui.offers)
+		pic(ui, links, "talk", "مقابلة المدرب", ui.ask_coach)
+		pic(ui, links, "agent", "وكيلي", ui.agent_screen)
+		pic(ui, links, "shop", "المتجر", ui.shop)
+		pic(ui, links, "sponsors", "الرعاة", ui.sponsors_screen)
+		pic(ui, links, "traits", "المهارات", ui.traits_screen)
+		pic(ui, links, "phone", "موبايلي", ui.phone)
+	else:
+		pic(ui, links, "tactics", "التشكيلة والخطة", ui.squad)
+		pic(ui, links, "market", "سوق الانتقالات", ui.market)
+		pic(ui, links, "finance", "المالية", ui.finances)
+		pic(ui, links, "squad", "قائمة الفريق", func(): Career.squad_page(ui))
 	var tr: Node = ui.card(ui.box)
 	ui.label(tr, "الألقاب", 24, ui.GOLD)
 	if c.titles.is_empty():
@@ -229,6 +244,39 @@ static func phone(ui, app := "") -> void:
 	_tap(ui, bar, "⌂ الرئيسية", Color("#2b2860"), func(): phone(ui))
 	_tap(ui, bar, "قفل الموبايل", Color("#2b2860"), ui.hub)
 
+## زرار صغير بصورة
+static func pic(ui: Node, grid: Node, art: String, title: String, cb: Callable) -> void:
+	var b: Button = ui.button("", cb, grid)
+	b.custom_minimum_size = Vector2(0, 150)
+	b.clip_contents = true
+	var img := TextureRect.new()
+	img.texture = load("res://art/btn_%s.jpg" % art)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(img)
+	img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "top"]:
+		img.set("offset_" + side, 4)
+	for side in ["right", "bottom"]:
+		img.set("offset_" + side, -4)
+	var l := Label.new()
+	l.text = title
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_override("font", load("res://fonts/bold.tres"))
+	l.add_theme_font_size_override("font_size", 19)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.02, 0.04, 0.1, 0.82)
+	back.set_content_margin_all(4)
+	l.add_theme_stylebox_override("normal", back)
+	b.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	l.offset_left = 4
+	l.offset_right = -4
+	l.offset_bottom = -4
+
 ## كارت لاعب من قايمة الفريق
 static func card(ui: Node, p: Dictionary) -> void:
 	ui.screen("")
@@ -243,4 +291,15 @@ static func card(ui: Node, p: Dictionary) -> void:
 		ui.label(v, "الراتب %d ألف • باقي في العقد %d سنة • %s" % [p.get("wage", Boss.wage_of(p)), p.get("contract", 1), p.get("role", Boss.ROLES[p.pos][0])], 19)
 	var goals: int = Game.career.scorers.get(p.name, [0, 0])[1] if Game.career.scorers.get(p.name) is Array else 0
 	ui.label(v, "أهداف الموسم %d" % goals, 19, Color("#ffc857"))
-	ui.button("رجوع للفريق", func(): Tables.squad_list(ui))
+	var links: Node = ui.grid(4, ui.box)
+	if p.has("me"):
+		pic(ui, links, "profile", "بروفايلي", func(): show(ui))
+		pic(ui, links, "training", "التدريب", ui.training)
+		pic(ui, links, "offers", "العقود والعروض", ui.offers)
+		pic(ui, links, "phone", "موبايلي", ui.phone)
+	elif Game.career.role == "manager":
+		pic(ui, links, "renew", "تجديد العقد", ui.contracts)
+		pic(ui, links, "sell", "بيع أو إعارة", ui.my_players)
+		pic(ui, links, "tactics", "التشكيلة", ui.squad)
+		pic(ui, links, "market", "سوق الانتقالات", ui.market)
+	pic(ui, links, "squad", "رجوع للفريق", func(): Tables.squad_list(ui))
