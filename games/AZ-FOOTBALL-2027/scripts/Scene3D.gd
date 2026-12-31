@@ -91,6 +91,9 @@ func _build() -> void:
 	if kind == "gala":
 		Gala.stage(self)
 		return
+	if kind.begins_with("life"):
+		Life.stage(self)
+		return
 	box(Vector3(14, 0.1, 10), Vector3(0, -0.05, 0), Color("#3a2f28"))
 	if kind == "press":
 		box(Vector3(10, 4, 0.1), Vector3(0, 2, -1.2), Color("#10203a"))

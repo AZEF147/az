@@ -1,6 +1,9 @@
 package com.godot.game;
 
 import android.app.Activity;
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 
 import androidx.annotation.NonNull;
 
@@ -84,6 +87,17 @@ public class AzAds extends GodotPlugin {
                 lastError = error.getCode() + ": " + error.getMessage();
             }
         });
+    }
+
+    /** True when Android says the phone has a working internet connection. */
+    @UsedByGodot
+    public boolean isOnline() {
+        final Activity activity = getActivity();
+        if (activity == null) return false;
+        ConnectivityManager cm = (ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null || cm.getActiveNetwork() == null) return false;
+        NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     @UsedByGodot

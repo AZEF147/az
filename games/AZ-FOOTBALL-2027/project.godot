@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 
-config/version="4.9"
+config/version="5.0"
 config/quit_on_go_back=false
 config/name="AZ FOOTBALL 2027"
 config/description="Az future studio"

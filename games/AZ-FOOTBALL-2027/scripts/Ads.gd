@@ -50,14 +50,15 @@ static func set_testing(on: bool) -> void:
 static func status() -> String:
 	if _plugin == null:
 		return "الإعلانات بتشتغل في نسخة الأندرويد بس"
+	var net := "النت على الموبايل: " + ("شغال ✓" if _plugin.isOnline() else "مش واصل ✗")
 	if _plugin.isReady():
-		return "الإعلان جاهز" + (" (تجريبي)" if testing else "")
+		return net + "\nالإعلان جاهز" + (" (تجريبي)" if testing else "")
 	var e := str(_plugin.lastError())
 	if e == "":
-		return "الإعلان بيحمّل..."
+		return net + "\nالإعلان بيحمّل..."
 	var code := e.get_slice(":", 0)
-	var why: String = {"0": "مشكلة داخلية عند جوجل", "1": "رقم الوحدة أو إعدادها في AdMob غلط", "2": "مفيش اتصال بالنت", "3": "جوجل مبعتتش إعلان للتطبيق ده (جديد أو لسه متراجعش)"}.get(code, "سبب تاني")
-	return "%s\nكود جوجل %s" % [why, e]
+	var why: String = {"0": "مشكلة داخلية عند جوجل", "1": "رقم الوحدة أو إعدادها في AdMob غلط", "2": "الاتصال بسيرفر إعلانات جوجل فشل (جرّب تقفل VPN أو مانع الإعلانات أو DNS خاص)", "3": "جوجل مبعتتش إعلان للتطبيق ده (جديد أو لسه متراجعش)"}.get(code, "سبب تاني")
+	return "%s\n%s\nكود جوجل %s" % [net, why, e]
 
 ## كارت ثابت في صفحة المكافآت: اتفرج واكسب، ولو مش شغال يقولك ليه
 static func card(ui: Node, refresh: Callable) -> void:
@@ -119,6 +120,6 @@ static func button(ui: Node, parent: Node, refresh: Callable) -> void:
 		if not show(func():
 				ui.last_note = grant()
 				refresh.call()):
-			ui.last_note = "الإعلان لسه بيحمّل، جرّب كمان شوية (محتاج نت)"
+			ui.last_note = status()
 			refresh.call(), parent)
 	ui.primary(b)
