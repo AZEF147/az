@@ -218,28 +218,37 @@ static func stage(sc) -> void:
 	var root: Node3D = sc.root
 	var gold := _mat(Color("#d9a62e"), 0.8, 0.15)
 	var marble := _mat(Color("#e9e4da"), 0.15)
-	_box(root, Vector3(16, 0.1, 7), _mat(Color("#10152a"), 0.4), Vector3(0, -0.05, 0.4))
-	_box(root, Vector3(16, 0.04, 0.07), gold, Vector3(0, 0.02, 2.1))
+	var navy := _mat(Color("#121a3f"), 0.4)
+	var team := str(Game.my_club().name) if Game.career.has("role") else "AZ"
+	var home := Color(Game.my_club().color) if Game.career.has("role") else Color("#1d4ed8")
+	StadiumSet.build(root, home, Color("#f2f2f2"), team, -0.55, 16.0)
+	# مسرح على أرض الملعب بحرف دهبي وليد
+	_box(root, Vector3(10.4, 0.55, 4.8), navy, Vector3(0, -0.28, 0.25))
+	for y in [-0.04, -0.5]:
+		StadiumSet.lit(root, Vector3(10.46, 0.035, 4.86), Vector3(0, y, 0.25), Color("#e8b73c"))
+	StadiumSet.lit(root, Vector3(10.48, 0.05, 4.88), Vector3(0, -0.1, 0.25), Color("#2ff0a8"))
+	sc.label3("★  AZ FOOTBALL 2027  •  Az future studio  ★", Vector3(0, -0.3, 2.7), 0.0032, Color("#ffe9a8"))
+	StadiumSet.beams(root, -7.0, -0.3, [Color("#7fe8ff"), Color("#ffe6a0"), Color.WHITE])
+	StadiumSet.fireworks(root, -12.0, 4.5, [Color("#ffd36a"), Color("#2ff0a8"), Color("#7fe8ff"), Color.WHITE])
+	for s in [-1.0, 1.0]:
+		StadiumSet.sparks(root, Vector3(s * 4.6, 0.0, 1.9))
+		StadiumSet.sparks(root, Vector3(s * 1.95, 0.0, -1.5))
 	_box(root, Vector3(1.0, 0.012, 2.6), _mat(Color("#8e1027")), Vector3(0, 0.006, 1.35)) # سجادة حمرا
-	_box(root, Vector3(16, 7, 0.1), _mat(Color("#0b1022")), Vector3(0, 3.4, -1.75))
 	# المنصة: الأول في النص وأعلى
 	for p in [[0.0, 0.5, "1"], [-0.95, 0.32, "2"], [0.95, 0.2, "3"]]:
 		_box(root, Vector3(0.9, p[1], 0.85), marble, Vector3(p[0], p[1] / 2.0, -0.05))
 		_box(root, Vector3(0.94, 0.035, 0.89), gold, Vector3(p[0], p[1], -0.05))
 		_box(root, Vector3(0.94, 0.03, 0.89), gold, Vector3(p[0], 0.015, -0.05))
 		sc.label3(p[2], Vector3(p[0], p[1] / 2.0, 0.385), 0.0035, Color("#9a6f10"))
-	# أعمدة كلاسيك بتيجان
+	# برجين نور على جنب المسرح بدل الحيطة، والاستاد كله باين وراهم
 	for s in [-1.0, 1.0]:
 		for x in [2.15, 3.35]:
-			var at := Vector3(s * x, 0, -1.45)
-			_box(root, Vector3(0.46, 0.18, 0.46), gold, at + Vector3(0, 0.09, 0))
-			_mesh(root, _cyl(0.15, 0.17, 3.0), marble, at + Vector3(0, 1.68, 0))
-			for i in 8:
-				var a := i * TAU / 8.0
-				_mesh(root, _cyl(0.016, 0.018, 2.9), _mat(Color("#cfc8ba")), at + Vector3(cos(a) * 0.155, 1.68, sin(a) * 0.155))
-			_box(root, Vector3(0.48, 0.16, 0.48), gold, at + Vector3(0, 3.26, 0))
-		for i in 12: # ستارة على الأطراف
-			_mesh(root, _cyl(0.12, 0.12, 5.0), _mat(Color("#7a0f22") if i % 2 == 0 else Color("#560916")), Vector3(s * (3.85 + i * 0.17), 2.5, -1.4))
+			var at := Vector3(s * x, 0, -1.6)
+			_box(root, Vector3(0.3, 3.3, 0.2), navy, at + Vector3(0, 1.65, 0))
+			StadiumSet.lit(root, Vector3(0.06, 3.1, 0.22), at + Vector3(0, 1.65, 0.01), Color("#e8b73c"))
+			for i in 6:
+				_ball(root, 0.07, _mat(Color("#fff3c8"), 0.0, 2.0), at + Vector3(0, 0.55 + i * 0.5, 0.13))
+			_box(root, Vector3(0.5, 0.14, 0.4), gold, at + Vector3(0, 3.35, 0))
 	# شاشة الحفل: لوجو اللعبة والشركة
 	_box(root, Vector3(3.6, 1.2, 0.05), gold, Vector3(0, 2.62, -1.68))
 	_box(root, Vector3(3.5, 1.1, 0.06), _mat(Color("#0d1a3d"), 0.0, 0.3), Vector3(0, 2.62, -1.67))
@@ -280,13 +289,13 @@ static func stage(sc) -> void:
 	_ring(root, 0.19, 0.22, gold, Vector3(-2.0, 0.86, 0.6))
 	# الحضور من ضهرهم
 	for row in 2:
-		for i in 13:
-			var x := -3.6 + i * 0.6 + row * 0.3
-			var z := 2.85 + row * 0.55
-			_ball(root, 0.12, _mat(Color("#07090f")), Vector3(x, 0.28 - row * 0.05, z))
-			_mesh(root, _cyl(0.14, 0.25, 0.3), _mat(Color("#05060b")), Vector3(x, 0.06 - row * 0.05, z))
-	sc.cam.position = Vector3(0.0, 1.9, 6.4)
-	sc.cam.look_at(Vector3(0, 1.05, 0))
+		for i in 17:
+			var x := -4.8 + i * 0.6 + row * 0.3
+			var z := 3.2 + row * 0.6
+			_ball(root, 0.12, _mat(Color("#07090f")), Vector3(x, -0.02 - row * 0.05, z))
+			_mesh(root, _cyl(0.14, 0.25, 0.34), _mat(Color("#05060b")), Vector3(x, -0.26 - row * 0.05, z))
+	sc.cam.position = Vector3(0.0, 2.05, 7.35)
+	sc.cam.look_at(Vector3(0, 1.08, 0))
 
 ## الاسم من غير اللي بين القوسين (زي عدد الأهداف)، علشان يتنطق صح
 static func _clean(n: String) -> String:
@@ -387,7 +396,12 @@ static func show(ui, list: Array, step: int, then: Callable) -> void:
 	tw.tween_interval(3.4)
 	tw.tween_callback(func():
 		winner.facing = Vector3(0, 0, 1)
-		winner.hold_up = 60.0
-		var lift := trophy.create_tween()
-		lift.tween_property(trophy, "position", Vector3(0.0, 0.52 + 1.98 * winner.scale.y, 0.05), 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		winner.cup_t = 90.0
+		if not coach:
+			winner.medal()
+		sc.holder = winner
+		sc.held = trophy # من هنا الكاس بيمشي مع إيديه
+		var lift := winner.create_tween()
+		lift.tween_interval(1.3)
+		lift.tween_property(winner, "cup_up", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 		next.disabled = false)

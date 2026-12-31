@@ -18,6 +18,7 @@ var pass_swipe := Vector2.ZERO
 const SWIPE := 34.0
 var defending := false
 var keeping := false
+var taps := {} # موجة صغيرة على الزرار لما تدوس: الاسم -> وقت اللمسة
 var font: Font = load("res://fonts/bold.tres")
 
 func _ready() -> void:
@@ -120,6 +121,9 @@ func _near(at: Vector2, reach: float) -> String:
 	return found
 
 func _press(k: String) -> void:
+	taps[k] = Time.get_ticks_msec()
+	if Game.settings.vibrate and OS.has_feature("mobile"):
+		Input.vibrate_handheld(14) # هزة خفيفة تحس بيها بالزرار
 	if k == "shoot":
 		shot_start = Time.get_ticks_msec()
 		_read_shot()
@@ -229,13 +233,19 @@ func _draw() -> void:
 	_ellipse(k, 30, Color(0.78, 0.82, 0.92, 0.95))
 	for key in buttons():
 		var b: Array = buttons()[key]
-		var col := Color(0.55, 0.58, 0.64)
 		var on := held(key)
-		var r: float = b[1] * (0.92 if on else 1.0)
+		var r: float = b[1] * (0.93 if on else 1.0)
 		var o: Vector2 = b[0]
-		# لون صريح مريح للعين، وينور لما تدوس
-		_ellipse(o, r, Color(0.9, 0.92, 0.95, 0.55) if on else Color(col, 0.34))
-		draw_arc(o, r - 2.0, 0, TAU, 72, Color(1, 1, 1, 0.95 if on else 0.55), 4.0 if on else 2.5, true)
+		# رمادي شفاف زي الزجاج: ضل تحته، لمعة من فوق، وحرفين
+		_ellipse(o + Vector2(0, 5), r, Color(0, 0, 0, 0.22))
+		_ellipse(o, r, Color(0.88, 0.91, 0.96, 0.58) if on else Color(0.3, 0.33, 0.4, 0.46))
+		_ellipse(o, r * 0.8, Color(1, 1, 1, 0.16 if on else 0.07))
+		draw_arc(o, r * 0.84, PI * 1.14, PI * 1.86, 36, Color(1, 1, 1, 0.34), 3.0, true)
+		draw_arc(o, r - 1.5, 0, TAU, 72, Color(1, 1, 1, 0.95 if on else 0.72), 4.0 if on else 2.5, true)
+		draw_arc(o, r - 7.0, 0, TAU, 72, Color(0.05, 0.07, 0.12, 0.3), 2.0, true)
+		var since: float = (Time.get_ticks_msec() - int(taps.get(key, -1000))) / 260.0
+		if since < 1.0: # الموجة
+			draw_arc(o, r + 26.0 * since, 0, TAU, 72, Color(1, 1, 1, 0.7 * (1.0 - since)), 5.0 * (1.0 - since) + 1.0, true)
 		_icon(key, o - Vector2(0, r * 0.2), r * 0.9, Color.WHITE)
 		var at := o + Vector2(-r, r * 0.56)
 		draw_string_outline(font, at, b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.34), 6, Color(0, 0, 0, 0.45))

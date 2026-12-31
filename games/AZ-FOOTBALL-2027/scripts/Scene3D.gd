@@ -13,6 +13,8 @@ var spots: Array = []
 var walker: Footballer
 var walk_to := Vector3.INF
 var suspense := 0.0
+var holder: Footballer # الفايز وهو ماسك الجايزة
+var held: Node3D
 var t := 0.0
 
 func _ready() -> void:
@@ -31,6 +33,8 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#aab4c8")
 	env.ambient_light_energy = 0.55
+	if kind == "gala": # ليلة في الاستاد
+		StadiumSet.sky(env)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	root.add_child(we)
@@ -44,6 +48,9 @@ func _ready() -> void:
 	lamp.light_color = Color("#ffd8a0")
 	lamp.light_energy = 0.7
 	root.add_child(lamp)
+	if kind == "gala":
+		sun.light_energy = 0.7
+		lamp.light_energy = 0.3
 	cam = Camera3D.new()
 	cam.fov = 38
 	root.add_child(cam)
@@ -189,6 +196,8 @@ func _process(delta: float) -> void:
 		walker.vel = gap.normalized() * minf(1.7, gap.length() * 3.0) if gap.length() > 0.04 else Vector3.ZERO
 		walker.position += walker.vel * delta
 		walker.animate(delta)
+	if held and holder:
+		held.position = held.position.lerp(holder.grip() + Vector3(0, -0.02, 0.03), 1.0 - exp(-delta * 14.0))
 	if kind == "gala":
 		talking = 1.0
 		suspense -= delta

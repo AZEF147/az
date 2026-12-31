@@ -92,7 +92,7 @@ func _draw_flash() -> void:
 		_txt(_flash, 44, 324, 30, 21, ink)
 
 ## مربع ثابت جنب النتيجة، والكلام جواه هو اللي بيتحرك
-const PRAYER := "الرجاء الدعاء لإخواتنا في فلسطين   ✦   والدعاء لإخواتنا في حادث دائري الوراق"
+const PRAYER := "الرجاء الدعاء لإخواتنا في فلسطين   ✦   والدعاء لإخواتنا في حادث دائري الوراق   ✦   صلِّ على النبي صلى الله عليه وسلم   ✦   أستغفر الله العظيم"
 var _ticker: Label
 
 func _draw_prayer(h: float) -> void:
@@ -124,7 +124,7 @@ func _make_ticker() -> void:
 func _scroll(delta: float) -> void:
 	if _ticker == null:
 		_make_ticker()
-	_ticker.position.x += 42.0 * delta # العربي بيتقرا من اليمين، فالشريط ماشي لليمين
+	_ticker.position.x += 52.0 * delta # العربي بيتقرا من اليمين، فالشريط ماشي لليمين
 	if _ticker.position.x > 290.0:
 		_ticker.position.x = -_ticker.size.x
 

@@ -111,6 +111,9 @@ var hud: CanvasLayer
 var lbl_msg: Label
 var lbl_name: Label
 var marker: MeshInstance3D
+var arrow: MeshInstance3D
+var trail: Array[MeshInstance3D] = []
+var trail_at: Array[Vector3] = []
 var pad: Control
 
 func _exit_tree() -> void:
@@ -523,8 +526,8 @@ func _build_world() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.07
-	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 1.17
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -586,11 +589,62 @@ func _build_world() -> void:
 	corner_mark = _ring(1.2, 1.6, Color(1.0, 0.45, 0.2, 0.85))
 	corner_mark.visible = false
 	marker = _ring(0.5, 0.66, Color("#ffe14d"))
+	_build_fx()
 	cam = Camera3D.new()
 	cam.fov = 27.0
 	add_child(cam)
 	cam.position = Vector3(0, 19, 37)
 	cam.look_at(Vector3(0, 0, 0))
+
+## سهم فوق اللاعب اللي بتتحكم فيه، وذيل نور ورا التسديدة القوية
+func _build_fx() -> void:
+	arrow = MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.26
+	cone.bottom_radius = 0.0
+	cone.height = 0.34
+	cone.radial_segments = 4
+	arrow.mesh = cone
+	var am := StandardMaterial3D.new()
+	am.albedo_color = Color("#ffe14d")
+	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	arrow.material_override = am
+	arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arrow.visible = false
+	add_child(arrow)
+	var dot := SphereMesh.new()
+	dot.radius = 0.15
+	dot.height = 0.3
+	dot.radial_segments = 8
+	dot.rings = 4
+	for i in 9:
+		var t := MeshInstance3D.new()
+		t.mesh = dot
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(1.0, 0.92, 0.6, 0.42 * (1.0 - i / 9.0))
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		t.material_override = m
+		t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		t.scale = Vector3.ONE * (1.0 - i * 0.085)
+		t.visible = false
+		add_child(t)
+		trail.append(t)
+
+func _fx_step() -> void:
+	arrow.visible = active != null and marker.visible
+	if arrow.visible:
+		var above := 3.0 if owner_p == active else 2.55 # الاسم بيبقى تحت السهم
+		arrow.position = active.position + Vector3(0, above + sin(Time.get_ticks_msec() / 160.0) * 0.08, 0)
+		arrow.rotate_y(0.05)
+	var fast := owner_p == null and sp.is_empty() and bvel.length() > 17.0
+	trail_at.push_front(ball.position)
+	if trail_at.size() > trail.size() + 1:
+		trail_at.pop_back()
+	for i in trail.size():
+		trail[i].visible = fast and i + 1 < trail_at.size() and trail_at[i + 1].distance_to(ball.position) < 9.0
+		if trail[i].visible:
+			trail[i].position = trail_at[i + 1]
 
 ## قوس الركنية
 func _corner_flag(at: Vector3, sx: float, sz: float, white: Color) -> void:
@@ -893,6 +947,8 @@ func _lighten() -> void:
 func _physics_process(delta: float) -> void:
 	for i in sim_speed:
 		_step(delta)
+	if arrow:
+		_fx_step()
 
 func _step(delta: float) -> void:
 	_aim_line()

@@ -37,6 +37,8 @@ var energy := 100.0
 var boost := 1.0 # تأثير كلام المدرب
 var hold_up := 0.0 # رمية تماس
 var hold_one := 0.0 # الحكم يرفع الكارت
+var cup_t := 0.0 # ماسك الكاس بإيديه الاتنين
+var cup_up := 0.0 # 0 قدام صدره، 1 فوق راسه
 var _jump := 0.0
 var _slide := 0.0
 var _fall := 0.0
@@ -274,8 +276,24 @@ uniform float wrist_y = 0.91;
 uniform sampler2D skin_map : source_color, filter_linear_mipmap; // بشرة حقيقية (MakeHuman CC0)
 uniform vec3 skin_gain = vec3(1.0);
 uniform float brows = 1.0;
+uniform float bulk = 1.0; // عضلات وملبس: المجسم أملى ومتناسق
 varying vec2 real;
-void vertex() { real = CUSTOM0.xy; }
+void vertex() {
+	real = CUSTOM0.xy;
+	if (COLOR.a < 0.5 && COLOR.b < 0.5 && suit < 0.5) {
+		float y = UV.y;
+		float grow;
+		if (COLOR.r > 0.5) grow = 0.013 * smoothstep(wrist_y + 0.01, wrist_y + 0.3, y); // دراع وكتف
+		else {
+			grow = mix(0.017, 0.003, smoothstep(neck_y - 0.11, neck_y - 0.01, y)); // صدر وضهر
+			grow = mix(grow, 0.011, 1.0 - smoothstep(0.98, 1.08, y)); // شورت
+			grow = mix(grow, 0.012, 1.0 - smoothstep(hem - 0.04, hem + 0.02, y)); // فخد
+			grow = mix(grow, 0.010, 1.0 - smoothstep(0.42, 0.52, y)); // سمانة
+			grow *= smoothstep(0.05, 0.16, y);
+		}
+		VERTEX += NORMAL * grow * bulk;
+	}
+}
 vec3 jersey(float y, float z) {
 	bool alt = false;
 	if (pattern == 1) alt = mod(floor((z + 1.02) / 0.052), 2.0) < 0.5;
@@ -397,7 +415,7 @@ static func _v(a: Array) -> Vector3:
 ## detail: المدرب والمقابلات (بدلة كاملة)
 func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, pattern := 0) -> void:
 	var pick := randi() % 6
-	var skin: Color = [Color("#f1c6a2"), Color("#e2ac82"), Color("#cc9166"), Color("#a9714a"), Color("#80502f"), Color("#5a3822")][pick]
+	var skin: Color = [Color("#e8b48e"), Color("#dba179"), Color("#cc9166"), Color("#a9714a"), Color("#80502f"), Color("#5a3822")][pick]
 	var hair: Color = [Color("#14100e"), Color("#3b2416"), Color("#8a6428"), Color("#1d1612"), Color("#c9a45c")][randi() % 5]
 	# الشكل اللي اللاعب اختاره لنفسه (لاعبي، ومدربي، وحكمي)
 	var look: Dictionary = data.get("look", Game.settings.look if data.has("me") else {})
@@ -591,7 +609,7 @@ func number(n: int, col: Color) -> void:
 	l.modulate = col
 	l.outline_size = 0
 	l.visibility_range_end = 48.0
-	l.position = Vector3(_j.back - 0.012, 1.29, 0)
+	l.position = Vector3(_j.back - 0.032, 1.29, 0)
 	l.font = load("res://fonts/bold.tres")
 	l.rotation.y = -PI / 2
 	_chest.add_child(l)
@@ -606,16 +624,40 @@ func shirt_name(n: String, col: Color) -> void:
 	l.modulate = col
 	l.outline_size = 0
 	l.visibility_range_end = 30.0
-	l.position = Vector3(_j.back_hi - 0.014, 1.41, 0)
+	l.position = Vector3(_j.back_hi - 0.034, 1.41, 0)
 	l.rotation.y = -PI / 2
 	_chest.add_child(l)
 
 func armband() -> void:
-	_part(_arms[0], _capsule(0.062, 0.17), Color("#ffe14d"), Vector3(0, -0.11, 0), Vector3(1.0, 0.55, 1.0))
+	_part(_arms[0], _capsule(0.074, 0.17), Color("#ffe14d"), Vector3(0, -0.11, 0), Vector3(1.0, 0.55, 1.0))
 
 func act(kind: String, secs: float) -> void:
 	pose = kind
 	pose_t = secs
+
+## ميدالية التتويج على الصدر
+func medal(c := Color("#f2bd3a")) -> void:
+	var x: float = _j.front + (0.004 if data.get("suit", false) else 0.03)
+	for s in [-1.0, 1.0]:
+		var band := _part(_chest, _cube(Vector3(0.008, 0.21, 0.028)), Color("#c8102e") if s < 0 else Color("#f4f4f4"), Vector3(x, 1.39, s * 0.035))
+		band.rotation.x = s * 0.36
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.046
+	disc.bottom_radius = 0.046
+	disc.height = 0.014
+	var m := _part(_chest, disc, c, Vector3(x + 0.008, 1.27, 0))
+	m.rotation.z = PI / 2
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = c
+	gold.metallic = 0.8
+	gold.roughness = 0.25
+	gold.emission_enabled = true
+	gold.emission = c.darkened(0.55)
+	m.material_override = gold
+
+## المكان اللي ما بين إيديه (الكاس بيتحط فيه)
+func grip() -> Vector3:
+	return (_hands[0].global_position + _hands[1].global_position) * 0.5
 
 func tie(c: Color) -> void:
 	_part(_chest, _cube(Vector3(0.012, 0.26, 0.045)), c, Vector3(_j.front + 0.004, 1.34, 0))
@@ -675,6 +717,29 @@ func _pose(delta: float) -> void:
 				_elbows[i].rotation.z = 2.4
 				_hands[i].rotation.z = 0.5
 			_head.rotation.z = -0.3
+		"victory": # دراعين لفوق على شكل V وبيهزهم
+			_t += delta * 2.0
+			var pump := sin(_t * 3.0)
+			for i in 2:
+				_arms[i].rotation = Vector3((-0.42 if i == 0 else 0.42), 0, 2.55 + pump * 0.18)
+				_elbows[i].rotation.z = 0.25 + maxf(0.0, -pump) * 0.5
+			_head.rotation.z = 0.16
+			_body.position.y = maxf(0.0, pump) * 0.09
+		"kneel": # راكع على ركبة قدام في صورة التتويج وإيده بتشاور
+			_t += delta * 2.0
+			_legs[0].rotation = Vector3(0, 0, 1.5)
+			_knees[0].rotation.z = -1.55
+			_feet[0].rotation.z = 0.05
+			_legs[1].rotation = Vector3(0, 0, 0.0)
+			_knees[1].rotation.z = -1.62
+			_feet[1].rotation.z = -0.55
+			_body.position.y = -0.45
+			var up := maxf(0.0, sin(_t * 2.2))
+			_arms[1].rotation = Vector3(0.2, 0, 0.9 + up * 1.5)
+			_elbows[1].rotation.z = 1.7 - up * 1.2
+			_arms[0].rotation = Vector3(-0.1, 0, 0.75)
+			_elbows[0].rotation.z = 0.7
+			_head.rotation.z = 0.12
 		"sad":
 			_head.rotation.z = -0.35
 			for i in 2:
@@ -691,7 +756,7 @@ func _celebration(spine: Node3D, speed: float) -> void:
 			_elbows[0].rotation.z = 0.25
 			_elbows[1].rotation.z = 0.25
 			_body.position.y = absf(sin(_t * 2.2)) * 0.28
-		1: # الطيارة
+		1 when speed > 0.6: # الطيارة (وهو بيجري بس، واقف بتبقى شكلها وحش)
 			for i in 2:
 				_arms[i].rotation = Vector3(1.5 if i == 0 else -1.5, 0, 0)
 				_elbows[i].rotation.z = 0.05
@@ -903,6 +968,15 @@ func animate(delta: float) -> void:
 		quick = 26.0
 	if pose_t > 0.0:
 		_pose(delta)
+	if cup_t > 0.0: # إيديه الاتنين على الكاس
+		cup_t -= delta
+		for i in 2:
+			var s := 1.0 if i == 0 else -1.0
+			_arms[i].rotation = Vector3(s * lerpf(-0.16, 0.15, cup_up), 0, lerpf(0.62, 2.66, cup_up))
+			_elbows[i].rotation = Vector3(0, 0, lerpf(1.25, 0.32, cup_up))
+			_hands[i].rotation = Vector3(0, 0, 0.25)
+		_head.rotation = Vector3(0, 0, 0.16 * cup_up)
+		spine.rotation = Vector3(0, 0, 0.06 * cup_up)
 	_neck.rotation = _head.rotation * 0.4 # الرقبة بتشارك الراس في اللفة
 	_head.rotation *= 0.6
 	var mix := 1.0 - exp(-quick * delta)
