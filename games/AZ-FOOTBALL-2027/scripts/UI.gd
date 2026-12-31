@@ -762,7 +762,7 @@ func tabs(active_i: int) -> void:
 const ART := [["التشكيلة والخطة", "tactics", "#4c7dff"], ["تشكيلة", "tactics", "#4c7dff"], ["طلباتي", "requests", "#9b5cff"], ["مقابلة", "talk", "#4c7dff"],
 	["رعاة", "sponsors", "#ffb020"], ["العقود والعروض", "offers", "#ff6f91"], ["عروض التدريب", "jobs", "#4c7dff"], ["بيع وإعارة", "sell", "#19c98a"], ["إعارة", "loan", "#19c98a"],
 	["سوق", "market", "#19c98a"], ["قاعدة", "market", "#19c98a"], ["الحراس", "keeper", "#16c98d"], ["التدريب", "training", "#16c98d"], ["وكيل", "agent", "#9b5cff"],
-	["المتجر", "shop", "#ff8a3d"], ["الجوائز", "trophies", "#ffb020"], ["حفلة", "trophies", "#ffb020"], ["ألقاب", "profile", "#8b5cf6"], ["تجديد", "renew", "#ff6f91"],
+	["شحن", "finance", "#2ff0a8"], ["المتجر", "shop", "#ff8a3d"], ["الجوائز", "trophies", "#ffb020"], ["حفلة", "trophies", "#ffb020"], ["ألقاب", "profile", "#8b5cf6"], ["تجديد", "renew", "#ff6f91"],
 	["المالية", "finance", "#ffb020"], ["أهداف", "goals", "#ff6f91"], ["مهارات", "traits", "#52c7ff"], ["موبايل", "phone", "#9b5cff"], ["قائمة الفريق", "squad", "#52c7ff"],
 	["اعتزل", "retire", "#94a3b8"], ["الرئيس", "office", "#ffb020"], ["نادي", "stadium", "#19c98a"], ["النادي", "stadium", "#19c98a"], ["خروج", "exit", "#94a3b8"]]
 
@@ -861,6 +861,7 @@ func my_page() -> void:
 		_big(g, "حفلة الجوايز", func(): Awards.gala(self))
 		_big(g, "اشتري النادي", func(): Career.club_page(self))
 		_big(g, "سجلي وألقابي", func(): Profile.show(self))
+	_big(g, "شحن المتجر", func(): Charge.open(self))
 	_big(g, "خروج للقائمة", main_menu)
 	var links := grid(4, box) # كل الأزرار بصورها قدامك من غير سحب
 	for it in g:
@@ -1008,6 +1009,7 @@ func event_screen() -> void:
 
 func shop() -> void:
 	screen("المتجر والحياة", "رصيدك %d ألف" % Game.me().money, Game.my_club())
+	primary(button("شحن الرصيد والنقاط", func(): Charge.open(self)))
 	var g := grid(3)
 	for id in Events.ITEMS:
 		var it: Array = Events.ITEMS[id]
