@@ -777,6 +777,7 @@ func _build_stands() -> void:
 
 ## اللي واقفين على الخطوط: مدربين بالأسود، حكم راية، أطفال الكرة، ومنطقة فنية منقطة
 var flash_mat: ShaderMaterial
+var turf_mat: ShaderMaterial
 
 ## مؤثرات الملعب، وبتتشال على الموبايل التقيل
 func _build_effects() -> void:
@@ -790,6 +791,7 @@ func _build_effects() -> void:
 			Fx.flag(self, at + Vector3(0, 1.34, 0), Vector2(0.55, 0.38), Color("#ffd60a"), PI if s > 0 else 0.0)
 	if Game.lite_level() > 0:
 		return
+	turf_mat = Stadium.turf(self, wet)
 	flash_mat = Fx.flashes(self, HW, HL, 520 if q > 0 else 220)
 	if weather != 0:
 		Fx.beams(self, HW, HL, 0.36 if weather == 1 else 0.22)
@@ -1027,6 +1029,11 @@ func _process(delta: float) -> void:
 func _lighten() -> void:
 	if Game.lite_level() > 0:
 		sun.shadow_enabled = false
+		if turf_mat: # النجيلة البارزة أول حاجة تتشال على الموبايل التقيل
+			for ch in get_children():
+				if ch is MultiMeshInstance3D and ch.material_override == turf_mat:
+					ch.queue_free()
+			turf_mat = null
 		if blobs == null:
 			_build_blobs()
 
@@ -1725,7 +1732,7 @@ func _aim_line() -> void:
 	if kind == "curve":
 		power *= 0.85
 	var push: Vector2 = pad.direction()
-	var goal := Vector3(HL * dir(p.side), 0, clampf(push.y * speed_of(p, false) * 1.2, -1, 1) * 2.9)
+	var goal := Vector3(HL * dir(p.side), 0, clampf(stick(push).z * speed_of(p, false) * 1.2, -1, 1) * 2.9)
 	var v := _shot_velocity(goal, power, kind == "chip", kind, attr(p, "shoot"), 0.0)
 	var bend := Vector3.ZERO
 	if kind == "curve":
@@ -2648,21 +2655,86 @@ func _full_time() -> void:
 
 ## اتجاه العصا حسب الكاميرا
 func stick(aim: Vector2) -> Vector3:
+	if fp_on: # منظور أول: لفوق = قدامك، ويمين = يمين الكاميرا
+		var f := Vector3(cos(fp_yaw), 0, sin(fp_yaw))
+		return f * -aim.y + Vector3(-f.z, 0, f.x) * aim.x
 	if Touchline._cam() == 3:
 		var att := dir(human_side())
 		return Vector3(-aim.y * att, 0, aim.x * att)
 	return Vector3(aim.x, 0, aim.y)
 
+## منظور أول: الكاميرا بعين اللاعب اللي معاك
+var fp_on := false
+var fp_yaw := 0.0
+var _fp_pitch := 0.14
+var _fp_who: Footballer
+var _fp_bob := 0.0
+
+func _fp_camera(p: Footballer, delta: float) -> void:
+	var goal_way := Vector3(HL * dir(p.side), 0, 0) - p.position
+	var to_ball := ball.position - p.position
+	to_ball.y = 0
+	# معاك الكرة: بص على المرمى. من غيرها: عينك على الكرة (ومن قريب ما تلفش فجأة)
+	var look := goal_way
+	if owner_p != p:
+		var k := smoothstep(2.0, 6.0, to_ball.length())
+		look = goal_way.normalized().slerp(to_ball.normalized(), k) if to_ball.length() > 0.1 else goal_way
+	var yaw := atan2(look.z, look.x)
+	var fresh := not fp_on
+	if fresh:
+		fp_yaw = yaw
+	else:
+		var turn := wrapf(yaw - fp_yaw, -PI, PI)
+		fp_yaw = wrapf(fp_yaw + clampf(turn * minf(1.0, delta * 3.6), -delta * 2.8, delta * 2.8), -PI, PI)
+	var f := Vector3(cos(fp_yaw), 0, sin(fp_yaw))
+	var speed := p.vel.length()
+	_fp_bob += delta * speed * 2.1
+	var eye := p.position + Vector3(0, 1.84 * p.scale.y + sin(_fp_bob) * 0.028 * minf(1.0, speed / 6.0), 0) + f * 0.18 # قدام الوش، فما تشوفش راسك ولا شعرك
+	var pitch := clampf(atan2(eye.y - ball.position.y, maxf(to_ball.length(), 0.6)) * 0.55, 0.1, 0.6 if owner_p == p else 0.5) # معاك الكرة: تشوفها عند رجلك
+	_fp_pitch = pitch if fresh else lerpf(_fp_pitch, pitch, minf(1.0, delta * 4.0))
+	cam.fov = 74.0
+	cam.position = eye if fresh or cam.position.distance_to(eye) < 0.8 else cam.position.lerp(eye, minf(1.0, delta * 9.0))
+	cam.look_at(cam.position + f * cos(_fp_pitch) + Vector3(0, -sin(_fp_pitch), 0))
+	if _fp_who != p:
+		_fp_show()
+		_fp_who = p
+		p._head.visible = false # ما تشوفش راسك من جوه
+	fp_on = true
+
+func _fp_show() -> void:
+	if _fp_who and is_instance_valid(_fp_who) and _fp_who._head:
+		_fp_who._head.visible = true
+	_fp_who = null
+
+## رقعة النجيلة تمشي مع اللي الكاميرا بتبص عليه
+func _move_turf() -> void:
+	if radar: # في منظور أول الرادار ما يغطيش الكرة اللي عند رجلك
+		radar.modulate.a = 0.35 if fp_on else 1.0
+	if lbl_name: # والاسم اللي تحت كمان يختفي عشان الكرة تبان
+		lbl_name.modulate.a = 0.0 if fp_on else 1.0
+	if turf_mat == null:
+		return
+	var f := -cam.global_transform.basis.z
+	var reach := clampf(cam.position.y / maxf(-f.y, 0.05), 3.0, 60.0) if f.y < 0.0 else 12.0
+	var at := cam.position + f * minf(reach, 12.0 if fp_on else reach)
+	turf_mat.set_shader_parameter("center", at)
+
 func _camera(delta: float) -> void:
+	_move_turf()
+	var was_fp := fp_on
+	fp_on = false
 	if coaches and coaches.cine:
+		_fp_show()
 		return
 	if ref_panel: # الكاميرا ورا الحكم
+		_fp_show()
 		cam.fov = 46.0
 		var behind := referee.position + Vector3(0, 4.6, 9.5)
 		cam.position = cam.position.lerp(behind, minf(1.0, delta * 4.0))
 		cam.look_at(cam.position + Vector3(0, -3.6, -10.5))
 		return
 	if not sp.is_empty() and sp.type == "corner": # ورا اللي بيلعب الركنية
+		_fp_show()
 		var into := Vector3((HL - 8.0) * dir(sp.side), 0.5, 0)
 		var out: Vector3 = sp.pos - into
 		out.y = 0
@@ -2671,6 +2743,7 @@ func _camera(delta: float) -> void:
 		cam.look_at(into.lerp(sp.pos, 0.62))
 		return
 	if corner_t > 0.0:
+		_fp_show()
 		corner_t -= delta
 		var goal_x := HL * dir(corner_side)
 		var box := Vector3(goal_x - 8.0 * dir(corner_side), 1.0, 0)
@@ -2682,6 +2755,13 @@ func _camera(delta: float) -> void:
 			cam.look_at(box.lerp(ball.position, 0.35))
 		return
 	var mode := Touchline._cam()
+	if mode == 5 and not ref_panel and active and is_instance_valid(active) and not cfg.get("auto", false) and corner_t <= 0.0:
+		fp_on = was_fp
+		_fp_camera(active, delta)
+		return
+	_fp_show()
+	if mode == 5:
+		mode = 2
 	if cam.fov != 27.0:
 		cam.fov = 27.0
 	var focus := ball.position

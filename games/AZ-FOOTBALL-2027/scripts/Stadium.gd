@@ -18,13 +18,17 @@ void fragment() {
 	vec3 b = vec3(0.170, 0.352, 0.086);
 	vec3 col = mix(a, b, stripe) * (0.97 + 0.05 * band); // خطوط قص طولية زي ملاعب التلفزيون
 	col *= 1.07 - 0.13 * smoothstep(20.0, 64.0, length(world.xz * vec2(0.9, 1.25))); // النور متركز في النص
+	// الهوا: موجات بتعدي على النجيلة فتلمع وتغمق، والخيوط بتتمايل
+	float gust = texture(grain, world.xz * 0.028 - vec2(TIME * 0.045, TIME * 0.018)).r;
+	float sway = sin(TIME * 2.2 + world.x * 0.9 + world.z * 0.6) * (0.03 + 0.09 * smoothstep(0.35, 0.7, gust));
+	col *= 1.0 + (gust - 0.5) * 0.22;
 	float fine = texture(grain, world.xz * 0.23).r;
 	float wide = texture(grain, world.xz * 0.019).r;
 	col *= 0.80 + 0.32 * fine;
 	// عشب رفيع: خيوط ممدودة في اتجاه القص، بتختفي من بعيد
 	float near = 1.0 - smoothstep(25.0, 70.0, length(VERTEX));
-	float blade = texture(grain, vec2(world.x * 3.1, world.z * 0.6)).r;
-	float tuft = texture(grain, world.zx * vec2(1.7, 0.9) + 0.37).r;
+	float blade = texture(grain, vec2((world.x + sway) * 3.1, world.z * 0.6)).r;
+	float tuft = texture(grain, (world.zx + sway) * vec2(1.7, 0.9) + 0.37).r;
 	col *= 1.0 + near * ((blade - 0.5) * 0.7 + (tuft - 0.5) * 0.45);
 	float speck = texture(grain, world.xz * 4.7).r;
 	col *= 1.0 + near * (speck - 0.5) * 0.3;
@@ -139,6 +143,66 @@ static func _shader(code: String) -> ShaderMaterial:
 	sh.code = code
 	var m := ShaderMaterial.new()
 	m.shader = sh
+	return m
+
+## خيوط نجيلة طبيعية حوالين الكاميرا بتتمايل مع الهوا (بتتلف حوالين center فتفضل قدامك)
+const TURF := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, shadows_disabled;
+uniform vec3 center;
+uniform float size = 30.0;
+uniform float wet = 0.0;
+varying vec3 tone;
+float hash(float n) { return fract(sin(n) * 43758.5453); }
+void vertex() {
+	float id = float(INSTANCE_ID);
+	vec2 base = (vec2(mod(id, 80.0), floor(id / 80.0)) + vec2(hash(id * 1.7), hash(id * 3.1))) / 80.0 * size;
+	vec2 w = center.xz + mod(base - center.xz + size * 0.5, size) - size * 0.5;
+	float fade = 1.0 - smoothstep(size * 0.32, size * 0.49, length(w - center.xz));
+	float inside = step(abs(w.x), 55.0) * step(abs(w.y), 36.5);
+	float a = hash(id * 7.3) * 6.2831;
+	vec3 v = VERTEX * fade * inside * (0.75 + 0.6 * hash(id * 5.9));
+	v.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v.xz;
+	float tip = UV.y;
+	float gust = sin(TIME * 0.9 - w.x * 0.16 - w.y * 0.07) * 0.5 + 0.5;
+	v.x += tip * (0.012 + 0.04 * gust + 0.012 * sin(TIME * 3.4 + w.x * 2.3 + w.y * 1.7));
+	v.z += tip * 0.01 * sin(TIME * 2.7 + w.y * 2.9);
+	VERTEX = v + vec3(w.x, 0.0, w.y);
+	float stripe = smoothstep(0.47, 0.53, abs(fract((w.x + 52.5) / 11.0) - 0.5) * 2.0);
+	tone = mix(vec3(0.232, 0.446, 0.115), vec3(0.170, 0.352, 0.086), stripe);
+	tone *= mix(0.82, 1.3 + 0.15 * gust, tip) * (0.9 + 0.2 * hash(id * 11.1));
+}
+void fragment() {
+	ALBEDO = tone * (1.0 - 0.18 * wet);
+	ROUGHNESS = 1.0;
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+}
+"""
+
+static func turf(host: Node3D, wet: bool) -> ShaderMaterial:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 4: # حزمة من 4 ورقات
+		var at := Vector3(cos(i * 1.9), 0, sin(i * 1.9)) * 0.05
+		var side := Vector3(cos(i * 2.6), 0, sin(i * 2.6)) * 0.008
+		var top := at * 1.7 + Vector3(0, 0.055 + 0.012 * i, 0)
+		for v in [[at - side, 0.0], [at + side, 0.0], [top, 1.0]]:
+			st.set_uv(Vector2(0, v[1]))
+			st.add_vertex(v[0])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = st.commit()
+	mm.instance_count = 6400
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D.IDENTITY)
+	var m := _shader(TURF)
+	m.set_shader_parameter("wet", 1.0 if wet else 0.0)
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = m
+	mi.custom_aabb = AABB(Vector3(-70, -1, -50), Vector3(140, 2, 100))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(mi)
 	return m
 
 static func grass(host: Node3D, wet: bool) -> void:

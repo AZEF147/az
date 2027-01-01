@@ -25,6 +25,7 @@ var _feet: Array[Node3D] = []
 var _prev: Array = []
 var _lean := 0.0
 var _turn := 0.0
+var _spin := 0.0 # سرعة لف الجسم: بيبدأ ويقف بنعومة زي البني آدم
 var _last_speed := 0.0
 var _t := 0.0
 var _kick := 0.0
@@ -860,6 +861,10 @@ func animate(delta: float) -> void:
 			_legs[i].rotation.x = -lat * maxf(0.0, sin(_t + PI * i)) * 0.45 * amp + (-0.06 if i == 0 else 0.06) * absf(lat)
 			if fwd < -0.25:
 				_arms[i].rotation.x += (0.25 if i == 0 else -0.25) * amp
+				_knees[i].rotation.z *= 0.75 # رجوع بالضهر: خطوة أقصر
+			if absf(lat) > 0.5: # حركة بالجنب: ركب متنية وإيدين مفرودين للتوازن
+				_knees[i].rotation.z -= 0.22 * absf(lat) * amp
+				_arms[i].rotation.x += (0.28 if i == 0 else -0.28) * absf(lat) * amp
 		if fwd < -0.25:
 			_lean = minf(_lean, -0.04)
 	spine.rotation = Vector3(0, sin(_t) * 0.16 * amp, -(0.05 + 0.13 * run) * amp - _lean + 0.012 * breathe)
@@ -937,7 +942,11 @@ func animate(delta: float) -> void:
 		for i in 2:
 			_arms[i].rotation.x += absf(bank) * (0.9 if i == 0 else -0.9) # الدراعين بيفتحوا للتوازن
 			_legs[i].rotation.x += bank * 0.45
-	rotation.y = lerp_angle(rotation.y, yaw, minf(1.0, delta * lerpf(13.0, 8.5, run)))
+	var h := minf(delta, 0.05)
+	var stiff := lerpf(170.0, 90.0, run) * (2.0 if _kick > 0.0 else 1.0)
+	_spin += (wrapf(yaw - rotation.y, -PI, PI) * stiff - _spin * 2.0 * sqrt(stiff) * 0.92) * h
+	_spin = clampf(_spin, -13.0, 13.0)
+	rotation.y = wrapf(rotation.y + _spin * h, -PI, PI)
 	if hold_up > 0.0:
 		hold_up -= delta
 		for i in 2:
