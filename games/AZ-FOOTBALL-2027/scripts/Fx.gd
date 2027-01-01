@@ -199,22 +199,74 @@ static func reflections(host: Node3D, hw: float, hl: float) -> void:
 		p.size = Vector2(3.2, hw * 1.5)
 		_put(host, p, mat, Vector3((-hl + i * hl * 2.0 / 5.0) * 0.85, 0.02, -hw * 0.2))
 
+## آثار في الأرض: خطوات الجري وزحلقة العرقلة (حلقة بتتعاد، فمفيش تقل على الموبايل)
+const MARK := """
+shader_type spatial;
+render_mode depth_draw_never, specular_disabled, shadows_disabled;
+varying vec4 tint;
+void vertex() { tint = COLOR; }
+void fragment() {
+	vec2 d = (UV - 0.5) * 2.0;
+	float edge = 1.0 - smoothstep(0.55, 1.0, length(d));
+	float soil = fract(sin(dot(floor(UV * vec2(28.0, 9.0)), vec2(12.9, 78.2))) * 43758.5);
+	ALBEDO = tint.rgb * (0.8 + 0.4 * soil);
+	ALPHA = tint.a * edge * (0.7 + 0.3 * soil);
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+}
+"""
+const MARKS := 700
+
+static func marks(host: Node3D) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var q := PlaneMesh.new()
+	q.size = Vector2.ONE
+	mm.mesh = q
+	mm.instance_count = MARKS
+	for i in MARKS:
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _mat(MARK)
+	mi.custom_aabb = AABB(Vector3(-60, -1, -40), Vector3(120, 2, 80))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("next", 0)
+	host.add_child(mi)
+	return mi
+
+static func mark(mi: MultiMeshInstance3D, at: Vector3, way: Vector3, length: float, wide: float, colour: Color) -> void:
+	var i: int = mi.get_meta("next")
+	mi.set_meta("next", (i + 1) % MARKS)
+	var b := Basis(Vector3.UP, atan2(-way.z, way.x)) * Basis.from_scale(Vector3(length, 1, wide))
+	mi.multimesh.set_instance_transform(i, Transform3D(b, Vector3(at.x, 0.012 + (i % 7) * 0.0004, at.z)))
+	mi.multimesh.set_instance_color(i, colour)
+
 ## رذاذ المطر وهو بيخبط في الأرض
 static func splashes(host: Node3D, hw: float, hl: float) -> void:
 	var p := CPUParticles3D.new()
-	p.amount = 260
-	p.lifetime = 0.25
+	p.amount = 420
+	p.lifetime = 0.35
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = Vector3(hl, 0.0, hw)
-	p.direction = Vector3.UP
-	p.spread = 55.0
-	p.initial_velocity_min = 0.6
-	p.initial_velocity_max = 1.6
-	p.gravity = Vector3(0, -9.8, 0)
-	var drop := BoxMesh.new()
-	drop.size = Vector3(0.09, 0.03, 0.09)
+	p.gravity = Vector3.ZERO
+	p.lifetime_randomness = 0.4
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.2))
+	grow.add_point(Vector2(1, 1.0))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	p.color_ramp = fade
+	var drop := TorusMesh.new() # حلقة بتوسع على النجيلة
+	drop.inner_radius = 0.085
+	drop.outer_radius = 0.1
+	drop.rings = 10
+	drop.ring_segments = 3
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.85, 0.9, 1.0, 0.5)
+	m.albedo_color = Color(0.85, 0.9, 1.0, 0.45)
+	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	drop.material = m

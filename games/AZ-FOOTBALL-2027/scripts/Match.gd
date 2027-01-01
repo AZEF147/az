@@ -368,24 +368,39 @@ func _build_weather(env: Environment) -> void:
 			env.ambient_light_energy = 0.55
 			sun.light_energy = 0.35
 			var rain := CPUParticles3D.new()
-			rain.amount = 900
+			rain.amount = 2200 if Game.lite_level() == 0 else 900
 			rain.lifetime = 0.8
+			rain.preprocess = 1.0
 			rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-			rain.emission_box_extents = Vector3(45, 0.5, 30)
-			rain.direction = Vector3(0.1, -1, 0)
-			rain.spread = 2.0
-			rain.initial_velocity_min = 22.0
-			rain.initial_velocity_max = 26.0
+			rain.emission_box_extents = Vector3(48, 2.5, 34)
+			rain.direction = Vector3(0.17, -1, 0.06) # ميل مع الهوا
+			rain.spread = 3.5
+			rain.initial_velocity_min = 17.0
+			rain.initial_velocity_max = 25.0
 			rain.gravity = Vector3.ZERO
-			var drop := BoxMesh.new()
-			drop.size = Vector3(0.015, 0.5, 0.015)
+			rain.scale_amount_min = 0.5
+			rain.scale_amount_max = 1.25
+			rain.particle_flag_align_y = true
+			var streak := Gradient.new() # خيط مية: شفاف من فوق وأوضح من تحت
+			streak.set_color(0, Color(1, 1, 1, 0))
+			streak.set_color(1, Color(1, 1, 1, 1))
+			var tex := GradientTexture2D.new()
+			tex.gradient = streak
+			tex.width = 4
+			tex.height = 32
+			tex.fill_to = Vector2(0, 1)
+			var drop := QuadMesh.new()
+			drop.size = Vector2(0.022, 0.7)
 			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(0.75, 0.82, 0.95, 0.45)
+			m.albedo_color = Color(0.82, 0.88, 1.0, 0.6)
+			m.albedo_texture = tex
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			drop.material = m
 			rain.mesh = drop
-			rain.position = Vector3(0, 14, 0)
+			rain.position = Vector3(0, 13, 0)
+			rain.visibility_aabb = AABB(Vector3(-60, -20, -45), Vector3(120, 30, 90))
 			add_child(rain)
 		3:
 			env.background_color = Color("#c4693f")
@@ -700,7 +715,7 @@ func _net_fx(delta: float) -> void:
 	nets[1 - i].set_shader_parameter("power", 0.0)
 
 func _net_depth(y: float) -> float:
-	return lerpf(2.2, 1.0, clampf(y / GOAL_H, 0.0, 1.0)) - 0.16
+	return lerpf(2.2, 1.7, clampf(y / GOAL_H, 0.0, 1.0)) - 0.16
 
 ## الكرة جوه المرمى: الشبكة بتمسكها وتقع على الأرض
 func _net_ball(delta: float) -> void:
@@ -778,6 +793,8 @@ func _build_stands() -> void:
 ## اللي واقفين على الخطوط: مدربين بالأسود، حكم راية، أطفال الكرة، ومنطقة فنية منقطة
 var flash_mat: ShaderMaterial
 var turf_mat: ShaderMaterial
+var marks: MultiMeshInstance3D
+var _trail := {} # آخر مكان خطوة لكل لاعب
 
 ## مؤثرات الملعب، وبتتشال على الموبايل التقيل
 func _build_effects() -> void:
@@ -1198,6 +1215,7 @@ func _step(delta: float) -> void:
 		p.animate(delta)
 	_keeper_read()
 	_separate()
+	_tracks()
 	_aim_guide()
 	_ball_step(delta)
 	_check_sub()
@@ -1465,15 +1483,49 @@ func _offside_x(side: int) -> float:
 	var second: float = xs[xs.size() - 2] if xs.size() > 1 else 0.0
 	return maxf(maxf(second, ball.position.x * att), 0.0)
 
+## خطوات اللعيبة وهي بتجري
+func _tracks() -> void:
+	if marks == null:
+		marks = Fx.marks(self)
+	for p in players:
+		var last: Array = _trail.get(p, [p.position, 1.0])
+		var moved: float = p.position.distance_to(last[0])
+		if moved > 3.0: # اتنقل (ضربة بداية أو تغيير)
+			_trail[p] = [p.position, last[1]]
+		elif moved > 1.15:
+			var way: Vector3 = (p.position - last[0]).normalized()
+			if p.vel.length() > 3.2:
+				var foot: Vector3 = p.position + Vector3(-way.z, 0, way.x) * 0.14 * last[1]
+				Fx.mark(marks, foot, way, 0.34, 0.15, Color(0.09, 0.19, 0.035, clampf(p.vel.length() / 16.0, 0.22, 0.45)))
+			_trail[p] = [p.position, -last[1]]
+
+## أثر الرجلين في الزحلقة والوقوع: نجيلة متقلعة وطين
+func _scar(from: Vector3, way: Vector3, long: float) -> void:
+	if marks == null or way.length() < 0.1:
+		return
+	way = way.normalized()
+	var side := Vector3(-way.z, 0, way.x)
+	for k in [-1.0, 1.0]:
+		var at: Vector3 = from + way * long * 0.5 + side * 0.14 * k
+		Fx.mark(marks, at, way, long * (1.0 if k > 0 else 0.75), 0.13, Color(0.45, 0.31, 0.13, 0.72))
+	Fx.mark(marks, from + way * long * 0.35, way, long * 0.9, 0.55, Color(0.08, 0.17, 0.03, 0.45))
+
+## القوة البدنية: من تقييم اللاعب وطبعه
+func _power(p: Footballer) -> float:
+	return float(p.data.get("rating", 70)) + float(absi(str(p.data.get("name", "")).hash()) % 25 - 12)
+
 func _separate() -> void:
 	for i in players.size():
 		for j in range(i + 1, players.size()):
 			var d := players[i].position - players[j].position
 			var l := d.length()
 			if l < 0.8 and l > 0.001:
-				var push := d / l * (0.8 - l) * 0.5
-				players[i].position += push
-				players[j].position -= push
+				var push := d / l * (0.8 - l)
+				var a := _power(players[i])
+				var b := _power(players[j])
+				var give := clampf(0.5 + (b - a) / 60.0, 0.2, 0.8) # الأقوى بيتزحزح أقل
+				players[i].position += push * give
+				players[j].position -= push * (1.0 - give)
 
 # ---------- الكرة ----------
 func _release(p: Footballer, v: Vector3) -> void:
@@ -2044,6 +2096,7 @@ func _slide(p: Footballer) -> void:
 	to.y = 0
 	p.facing = to.normalized()
 	p.slide()
+	_scar(p.position, p.facing, 2.3)
 	p.vel = p.facing * 9.0
 	p.position += p.facing * minf(1.6, to.length() - 0.6)
 	if randf() < 0.26:
@@ -2063,6 +2116,7 @@ func _foul(bad: Footballer, victim: Footballer) -> void:
 	fouls[bad.side] += 1
 	_sfx("whistle")
 	victim.fall()
+	_scar(victim.position - victim.facing * 0.5, victim.facing, 1.5)
 	bad.vel = Vector3.ZERO
 	say(line(["خطأ من %s على %s", "الحكم يصفر! %s عرقل %s", "تدخل قوي من %s، و%s على الأرض"]) % [bad.data.name, victim.data.name])
 	var text := "خطأ"

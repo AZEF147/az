@@ -22,6 +22,11 @@ void fragment() {
 	float gust = texture(grain, world.xz * 0.028 - vec2(TIME * 0.045, TIME * 0.018)).r;
 	float sway = sin(TIME * 2.2 + world.x * 0.9 + world.z * 0.6) * (0.03 + 0.09 * smoothstep(0.35, 0.7, gust));
 	col *= 1.0 + (gust - 0.5) * 0.22;
+	// بقع طبيعية: مفيش ملعب لونه واحد
+	float patch_a = texture(grain, world.xz * 0.071 + 0.61).r;
+	float patch_b = texture(grain, world.zx * 0.16 + 0.13).r;
+	col *= 0.9 + 0.2 * patch_a;
+	col = mix(col, col * vec3(1.14, 1.06, 0.8), smoothstep(0.52, 0.74, patch_b) * 0.35);
 	float fine = texture(grain, world.xz * 0.23).r;
 	float wide = texture(grain, world.xz * 0.019).r;
 	col *= 0.80 + 0.32 * fine;
@@ -566,7 +571,7 @@ static func goal(host: Node3D, x0: float, s: float, half: float, h: float, zc :=
 		if absf(d.y) < 0.999:
 			mi.basis = Basis(Quaternion(Vector3.UP, d))
 		host.add_child(mi)
-	var top := 1.0 # عمق السقف
+	var top := 1.7 # عمق السقف
 	var deep := 2.2 # عمق الأرض
 	var at := func(depth: float, y: float, z: float) -> Vector3: return Vector3(x0 + s * depth, y, zc + z)
 	for z in [-half, half]:
@@ -581,25 +586,32 @@ static func goal(host: Node3D, x0: float, s: float, half: float, h: float, zc :=
 		var n := maxi(1, int(ceil(a.distance_to(b) / 0.22)))
 		for k in n:
 			v.append_array([a.lerp(b, float(k) / n), a.lerp(b, float(k + 1) / n)])
-	var cell := 0.16
-	var across := int(half * 2.0 / cell)
-	for i in across + 1: # خيوط بالطول: السقف وبعدين الضهر المايل
-		var z := -half + i * half * 2.0 / across
+	# خيوط سداسية زي شبكة الملاعب الكبيرة، على الضهر والسقف والجنبين
+	var hex := func(w: float, t: float, place: Callable, inside: Callable):
+		var r := 0.095
+		var dx := r * sqrt(3.0)
+		for row in int(t / (r * 1.5)) + 2:
+			for col in int(w / dx) + 2:
+				var c := Vector2(col * dx + (dx * 0.5 if row % 2 else 0.0), row * r * 1.5)
+				for k in 3: # تلات أضلاع لكل خلية كفاية، والباقي من الجيران
+					var a := c + Vector2.from_angle(PI / 6.0 + k * PI / 3.0) * r
+					var b := c + Vector2.from_angle(PI / 6.0 + (k + 1) * PI / 3.0) * r
+					a = a.clamp(Vector2.ZERO, Vector2(w, t))
+					b = b.clamp(Vector2.ZERO, Vector2(w, t))
+					if a.distance_to(b) > 0.004 and inside.call((a + b) * 0.5):
+						var m := (a + b) * 0.5
+						v.append_array([place.call(a), place.call(m), place.call(m), place.call(b)])
+	var all := func(_q: Vector2) -> bool: return true
+	var slant := Vector2(deep - top, h).length()
+	hex.call(half * 2.0, slant, func(q: Vector2) -> Vector3: return at.call(lerpf(deep, top, q.y / slant), h * q.y / slant, q.x - half), all)
+	hex.call(half * 2.0, top, func(q: Vector2) -> Vector3: return at.call(q.y, h, q.x - half), all)
+	for z in [-half, half]:
+		hex.call(deep, h, func(q: Vector2) -> Vector3: return at.call(q.x, q.y, z),
+			func(q: Vector2) -> bool: return q.x <= lerpf(deep, top, q.y / h))
+	for z in [-half, half]: # حبال الحواف
 		line.call(at.call(0.0, h, z), at.call(top, h, z))
 		line.call(at.call(top, h, z), at.call(deep, 0.0, z))
-	for i in int(top / cell) + 1:
-		line.call(at.call(i * cell, h, -half), at.call(i * cell, h, half))
-	var down := int(h / cell)
-	for i in down + 1: # خيوط بالعرض على الضهر
-		var k := float(i) / down
-		line.call(at.call(lerpf(deep, top, k), h * k, -half), at.call(lerpf(deep, top, k), h * k, half))
-	for z in [-half, half]: # الجناب
-		for i in down + 1:
-			var y := h * i / down
-			line.call(at.call(0.0, y, z), at.call(lerpf(deep, top, y / h), y, z))
-		for i in int(deep / cell) + 1:
-			var d := i * cell
-			line.call(at.call(d, 0.0, z), at.call(d, h if d <= top else h * (deep - d) / (deep - top), z))
+	line.call(at.call(top, h, -half), at.call(top, h, half))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
