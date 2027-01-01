@@ -80,8 +80,8 @@ func _draw() -> void:
 			for side in [-1.0, 1.0]:
 				draw_arc(p.call(0.5 + side * w, 0.28 if big else 0.27), s * (0.17 if big else 0.11), -PI / 2, PI / 2 if side > 0 else -3 * PI / 2, 24, dark, s * 0.045, true)
 			var bowl := [Vector2(0.5 - w, 0.1), Vector2(0.5 + w, 0.1)]
-			for i in 9:
-				var a := i * PI / 8
+			for i in 25:
+				var a := i * PI / 24
 				bowl.append(Vector2(0.5 + cos(a) * w, 0.3 + sin(a) * 0.3))
 			poly.call(bowl, gold)
 			poly.call([Vector2(0.46, 0.58), Vector2(0.54, 0.58), Vector2(0.56, 0.74), Vector2(0.62, 0.83), Vector2(0.38, 0.83), Vector2(0.44, 0.74)], dark)

@@ -348,6 +348,15 @@ func man_of_match() -> String:
 	return best
 
 func _build_weather(env: Environment) -> void:
+	Fx.sky(env, weather)
+	# النهار أهدى ودافي، من غير لون فاقع
+	env.tonemap_exposure = [0.7, 0.9, 0.95, 0.8][clampi(weather, 0, 3)]
+	if weather == 0:
+		env.ambient_light_color = Color("#b4c4dc")
+		env.ambient_light_energy = 0.6
+		env.adjustment_saturation = 0.98
+		sun.light_color = Color("#fff0d6")
+		sun.light_energy = 0.95
 	match weather:
 		1:
 			env.background_color = Color("#04060f")
@@ -732,9 +741,16 @@ func _ring(r0: float, r1: float, c: Color) -> MeshInstance3D:
 	add_child(mi)
 	return mi
 
+## مستوى تطوير ملعبك لو الماتش على أرضك وإنت المدرب أو المالك، وإلا -1 (ملعب كامل)
+func _stadium_level() -> int:
+	var c: Dictionary = Game.career
+	if c.get("role", "") != "manager" or cfg.teams[0].name != Game.my_club().name:
+		return -1
+	return int(c.get("fac", {}).get("stadium", 0))
+
 func _build_stands() -> void:
 	var ads := Sponsors.for_club(cfg.teams[0].name) # رعاة صاحب الأرض
-	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box, ads, cfg.teams[0].name, true)
+	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box, ads, cfg.teams[0].name, true, _stadium_level())
 	# شريط إعلانات متصل أحمر وأسود وأزرق وأبيض زي البث، وتحته حرف أبيض
 	var tones := [Color("#d81e2c"), Color("#101115"), Color("#1746b8"), Color("#f4f4f4")]
 	for i in 20:

@@ -46,7 +46,11 @@ shader_type spatial;
 render_mode specular_disabled;
 uniform float excite = 0.0;
 varying vec3 tint;
+varying vec3 at;
+varying float part;
 void vertex() {
+	at = VERTEX;
+	part = UV.x;
 	float seed = fract(sin(float(INSTANCE_ID) * 12.9898) * 43758.5453);
 	float other = fract(seed * 91.7);
 	float t = TIME * (1.6 + seed * 2.2) + seed * 40.0;
@@ -67,7 +71,18 @@ void vertex() {
 	else if (UV.x < 2.5) tint = hair;
 	else tint = vec3(0.12, 0.14, 0.2);
 }
-void fragment() { ALBEDO = pow(tint, vec3(2.2)); ROUGHNESS = 0.95; }
+void fragment() {
+	vec3 c = tint;
+	if (part > 0.5 && part < 1.5 && at.y > 0.4 && at.z > -0.01) { // الوش: عينين وحواجب وأنف وبق
+		vec2 p = vec2(abs(at.x), at.y);
+		if (length((p - vec2(0.038, 0.505)) * vec2(1.0, 1.5)) < 0.018) c = vec3(0.08, 0.06, 0.06);
+		else if (p.x > 0.014 && p.x < 0.066 && abs(p.y - 0.533) < 0.007) c *= 0.4;
+		else if (p.x < 0.009 && p.y > 0.468 && p.y < 0.505) c *= 0.82;
+		else if (length(vec2(p.x * 0.55, (p.y - 0.446) * (1.6 - excite))) < 0.017) c = vec3(0.35, 0.1, 0.1);
+	}
+	ALBEDO = pow(c, vec3(2.2));
+	ROUGHNESS = 0.95;
+}
 """
 
 ## أنبوبة مضلعة بين دايرتين (للجسم والدراع والراس)
@@ -98,7 +113,9 @@ static func _person(near: bool) -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if not near: # البعيد: 8 مثلثات بس، فالمدرج يتملي من غير ما الموبايل يهنج
 		_quad(st, -0.2, 0.34, 0.17, 0.21, 0.0, 0, false) # الجسم
-		_quad(st, 0.36, 0.58, 0.09, 0.1, 0.0, 1, false) # الوش
+		_quad(st, 0.33, 0.41, 0.05, 0.045, 0.0, 1, false) # الرقبة
+		_quad(st, 0.40, 0.57, 0.075, 0.105, 0.0, 1, false) # الوش (دقن أضيق من الجبهة)
+		_quad(st, 0.57, 0.64, 0.11, 0.065, 0.0, 2, false) # الشعر
 		for side in [-1.0, 1.0]:
 			_quad(st, -0.05, 0.3, 0.045, 0.06, side * 0.26, 0, true)
 		return st.commit()
@@ -162,7 +179,7 @@ static func _multi(host: Node3D, mesh: Mesh, mat: Material, xf: Array, cols: Arr
 
 ## يرجّع خامة الجمهور عشان يتحمس وقت الأهداف
 ## استاد بدورين ومدرجات في الأركان، كراسي بلون النادي، سلالم، وسقف على جمالونات
-static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable, ads: Array = [], team := "", tv := false) -> ShaderMaterial:
+static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable, ads: Array = [], team := "", tv := false, level := -1) -> ShaderMaterial:
 	var mat := _shader(CROWD)
 	var bodies := [[], []] # قريب / بعيد
 	var tints := [[], []]
@@ -174,7 +191,12 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	var q := Game.quality()
 	var empty: float = [0.35, 0.12, 0.03][q]
 	if tv: # زي صورة البث: كراسي باينة بألوانها والجمهور متفرق
-		empty = [0.7, 0.55, 0.45][q]
+		empty = [0.55, 0.38, 0.26][q]
+	if level >= 0: # ملعبك: الجمهور بيزيد مع كل مستوى تطوير
+		empty = clampf(0.62 - level * 0.12 + [0.15, 0.05, 0.0][q], 0.03, 0.8)
+	var tiers := 3 if q > 0 else 2
+	if level >= 0 and level < 2:
+		tiers = 2
 	var seats := [Color("#cdaa80"), Color("#cdaa80"), Color("#dcc9a4"), Color("#4b6ca8"), Color("#c87a43"), Color("#8fa0bd")]
 	const GAP := 11.5 # نص عرض فتحة النفق في المدرج الأمامي
 	# صف كراسي: نقطة البداية، اتجاه الصف، طوله، واتجاه الوش
@@ -195,11 +217,11 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 				chair_cols.append((home if (block != (tier == 1)) else home.darkened(0.45)).lerp(Color("#aab4c8"), 0.12))
 			if randf() < empty:
 				continue
-			var lod := 0 if tier == 0 and row < 3 and q > 1 else 1
+			var lod := 0 if tier == 0 and row < 5 and q > 1 else 1
 			var size := Vector3.ONE * randf_range(0.93, 1.1)
 			bodies[lod].append(Transform3D(Basis(Vector3.UP, face + randf_range(-0.3, 0.3)).scaled(size), pos + Vector3(randf_range(-0.06, 0.06), 0.08, 0)))
 			tints[lod].append(shirts[randi() % shirts.size()].darkened(randf() * 0.25))
-	for tier in (3 if q > 0 else 2):
+	for tier in tiers:
 		var rows: int = [9, 6, 5][tier]
 		for row in rows:
 			var y: float = (0.8 + row * 0.7) if tier == 0 else ((9.6 + row * 0.85) if tier == 1 else (16.6 + row * 1.0))
@@ -294,9 +316,46 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 		box.call(Vector3(0.22, 0.22, 8.6), Vector3(x, 25.0, wall + 4.0), Color("#8994ad"))
 		box.call(Vector3(0.9, 0.35, 0.5), Vector3(x, 24.2, wall + 8.2), Color("#fffbe6"))
 	_lights(host, hw, hl, box)
+	if level >= 1:
+		_upgrades(host, hw, hl, box, home, team, level)
 	if team:
 		_banners(host, hw, hl, box, home, second, team)
 	return mat
+
+## شكل الملعب بعد التطوير: شريط LED بلون النادي، شاشتين كبار، وحرف سقف دهبي
+static func _upgrades(host: Node3D, hw: float, hl: float, box: Callable, home: Color, team: String, level: int) -> void:
+	var front := -hw - 16.0
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = home.lightened(0.15)
+	var strip := func(size: Vector3, pos: Vector3):
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = glow
+		mi.position = pos
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(mi)
+	strip.call(Vector3(hl * 2 + 8, 0.6, 0.5), Vector3(0, 6.45, front + 0.35))
+	if level >= 2:
+		for s in [-1.0, 1.0]:
+			strip.call(Vector3(0.5, 0.6, hw * 2), Vector3(s * (hl + 7.3), 6.9, 0))
+	if level >= 3: # شاشتين عملاقتين فوق أركان المدرج
+		for s in [-1.0, 1.0]:
+			var at := Vector3(s * 36.0, 13.6, -hw - 13.6)
+			box.call(Vector3(13.0, 6.0, 0.4), at, Color("#05070d"))
+			strip.call(Vector3(13.0, 0.3, 0.5), at + Vector3(0, 3.15, 0.05))
+			strip.call(Vector3(13.0, 0.3, 0.5), at + Vector3(0, -3.15, 0.05))
+			var l := Label3D.new()
+			l.text = team + "\nAZ FOOTBALL 2027"
+			l.font = load("res://fonts/bold.tres")
+			l.font_size = 120
+			l.pixel_size = minf(0.014, 11.5 / maxf(1.0, team.length() * 62.0))
+			l.position = at + Vector3(0, 0, 0.3)
+			host.add_child(l)
+	if level >= 4:
+		box.call(Vector3(hl * 2 + 27, 0.6, 0.5), Vector3(0, 25.1, -hw - 20.4), Color("#f2bd3a"))
 
 ## النفق في نص المدرج: أرضية خضرا، أعمدة بيضا، بوابة، ومنظمين
 static func _tunnel(host: Node3D, hw: float, box: Callable) -> void:

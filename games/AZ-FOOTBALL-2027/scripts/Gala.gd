@@ -60,6 +60,45 @@ static func _sides(c: CylinderMesh, n: int) -> CylinderMesh:
 	c.radial_segments = n
 	return c
 
+## مخرطة: بتلف خط جانبي [نصف القطر، الارتفاع] حوالين المحور فيطلع إناء ناعم
+static func _lathe(parent: Node3D, profile: Array, m: Material, sides := 32) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts := []
+	for i in profile.size() - 1: # تنعيم Catmull-Rom
+		for k in 4:
+			var a: Vector2 = profile[maxi(i - 1, 0)]
+			var b: Vector2 = profile[i]
+			var c: Vector2 = profile[i + 1]
+			var d: Vector2 = profile[mini(i + 2, profile.size() - 1)]
+			var p := b.cubic_interpolate(c, a, d, k / 4.0)
+			pts.append(Vector2(maxf(p.x, 0.0), p.y))
+	pts.append(profile[-1])
+	for i in pts.size() - 1:
+		for s in sides:
+			var a0 := TAU * s / sides
+			var a1 := TAU * (s + 1) / sides
+			var v := func(p: Vector2, a: float) -> Vector3: return Vector3(cos(a) * p.x, p.y, sin(a) * p.x)
+			for q in [[pts[i], a0], [pts[i], a1], [pts[i + 1], a1], [pts[i], a0], [pts[i + 1], a1], [pts[i + 1], a0]]:
+				st.add_vertex(v.call(q[0], q[1]))
+	st.index()
+	st.generate_normals()
+	var mat: Material = m.duplicate()
+	if mat is BaseMaterial3D:
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _mesh(parent, st.commit(), mat, Vector3.ZERO)
+
+## مقبض منحني: أنبوبة ماشية على منحنى بيزيه (side = -1 شمال، 1 يمين)
+static func _handle(parent: Node3D, side: float, from: Vector2, out1: Vector2, out2: Vector2, to: Vector2, r: float, m: Material) -> void:
+	var prev := Vector3.ZERO
+	for i in 17:
+		var p := from.bezier_interpolate(out1, out2, to, i / 16.0)
+		var at := Vector3(side * p.x, p.y, 0)
+		if i > 0:
+			var seg := _mesh(parent, _sides(_cyl(r, r, prev.distance_to(at) + r * 0.6), 10), m, (prev + at) / 2.0)
+			seg.basis = Basis(Quaternion(Vector3.UP, (at - prev).normalized()))
+		prev = at
+
 ## كاس البطولة: لكل دوري شكله، وغير كاس البلد والسوبر ودوري أبطال القارة
 static func _comp_trophy(kind: String) -> Node3D:
 	var key: String = Game.cup_key()
@@ -69,8 +108,8 @@ static func _comp_trophy(kind: String) -> Node3D:
 		cols = CONT_COLORS[Game.continent()]
 		idx = CONT_COLORS.keys().find(Game.continent())
 	var n := Node3D.new()
-	var gold := _mat(Color("#f2bd3a"), 0.85, 0.12)
-	var silver := _mat(Color("#dfe6f0"), 0.9, 0.1)
+	var gold := _mat(Color("#ffcc4d"), 0.62, 0.2)
+	var silver := _mat(Color("#eef3fb"), 0.62, 0.2)
 	var a := _mat(Color(cols[0]), 0.35, 0.15)
 	var b := _mat(Color(cols[1]), 0.35, 0.15)
 	var body := silver if (Game.league().has("up") or idx % 2 == 1) else gold
@@ -79,12 +118,11 @@ static func _comp_trophy(kind: String) -> Node3D:
 	_ring(n, 0.115, 0.14, a, Vector3(0, 0.095, 0))
 	match kind:
 		"league":
-			_mesh(n, _sides(_cyl(0.035, 0.09, 0.18), sides), body, Vector3(0, 0.18, 0))
-			_mesh(n, _sides(_cyl(0.19 if idx % 3 == 0 else 0.16, 0.07, 0.3), sides), body, Vector3(0, 0.42, 0))
-			_ring(n, 0.155, 0.185, gold, Vector3(0, 0.57, 0))
+			_lathe(n, [Vector2(0.1, 0.09), Vector2(0.045, 0.14), Vector2(0.035, 0.2), Vector2(0.055, 0.25), Vector2(0.11, 0.3), Vector2(0.155 + (idx % 3) * 0.012, 0.4), Vector2(0.15, 0.5), Vector2(0.175, 0.57), Vector2(0.19, 0.585), Vector2(0.17, 0.59)], body, sides if sides < 16 else 32)
+			_ring(n, 0.16, 0.18, gold, Vector3(0, 0.55, 0))
 			for side in [-1.0, 1.0]:
-				_ring(n, 0.07, 0.092, body, Vector3(side * 0.18, 0.45, 0), true)
-				var ribbon := _box(n, Vector3(0.032, 0.34, 0.012), a if side < 0 else b, Vector3(side * 0.23, 0.29, 0.04))
+				_handle(n, side, Vector2(0.17, 0.56), Vector2(0.32, 0.6), Vector2(0.28, 0.36), Vector2(0.12, 0.31), 0.016, body)
+				var ribbon := _box(n, Vector3(0.032, 0.3, 0.008), a if side < 0 else b, Vector3(side * 0.25, 0.3, 0.03))
 				ribbon.rotation.z = side * 0.12
 			match idx % 3:
 				0: # تاج
@@ -98,29 +136,31 @@ static func _comp_trophy(kind: String) -> Node3D:
 				2: # غطا بقمة
 					_mesh(n, _sides(_cyl(0.02, 0.17, 0.12), sides), body, Vector3(0, 0.63, 0))
 					_ball(n, 0.035, a, Vector3(0, 0.71, 0))
-		"cup": # كاس البلد: إناء طويل بغطا ومقابض طويلة
-			_mesh(n, _sides(_cyl(0.03, 0.08, 0.14), sides), silver, Vector3(0, 0.16, 0))
-			_ball(n, 0.12, silver, Vector3(0, 0.34, 0))
-			_mesh(n, _sides(_cyl(0.075, 0.11, 0.2), sides), silver, Vector3(0, 0.48, 0))
-			_mesh(n, _sides(_cyl(0.02, 0.1, 0.1), sides), body, Vector3(0, 0.63, 0))
-			_ball(n, 0.035, b, Vector3(0, 0.71, 0))
-			_ring(n, 0.11, 0.135, a, Vector3(0, 0.34, 0))
-			_ring(n, 0.08, 0.098, b, Vector3(0, 0.57, 0))
+		"cup": # كاس البلد: أمفورة طويلة بغطا ومقبضين كبار
+			_lathe(n, [Vector2(0.11, 0.09), Vector2(0.04, 0.13), Vector2(0.03, 0.2), Vector2(0.07, 0.25), Vector2(0.13, 0.34), Vector2(0.12, 0.44), Vector2(0.065, 0.53), Vector2(0.075, 0.59), Vector2(0.105, 0.61)], silver)
+			_lathe(n, [Vector2(0.105, 0.61), Vector2(0.075, 0.645), Vector2(0.03, 0.675), Vector2(0.014, 0.7), Vector2(0.001, 0.705)], body)
+			_ball(n, 0.03, b, Vector3(0, 0.72, 0))
+			_ring(n, 0.122, 0.138, a, Vector3(0, 0.36, 0))
+			_ring(n, 0.065, 0.082, b, Vector3(0, 0.535, 0))
 			for side in [-1.0, 1.0]:
-				_ring(n, 0.1, 0.118, silver, Vector3(side * 0.13, 0.46, 0), true)
+				_handle(n, side, Vector2(0.09, 0.59), Vector2(0.24, 0.66), Vector2(0.25, 0.4), Vector2(0.125, 0.32), 0.014, silver)
 		"super": # طبق السوبر على حامل
-			_mesh(n, _cyl(0.025, 0.06, 0.16), body, Vector3(0, 0.17, 0))
-			for r in [[0.26, body], [0.2, a], [0.13, b], [0.065, gold]]:
-				var disc := _mesh(n, _sides(_cyl(r[0], r[0], 0.04), 32), r[1], Vector3(0, 0.49, 0.012 * (0.3 - r[0]) / 0.05))
+			_lathe(n, [Vector2(0.09, 0.09), Vector2(0.035, 0.13), Vector2(0.03, 0.2), Vector2(0.06, 0.25)], gold)
+			for r in [[0.25, gold, 0.0], [0.205, silver, 0.012], [0.085, gold, 0.024]]: # طبق محفور بحلقات دهب وفضة
+				var disc := _mesh(n, _sides(_cyl(r[0], r[0], 0.025), 40), r[1], Vector3(0, 0.49, r[2]))
 				disc.rotation.x = PI / 2
+			_ring(n, 0.235, 0.258, silver, Vector3(0, 0.49, 0.012), true)
+			_ring(n, 0.15, 0.162, gold, Vector3(0, 0.49, 0.026), true)
+			for i in 12:
+				var t := i * TAU / 12.0
+				_ball(n, 0.014, a if i % 2 == 0 else b, Vector3(cos(t) * 0.182, 0.49 + sin(t) * 0.182, 0.028))
+			_ball(n, 0.045, silver, Vector3(0, 0.49, 0.05))
 		"ucl": # كاس القارة: كبير بودنين عاليين
-			var metal := _mat(Color(cols[0]), 0.9, 0.12)
-			_mesh(n, _cyl(0.05, 0.1, 0.16), metal, Vector3(0, 0.17, 0))
-			_mesh(n, _sides(_cyl(0.14, 0.09, 0.34), sides), metal, Vector3(0, 0.42, 0))
-			_mesh(n, _cyl(0.19, 0.14, 0.1), metal, Vector3(0, 0.64, 0))
-			_ring(n, 0.11, 0.135, b, Vector3(0, 0.36, 0))
-			for side in [-1.0, 1.0]:
-				_ring(n, 0.13, 0.155, metal, Vector3(side * 0.2, 0.52, 0), true)
+			var metal := _mat(Color(cols[0]), 0.62, 0.2)
+			_lathe(n, [Vector2(0.12, 0.09), Vector2(0.055, 0.14), Vector2(0.05, 0.22), Vector2(0.09, 0.28), Vector2(0.14, 0.4), Vector2(0.15, 0.52), Vector2(0.17, 0.62), Vector2(0.2, 0.69), Vector2(0.185, 0.7)], metal, sides if sides < 16 else 32)
+			_ring(n, 0.128, 0.148, b, Vector3(0, 0.39, 0))
+			for side in [-1.0, 1.0]: # ودنين كبار
+				_handle(n, side, Vector2(0.175, 0.66), Vector2(0.42, 0.72), Vector2(0.34, 0.3), Vector2(0.1, 0.29), 0.022, metal)
 			if idx == 1: # أفريقيا: كورة فوق
 				_ball(n, 0.09, gold, Vector3(0, 0.76, 0))
 		_: # البطولة الودية
@@ -135,8 +175,8 @@ static func _trophy(kind: String) -> Node3D:
 	if kind in ["league", "cup", "super", "ucl", "pre"] and Game.career.has("role"):
 		return _comp_trophy(kind)
 	var n := Node3D.new()
-	var gold := _mat(Color("#f2bd3a"), 0.85, 0.12)
-	var silver := _mat(Color("#dfe6f0"), 0.9, 0.1)
+	var gold := _mat(Color("#ffcc4d"), 0.62, 0.2)
+	var silver := _mat(Color("#eef3fb"), 0.62, 0.2)
 	var dark := _mat(Color("#1a1430"))
 	var green := _mat(Color("#1f8a5b"), 0.4, 0.1)
 	_mesh(n, _cyl(0.11, 0.14, 0.08), dark, Vector3(0, 0.04, 0))
@@ -171,11 +211,10 @@ static func _trophy(kind: String) -> Node3D:
 			_ring(n, 0.103, 0.115, gold, Vector3(0, 0.5, 0), true)
 		"uefa", "league": # كاس كبير بودنين، والدوري عليه شرايط
 			var cup := silver if kind == "uefa" else gold
-			_mesh(n, _cyl(0.035, 0.085, 0.18), cup, Vector3(0, 0.17, 0))
-			_mesh(n, _cyl(0.17, 0.07, 0.3), cup, Vector3(0, 0.41, 0))
-			_ring(n, 0.155, 0.18, gold, Vector3(0, 0.56, 0))
+			_lathe(n, [Vector2(0.11, 0.08), Vector2(0.045, 0.13), Vector2(0.035, 0.22), Vector2(0.08, 0.28), Vector2(0.15, 0.37), Vector2(0.16, 0.48), Vector2(0.18, 0.565), Vector2(0.165, 0.575)], cup)
+			_ring(n, 0.158, 0.178, gold, Vector3(0, 0.53, 0))
 			for side in [-1.0, 1.0]:
-				_ring(n, 0.07, 0.092, cup, Vector3(side * 0.17, 0.45, 0), true)
+				_handle(n, side, Vector2(0.17, 0.54), Vector2(0.31, 0.58), Vector2(0.27, 0.34), Vector2(0.11, 0.3), 0.017, cup)
 				if kind == "league":
 					var ribbon := _box(n, Vector3(0.028, 0.34, 0.012), _mat(Color("#d81e45") if side < 0 else Color("#1f8a5b"), 0.0, 0.2), Vector3(side * 0.22, 0.29, 0.04))
 					ribbon.rotation.z = side * 0.12

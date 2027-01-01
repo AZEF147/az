@@ -74,6 +74,62 @@ void fragment() {
 }
 """
 
+const SKY := """
+shader_type sky;
+uniform vec3 top : source_color;
+uniform vec3 low : source_color;
+uniform vec3 cloud : source_color;
+uniform float cover = 0.4;
+uniform float stars = 0.0;
+uniform vec3 orb_dir = vec3(-0.4, 0.35, -0.85);
+uniform vec3 orb : source_color;
+uniform float orb_size = 0.03;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) { float a = 0.5; float s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.1; a *= 0.5; } return s; }
+void sky() {
+	float h = clamp(EYEDIR.y, 0.0, 1.0);
+	vec3 col = mix(low, top, pow(h, 0.55));
+	vec2 uv = EYEDIR.xz / (h + 0.12);
+	float d = fbm(uv * 1.3 + 7.0);
+	float c = smoothstep(1.0 - cover, 1.0 - cover + 0.3, d) * smoothstep(0.0, 0.12, h);
+	if (stars > 0.0) {
+		vec2 g = floor(uv * 90.0);
+		float s = step(0.992, hash(g)) * (1.0 - smoothstep(0.1, 0.35, length(fract(uv * 90.0) - 0.5)));
+		col += vec3(s * stars * (0.4 + hash(g + 3.0))) * smoothstep(0.03, 0.2, h);
+	}
+	float a = distance(EYEDIR, normalize(orb_dir));
+	col += orb * (1.0 - smoothstep(orb_size * 0.85, orb_size, a)) + orb * 0.25 * pow(max(0.0, 1.0 - a * 2.2), 3.0);
+	col = mix(col, cloud * (0.82 + 0.35 * fbm(uv * 4.0)), c);
+	COLOR = col;
+}
+"""
+
+## سما حقيقية: نهار بسحاب وشمس، ليل بنجوم وقمر، غيم مطر، وغروب (0..3 زي الجو)
+static func sky(env: Environment, weather: int) -> void:
+	var looks := [
+		{"top": Color("#2f6fd0"), "low": Color("#93c2ee"), "cloud": Color("#ffffff"), "cover": 0.45, "stars": 0.0, "orb": Color("#fff3c4"), "orb_size": 0.035},
+		{"top": Color("#02040b"), "low": Color("#14233f"), "cloud": Color("#1b2236"), "cover": 0.3, "stars": 1.0, "orb": Color("#dfe6f5"), "orb_size": 0.028},
+		{"top": Color("#3c4656"), "low": Color("#7b8593"), "cloud": Color("#596273"), "cover": 0.95, "stars": 0.0, "orb": Color("#000000"), "orb_size": 0.01},
+		{"top": Color("#33427a"), "low": Color("#ff9d5c"), "cloud": Color("#e87a78"), "cover": 0.45, "stars": 0.15, "orb": Color("#ffc46b"), "orb_size": 0.06}]
+	var s := Shader.new()
+	s.code = SKY
+	var m := ShaderMaterial.new()
+	m.shader = s
+	var look: Dictionary = looks[clampi(weather, 0, 3)]
+	for k in look:
+		m.set_shader_parameter(k, look[k])
+	if weather == 3:
+		m.set_shader_parameter("orb_dir", Vector3(-0.5, 0.12, -0.85))
+	var sk := Sky.new()
+	sk.sky_material = m
+	sk.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = sk
+	env.background_mode = Environment.BG_SKY
+
 static func _mat(code: String) -> ShaderMaterial:
 	var s := Shader.new()
 	s.code = code
