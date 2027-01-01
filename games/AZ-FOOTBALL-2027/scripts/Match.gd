@@ -44,6 +44,7 @@ var drill_left := 0
 var drill_t := -1.0
 var skill_cd := 0.0
 var curl_dir := Vector3.ZERO
+var spin := 0.0 # لف الكرة حوالين محورها الرأسي (rad/s مؤثرة) — تأثير ماجنوس
 var score := [0, 0]
 var sp := {} # الكرة الثابتة الجارية
 var shot_live := false
@@ -496,17 +497,23 @@ func _bake_still() -> void:
 
 ## ضل خفيف تحت كل لاعب (أرخص بكتير من الضل الحقيقي على الموبايل)
 func _build_blobs() -> void:
-	var disc := CylinderMesh.new()
-	disc.top_radius = 0.42
-	disc.bottom_radius = 0.42
-	disc.height = 0.002
-	disc.radial_segments = 10
-	disc.rings = 0
-	disc.cap_bottom = false
+	# ظل تلامس ناعم تحت كل لاعب: بديل خفيف للـ Ambient Occlusion على الموبايل
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	grad.colors = PackedColorArray([Color(0, 0, 0, 0.62), Color(0, 0, 0, 0.32), Color(0, 0, 0, 0.0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 48
+	tex.height = 48
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(1.25, 1.25)
 	var dark := StandardMaterial3D.new()
 	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dark.albedo_color = Color(0, 0, 0, 0.32)
+	dark.albedo_texture = tex
 	disc.material = dark
 	blobs = MultiMesh.new()
 	blobs.transform_format = MultiMesh.TRANSFORM_3D
@@ -524,8 +531,9 @@ func _build_world() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#aab6c8")
 	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.1
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
+	env.tonemap_exposure = 0.88
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.07
@@ -749,8 +757,30 @@ func _build_stands() -> void:
 		add_child(l)
 	_box(Vector3(110, 0.34, 0.24), Vector3(0, 0.17, -HW - 3.45), Color("#e9edf2"))
 	_sideline()
+	_build_effects()
 
 ## اللي واقفين على الخطوط: مدربين بالأسود، حكم راية، أطفال الكرة، ومنطقة فنية منقطة
+var flash_mat: ShaderMaterial
+
+## مؤثرات الملعب، وبتتشال على الموبايل التقيل
+func _build_effects() -> void:
+	var q := Game.quality()
+	var wet := weather == 2
+	Fx.crowd_flags(self, HW, HL, [Color(cfg.teams[0].color), Color(cfg.teams[1].color), Color("#f4f4f4")])
+	for s in [-1.0, 1.0]:
+		for t in [-1.0, 1.0]:
+			var at := Vector3(HL * s, 0, HW * t)
+			_box(Vector3(0.06, 1.55, 0.06), at + Vector3(0, 0.77, 0), Color("#eef2ee"))
+			Fx.flag(self, at + Vector3(0, 1.34, 0), Vector2(0.55, 0.38), Color("#ffd60a"), PI if s > 0 else 0.0)
+	if Game.lite_level() > 0:
+		return
+	flash_mat = Fx.flashes(self, HW, HL, 520 if q > 0 else 220)
+	if weather != 0:
+		Fx.beams(self, HW, HL, 0.36 if weather == 1 else 0.22)
+	if wet:
+		Fx.reflections(self, HW, HL)
+		Fx.splashes(self, HW, HL)
+
 func _sideline() -> void:
 	var w := Color("#eef2ee")
 	for s in [-1.0, 1.0]:
@@ -1038,6 +1068,8 @@ func _step(delta: float) -> void:
 		ref_panel.visible = not cinematic
 	radar.visible = not cinematic
 	crowd_mat.set_shader_parameter("excite", 1.0 if celeb_t > 0.0 else (0.35 if shot_live else 0.0))
+	if flash_mat:
+		flash_mat.set_shader_parameter("rate", 0.55 if celeb_t > 0.0 else (0.28 if shot_live else 0.1))
 	bug.score = score
 	bug.clock = clock
 	bug.half = half
@@ -1608,7 +1640,19 @@ func shoot(p: Footballer, power: float, aim_z: float, finesse := false, lift := 
 		var bend := _bend(v, goal.z, side)
 		bvel -= bend * 3.2
 		curl_dir = bend
-		curl = 1.0
+		curl = 1.1
+		spin = _spin_for(bvel, bend)
+
+## قوة ماجنوس من لف رأسي: w × v (على المستوى الأفقي)
+func _magnus(v: Vector3, w: float) -> Vector3:
+	return Vector3(0, w, 0).cross(Vector3(v.x, 0, v.z))
+
+## اللف المطلوب عشان الكرة تقوّس ناحية bend بعجلة حوالي 9 م/ث²
+func _spin_for(v: Vector3, bend: Vector3) -> float:
+	var flat := Vector3(v.x, 0, v.z)
+	if flat.length() < 1.0:
+		return 0.0
+	return 9.0 / flat.length() * signf(Vector3.UP.cross(flat).dot(bend))
 
 ## سرعة الكرة لحظة التسديد (بيستخدمها خط التوضيح كمان)
 func _shot_velocity(goal: Vector3, power: float, lift: bool, kind: String, skill_: float, wobble: float) -> Vector3:
@@ -1671,6 +1715,7 @@ func _aim_line() -> void:
 	if kind == "curve":
 		bend = _bend(v, goal.z, pad.curve_side)
 		v -= bend * 3.2
+	var swirl := _spin_for(v, bend)
 	var at := ball.position
 	var left := 1.0
 	var col := Color(1.0, 0.88, 0.2).lerp(Color(1.0, 0.25, 0.2), power)
@@ -1681,7 +1726,8 @@ func _aim_line() -> void:
 		var was := at
 		if kind == "curve" and left > 0.0:
 			left -= step
-			v += bend * 8.0 * step
+			v += _magnus(v, swirl) * step
+			swirl *= exp(-0.35 * step)
 		v.y -= 9.8 * step
 		at += v * step
 		at.y = maxf(0.12, at.y)
@@ -1733,9 +1779,11 @@ func _ball_step(delta: float) -> void:
 				_try_steal(o, 0.2)
 	else:
 		bvel.y -= 9.8 * delta
-		if curl > 0.0:
+		if curl > 0.0: # ماجنوس: القوة عمودية على سرعة الكرة ومحور لفها
 			curl -= delta
-			bvel += curl_dir * 8.0 * delta
+			bvel += _magnus(bvel, spin) * delta
+			spin *= exp(-0.35 * delta)
+			ball.rotate_y(spin * delta * 40.0)
 		ball.position += bvel * delta
 		ball.rotate_z(-bvel.x * delta * 3.0)
 		ball.rotate_x(bvel.z * delta * 3.0)
@@ -2635,8 +2683,8 @@ func _camera(delta: float) -> void:
 				zk = 0.85
 	var tx := clampf(focus.x, -45 if not sp.is_empty() else -40, 45 if not sp.is_empty() else 40)
 	var tz := focus.z * zk
-	var offset := Vector3(0, 20.0, 40.0) # كاميرا البث: عالية وواسعة
-	var aim := Vector3(0, 0, -9.0) # الكاميرا بتبص لفوق شوية فالمدرجات والإعلانات تبان
+	var offset := Vector3(0, 16.0, 33.0) # كاميرا البث: أقرب شوية من اللاعيبة زي PES
+	var aim := Vector3(0, 0, -7.0) # الكاميرا بتبص لفوق شوية فالمدرجات والإعلانات تبان
 	match mode:
 		1: # بعيدة
 			offset = Vector3(0, 26, 46)
@@ -2718,7 +2766,7 @@ func _build_hud() -> void:
 
 func _draw_radar() -> void:
 	var view := radar.get_viewport_rect().size
-	var sz := Vector2(210, 130)
+	var sz := Vector2(178, 108) # أصغر عشان الكاميرا القريبة
 	var o := Vector2((view.x - sz.x) / 2.0, view.y - sz.y - (84.0 if cfg.get("manager", false) else 44.0))
 	radar.draw_rect(Rect2(o, sz), Color(0, 0, 0, 0.4))
 	radar.draw_rect(Rect2(o, sz), Color(1, 1, 1, 0.5), false, 1.0)

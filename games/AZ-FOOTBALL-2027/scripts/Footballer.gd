@@ -279,6 +279,7 @@ uniform sampler2D skin_map : source_color, filter_linear_mipmap; // بشرة ح�
 uniform vec3 skin_gain = vec3(1.0);
 uniform float brows = 1.0;
 uniform float bulk = 1.0; // عضلات وملبس: المجسم أملى ومتناسق
+uniform float flutter = 0.0; // القماش بيرفرف مع الجري
 varying vec2 real;
 void vertex() {
 	real = CUSTOM0.xy;
@@ -294,6 +295,11 @@ void vertex() {
 			grow *= smoothstep(0.05, 0.16, y);
 		}
 		VERTEX += NORMAL * grow * bulk;
+		if (COLOR.r < 0.5 && flutter > 0.0) { // التيشيرت والشورت
+			float cloth = smoothstep(0.62, 0.74, y) * (1.0 - smoothstep(shoulder_y - 0.16, shoulder_y - 0.02, y));
+			float wave = sin(TIME * 17.0 + y * 38.0 + VERTEX.z * 31.0) + 0.5 * sin(TIME * 11.0 - y * 23.0 + VERTEX.x * 27.0);
+			VERTEX += NORMAL * wave * 0.0085 * cloth * flutter;
+		}
 	}
 }
 vec3 jersey(float y, float z) {
@@ -384,6 +390,8 @@ void fragment() {
 }
 """
 static var _cut: Shader
+var _cloth: ShaderMaterial
+var _flutter := 0.0
 var hero := false # مجسم بشري كامل للقايمة والمقابلات واللقطات القريبة
 var _skip := 0.0
 var lite := false # نفس المجسم بس أخف، للاعيبة جوه الماتش
@@ -480,6 +488,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 		_kit.code = KIT
 	var kit := ShaderMaterial.new()
 	kit.shader = _kit
+	_cloth = kit
 	var suit := detail
 	var boot: Color = Color("#141414") if detail else [Color("#141414"), Color("#f4f4f4"), Color("#ff5a1f"), Color("#12d6e8"), Color("#c8ff2e")][randi() % 5]
 	var values := {"shirt": shirt, "second": second, "shorts": shorts, "socks": shirt, "trim": trim, "boot": boot, "skin": skin, "hair": hair,
@@ -552,6 +561,11 @@ func _process(delta: float) -> void:
 			return
 		delta = _skip
 		_skip = 0.0
+	if _cloth:
+		var f := snappedf(smoothstep(1.5, 7.0, vel.length()), 0.1)
+		if f != _flutter:
+			_flutter = f
+			_cloth.set_shader_parameter("flutter", f)
 	var mix := 1.0 - exp(-delta * (48.0 if _mw > 0.5 or _kick > 0.0 else 30.0)) # بيلين الانتقال بين الحركات
 	for i in _bones.size():
 		_skel.set_bone_pose_rotation(i, _skel.get_bone_pose_rotation(i).slerp(_bones[i].quaternion, mix))
