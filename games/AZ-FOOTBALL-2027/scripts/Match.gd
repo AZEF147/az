@@ -114,6 +114,7 @@ var marker: MeshInstance3D
 var arrow: MeshInstance3D
 var trail: Array[MeshInstance3D] = []
 var trail_at: Array[Vector3] = []
+var play_t := 0.0 # وقت اللعب، علشان الجري من غير كرة ما يبقاش كله مع بعض
 var pad: Control
 
 func _exit_tree() -> void:
@@ -301,7 +302,7 @@ func say(t: String, urgent := false) -> void:
 		net.event("say", [t, urgent])
 	if line_up:
 		line_up.push(t, urgent)
-	if not t.begins_with("اختار") and sim_speed == 1:
+	if not t.begins_with("اختار") and sim_speed == 1 and ff_to <= 0.0:
 		Voice.speak(spoken(t), urgent)
 
 ## نفس الجملة بس بأسماء اللعيبة بالعربي
@@ -526,8 +527,8 @@ func _build_world() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.1
-	env.adjustment_saturation = 1.17
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.07
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -725,16 +726,55 @@ func _ring(r0: float, r1: float, c: Color) -> MeshInstance3D:
 
 func _build_stands() -> void:
 	var ads := Sponsors.for_club(cfg.teams[0].name) # رعاة صاحب الأرض
-	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box, ads, cfg.teams[0].name)
-	for i in 14:
-		_box(Vector3(7.6, 1.0, 0.2), Vector3(-49.4 + i * 7.6, 0.5, -HW - 3.5), Color("#0e7a4a") if i % 2 == 0 else Color("#123a75"))
+	crowd_mat = Stadium.crowd(self, [Color(cfg.teams[0].color), Color(cfg.teams[1].color)], HW, HL, _box, ads, cfg.teams[0].name, true)
+	# شريط إعلانات متصل أحمر وأسود وأزرق وأبيض زي البث، وتحته حرف أبيض
+	var tones := [Color("#d81e2c"), Color("#101115"), Color("#1746b8"), Color("#f4f4f4")]
+	for i in 20:
+		var x := -52.25 + i * 5.5
+		var tone: Color = tones[i % 4]
+		var board := _box(Vector3(5.46, 1.15, 0.2), Vector3(x, 0.92, -HW - 3.5), tone)
+		_still.pop_back()
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = tone
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		board.material_override = paint
 		var l := Label3D.new()
-		l.text = ads[(i / 2) % ads.size()] if i % 2 == 1 and ads else "Az future studio"
+		l.text = ads[(i / 2) % ads.size()] if i % 2 == 0 and ads else "Az future studio"
 		l.font = load("res://fonts/bold.tres")
 		l.font_size = 96
-		l.pixel_size = 0.0075
-		l.position = Vector3(-49.4 + i * 7.6, 0.5, -HW - 3.38)
+		l.outline_size = 0
+		l.pixel_size = minf(0.0078, 5.0 / maxf(1.0, l.text.length() * 52.0))
+		l.modulate = Color("#14244f") if tone.get_luminance() > 0.7 else Color.WHITE
+		l.position = Vector3(x, 0.92, -HW - 3.38)
 		add_child(l)
+	_box(Vector3(110, 0.34, 0.24), Vector3(0, 0.17, -HW - 3.45), Color("#e9edf2"))
+	_sideline()
+
+## اللي واقفين على الخطوط: مدربين بالأسود، حكم راية، أطفال الكرة، ومنطقة فنية منقطة
+func _sideline() -> void:
+	var w := Color("#eef2ee")
+	for s in [-1.0, 1.0]:
+		for i in 9:
+			_box(Vector3(0.7, 0.01, 0.13), Vector3(s * 14.0 + (i - 4) * 1.4, 0.007, HW + 1.6), w)
+		_box(Vector3(9.0, 0.45, 0.5), Vector3(s * 14.0, 0.22, HW + 4.6), Color("#e9edf2"))
+		_box(Vector3(9.0, 0.12, 0.54), Vector3(s * 14.0, 0.48, HW + 4.6), Color("#1746b8"))
+	var people := [[Vector3(-19, 0, HW + 2.2), Color("#14161d"), Color("#101218"), true, -1.0],
+		[Vector3(17, 0, HW + 2.6), Color("#14161d"), Color("#101218"), true, -1.0],
+		[Vector3(-11, 0, -HW - 0.9), Color("#ffd60a"), Color("#101218"), false, 1.0]]
+	for x in [-42.0, -24.0, 27.0, 44.0]:
+		people.append([Vector3(x, 0, -HW - 2.4), Color("#ff7a18"), Color("#ff7a18"), false, 1.0])
+	for d in people:
+		var p := Footballer.new()
+		p.data = {"name": ""}
+		p.hero = true
+		p.lite = true
+		p.build(d[1], d[2], d[3])
+		p.position = d[0]
+		p.facing = Vector3(0, 0, d[4])
+		p.rotation.y = -PI / 2.0 * d[4]
+		p.scale *= Vector3(1.18, 1.12, 1.18)
+		add_child(p)
+		p.animate(0.05)
 
 # ---------- الفرق ----------
 func _layout(formation: String) -> Array:
@@ -839,7 +879,7 @@ func _flash(t: String, c: Color, icon: String, secs := 5.0) -> void:
 func _sfx(n: String) -> void:
 	if net:
 		net.event("sfx", [n])
-	if sounds.has(n):
+	if ff_to <= 0.0 and sounds.has(n):
 		sounds[n].play()
 
 func dir(side: int) -> float:
@@ -860,7 +900,7 @@ func locked() -> Footballer:
 	return null
 
 func attr(p: Footballer, k: String) -> float:
-	return float(p.data.get(k, p.data.rating))
+	return Game.stat(p.data, k)
 
 func kickoff(side: int) -> void:
 	sp = {}
@@ -944,13 +984,51 @@ func _lighten() -> void:
 		if blobs == null:
 			_build_blobs()
 
+var ff_to := 0.0 # «قدّم لحد الدقيقة»: الكمبيوتر بيلعب بسرعة لحد ما نوصلها
+var _ff_auto := false
+var _ff_box: Button
+
+func can_forward() -> bool:
+	return not done and not halted and not cfg.has("net") and not cfg.get("drill", false) and not cfg.get("ref", false)
+
+func forward_to(minute: float) -> void:
+	if not can_forward() or minute <= clock:
+		return
+	ff_to = minute
+	_ff_auto = cfg.get("auto", false)
+	cfg.auto = true
+	Voice.stop()
+	_ff_box = Button.new()
+	_ff_box.focus_mode = Control.FOCUS_NONE
+	_ff_box.add_theme_font_size_override("font_size", 22)
+	_ff_box.pressed.connect(_end_forward)
+	hud.add_child(_ff_box)
+	_ff_box.size = Vector2(380, 56)
+	_ff_box.position = Vector2((get_viewport().get_visible_rect().size.x - 380) / 2.0, 118)
+
+func _end_forward() -> void:
+	ff_to = 0.0
+	if sub_minute < 0.0: # لو لاعبك اتبدّل أثناء التقديم يفضل يتفرج
+		cfg.auto = _ff_auto
+	if is_instance_valid(_ff_box):
+		_ff_box.queue_free()
+	_ff_box = null
+
 func _physics_process(delta: float) -> void:
-	for i in sim_speed:
+	for i in (10 if ff_to > 0.0 else sim_speed):
+		if ff_to > 0.0 and (celeb_t > 0.0 or replay.size() > 0 or intro_t > 0.0):
+			skip_scene()
 		_step(delta)
+		if ff_to > 0.0 and (clock >= ff_to or halted or done):
+			_end_forward()
+			break
+	if ff_to > 0.0 and is_instance_valid(_ff_box):
+		_ff_box.text = "⏩ الدقيقة %d  •  %d - %d   (دوس للإيقاف)" % [int(clock), score[0], score[1]]
 	if arrow:
 		_fx_step()
 
 func _step(delta: float) -> void:
+	play_t += delta
 	_aim_line()
 	if halted or cfg.get("net", "") == "guest":
 		return
@@ -1291,7 +1369,46 @@ func _ai(p: Footballer, chaser: Footballer, delta: float) -> Vector3:
 	var role: Array = Game.ROLE_FX.get(p.data.get("role", ""), [0.0, 1.0])
 	t.x = clampf(t.x + att * role[0], -HL + 5, HL - 5)
 	t.z *= role[1]
+	if ours and owner_p != p:
+		# اختراق من غير كرة: المهاجمين والوسط بيطلعوا ورا الدفاع من غير تسلل
+		if p.home.x * att > -20.0 and fposmod(play_t / 4.5 + float(p.get_meta("pid", 0)) * 0.37, 1.0) < 0.42:
+			var line_x := _offside_x(p.side)
+			var run := minf(owner_p.position.x * att + 17.0, line_x - 0.8)
+			if run > p.position.x * att - 2.0:
+				t.x = clampf(run * att, -HL + 6, HL - 6)
+				t.z = p.home.z * 0.9 + owner_p.position.z * 0.15
+				return _to(p, t, true)
+		# عرض زاوية تمرير قريبة لصاحب الكرة
+		elif p.position.distance_to(owner_p.position) < 24.0 and int(p.get_meta("pid", 0)) % 3 == 0:
+			var side_z := signf(p.position.z - owner_p.position.z + 0.01)
+			t = owner_p.position + Vector3(att * 4.0, 0, side_z * 9.0)
+			t.z = clampf(t.z, -HW + 2, HW - 2)
+			return _to(p, t, false)
+	elif owner_p != null and not ours:
+		# رقابة: أقرب خصم في منطقتي أقف بينه وبين مرمانا
+		var mark: Footballer = null
+		var near := 11.0
+		for o in players:
+			if o.side != p.side and o != owner_p and not o.keeper:
+				var d := o.position.distance_to(t)
+				if d < near:
+					near = d
+					mark = o
+		if mark:
+			t = mark.position + (Vector3(-HL * att, 0, 0) - mark.position).normalized() * 1.7
+			return _to(p, t, p.position.distance_to(t) > 6.0)
 	return _to(p, t, absf(t.x - p.position.x) > 12.0)
+
+## خط التسلل لفريق: تاني آخر مدافع (أو الكرة، أو نص الملعب)
+func _offside_x(side: int) -> float:
+	var att := dir(side)
+	var xs: Array = []
+	for o in players:
+		if o.side != side:
+			xs.append(o.position.x * att)
+	xs.sort()
+	var second: float = xs[xs.size() - 2] if xs.size() > 1 else 0.0
+	return maxf(maxf(second, ball.position.x * att), 0.0)
 
 func _separate() -> void:
 	for i in players.size():
@@ -2271,7 +2388,7 @@ func _build_referee() -> void:
 		referee.data["look"] = Game.settings.look
 	referee.hero = true
 	referee.lite = true
-	referee.build(Color("#ff7a00"), Color("#141418"))
+	referee.build(Color("#ffd60a"), Color("#141418"))
 	referee.scale *= Vector3(1.18, 1.12, 1.18)
 	var tag := Label3D.new()
 	tag.text = "الحكم"
@@ -2518,8 +2635,8 @@ func _camera(delta: float) -> void:
 				zk = 0.85
 	var tx := clampf(focus.x, -45 if not sp.is_empty() else -40, 45 if not sp.is_empty() else 40)
 	var tz := focus.z * zk
-	var offset := Vector3(0, 12.0, 27.0)
-	var aim := Vector3(0, 0, -3.2) # الكاميرا بتبص لفوق شوية فالمدرجات والإعلانات تبان
+	var offset := Vector3(0, 20.0, 40.0) # كاميرا البث: عالية وواسعة
+	var aim := Vector3(0, 0, -9.0) # الكاميرا بتبص لفوق شوية فالمدرجات والإعلانات تبان
 	match mode:
 		1: # بعيدة
 			offset = Vector3(0, 26, 46)
@@ -2649,6 +2766,7 @@ func substitute(side: int, index: int, incoming: Dictionary) -> void:
 func _skip() -> void:
 	if done:
 		return
+	_end_forward()
 	done = true
 	replay = []
 	if cfg.get("drill", false):

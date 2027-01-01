@@ -6,7 +6,10 @@ static func show(ui: Node) -> void:
 	ui.screen("")
 	var bg: Control = ui.layer.get_child(0)
 	var view: Vector2 = bg.get_viewport_rect().size
+	Game.pick_slot()
 	var has := Game.load_career()
+	if not has:
+		Game.career = {}
 	var left := minf(view.x * 0.29, 380.0)
 	var shirt := Color(Game.my_club().color) if has else Color("#1b2a4a")
 	var me := Appearance.view(shirt.darkened(0.55), true) # إنت ببدلتك
@@ -40,11 +43,17 @@ static func show(ui: Node) -> void:
 		go.add_child(crest)
 		top += 72.0
 	var look := func(suit: bool, next: Callable): Appearance.page(ui, suit, next, ui.main_menu)
+	# مفيش خانة فاضية: لازم تمسح مسيرة بإيدك قبل ما تبدأ جديدة
+	var fresh := func(go: Callable):
+		if Game.free_slot() >= 0:
+			go.call()
+		else:
+			Careers.page(ui, "الخمس خانات مليانين. امسح مسيرة عشان تبدأ جديدة.")
 	var cards := [
-		["player", "مسيرة لاعب", func(): look.call(false, ui.create_player)],
-		["keeper", "مسيرة حارس", func(): look.call(false, func(): ui.create_player("GK"))],
-		["manager", "مسيرة مدرب", func(): look.call(true, func(): ui.choose_league("manager"))],
-		["president", "مالك أو رئيس", func(): President.choose(ui, look)],
+		["player", "مسيرة لاعب", func(): fresh.call(func(): look.call(false, ui.create_player))],
+		["keeper", "مسيرة حارس", func(): fresh.call(func(): look.call(false, func(): ui.create_player("GK")))],
+		["manager", "مسيرة مدرب", func(): fresh.call(func(): look.call(true, func(): ui.choose_league("manager")))],
+		["president", "مالك أو رئيس", func(): fresh.call(func(): President.choose(ui, look))],
 		["referee", "مسيرة حكم", func(): look.call(false, func(): RefCareer.page(ui))],
 		["friendly", "مباراة ودية", ui.friendly],
 		["events", "أحداث وبطولات", func(): Arena.page(ui)],
@@ -61,6 +70,7 @@ static func show(ui: Node) -> void:
 	bg.add_child(low)
 	low.position = Vector2(x, view.y - 72)
 	low.size = Vector2(wide, 58)
+	ui.button("مسيراتي  %d/%d" % [Game.used_slots(), Game.SLOTS], func(): Careers.page(ui), low)
 	ui.button("الإعدادات", func(): Settings.page(ui), low)
 	ui.button("شكلي", func(): Appearance.page(ui, true, ui.main_menu, ui.main_menu), low)
 	ui.button("العب مع صاحبك", func(): Lobby.page(ui), low)

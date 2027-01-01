@@ -32,11 +32,13 @@ var _skill := 0.0
 var cheer := 0.0
 var pose := "" # حركات المدرب: point, fist, jump, clap, shake, sad
 var pose_t := 0.0
-const KICK := 0.42
+const KICK := 0.5
 var energy := 100.0
 var boost := 1.0 # تأثير كلام المدرب
 var hold_up := 0.0 # رمية تماس
 var hold_one := 0.0 # الحكم يرفع الكارت
+var _gait := 0.0 # مكان الرجل في الخطوة (0..1) ماشي مع المسافة، فالقدم ما تزحلقش
+var _mw := 0.0 # قد إيه الحركة المتسجلة واخدة من الجسم
 var cup_t := 0.0 # ماسك الكاس بإيديه الاتنين
 var cup_up := 0.0 # 0 قدام صدره، 1 فوق راسه
 var _jump := 0.0
@@ -550,7 +552,7 @@ func _process(delta: float) -> void:
 			return
 		delta = _skip
 		_skip = 0.0
-	var mix := 1.0 - exp(-delta * 30.0) # بيلين الانتقال بين الحركات
+	var mix := 1.0 - exp(-delta * (48.0 if _mw > 0.5 or _kick > 0.0 else 30.0)) # بيلين الانتقال بين الحركات
 	for i in _bones.size():
 		_skel.set_bone_pose_rotation(i, _skel.get_bone_pose_rotation(i).slerp(_bones[i].quaternion, mix))
 	_skel.set_bone_pose_position(0, _body.position)
@@ -911,11 +913,12 @@ func animate(delta: float) -> void:
 	var yaw := atan2(-facing.z, facing.x)
 	var turn := wrapf(yaw - rotation.y, -PI, PI)
 	_turn = lerpf(_turn, turn, minf(1.0, delta * 9.0))
+	var bank := 0.0
 	if _dive <= 0.0 and _fall <= 0.0 and _slide <= 0.0 and pose_t <= 0.0:
 		# الصدر والراس بيسبقوا ناحية الاتجاه الجديد، والجسم كله بيميل جوه اللفة
 		spine.rotation.y += clampf(_turn * 0.55, -0.65, 0.65)
 		_head.rotation.y += clampf(_turn * 0.45, -0.6, 0.6)
-		var bank := clampf(_turn * speed * 0.085, -0.3, 0.3)
+		bank = clampf(_turn * speed * 0.085, -0.3, 0.3)
 		_body.rotation.x = -bank
 		for i in 2:
 			_arms[i].rotation.x += absf(bank) * (0.9 if i == 0 else -0.9) # الدراعين بيفتحوا للتوازن
@@ -985,9 +988,70 @@ func animate(delta: float) -> void:
 		var from: Vector3 = _prev[i]
 		j.rotation = Vector3(lerp_angle(from.x, j.rotation.x, mix), lerp_angle(from.y, j.rotation.y, mix), lerp_angle(from.z, j.rotation.z, mix))
 		_prev[i] = j.rotation
+	_mocap(delta, joints, speed, bank)
 	if _skill > 0.0: # مراوغة: دوران كامل (برّه التنعيم)
 		_skill -= delta
 		_body.rotation.y = (0.45 - _skill) / 0.45 * TAU
+
+static func _sample(clip: Array, u: float, joint: int, loop: bool) -> Quaternion:
+	var n := clip.size() / 72
+	var at := fposmod(u, 1.0) * n if loop else clampf(u, 0.0, 1.0) * (n - 1)
+	var a := int(at) % n
+	var b := (a + 1) % n if loop else mini(a + 1, n - 1)
+	var i := a * 72 + joint * 4
+	var k := b * 72 + joint * 4
+	var qa := Quaternion(clip[i], clip[i + 1], clip[i + 2], clip[i + 3]).normalized()
+	var qb := Quaternion(clip[k], clip[k + 1], clip[k + 2], clip[k + 3]).normalized()
+	return qa.slerp(qb, at - int(at))
+
+static func _height(ys: Array, u: float, loop: bool) -> float:
+	var n := ys.size()
+	var at := fposmod(u, 1.0) * n if loop else clampf(u, 0.0, 1.0) * (n - 1)
+	var a := int(at) % n
+	var b := (a + 1) % n if loop else mini(a + 1, n - 1)
+	return lerpf(ys[a], ys[b], at - int(at))
+
+## المشي والجري والشوط من تسجيلات لاعيبة حقيقيين (CMU Motion Capture)
+func _mocap(delta: float, joints: Array, speed: float, bank: float) -> void:
+	var fwd := vel.dot(facing) / speed if speed > 0.1 else 1.0
+	var special := _dive > 0.0 or _fall > 0.0 or _slide > 0.0 or _jump > 0.0 or pose_t > 0.0 or cheer > 0.0 or hold_up > 0.0 or hold_one > 0.0 or cup_t > 0.0
+	var want := 0.0 if special else smoothstep(0.5, 1.6, speed) * clampf(absf(fwd) * 1.5 - 0.25, 0.0, 1.0) # الجنب: الحركة المحسوبة
+	_mw = 0.0 if special else lerpf(_mw, want, 1.0 - exp(-delta * 11.0))
+	var jog := smoothstep(1.8, 3.6, speed)
+	var fast := smoothstep(5.0, 7.6, speed)
+	var size := maxf(scale.y, 0.5)
+	var stride := lerpf(lerpf(MoCap.WALK_STRIDE, MoCap.JOG_STRIDE, jog), MoCap.SPRINT_STRIDE * 1.12, fast) * size
+	_gait = fposmod(_gait + signf(fwd + 0.25) * speed * delta / stride, 1.0)
+	var kicking := 0.0
+	var k := 0.0
+	if _kick > 0.0 and _dive <= 0.0 and _fall <= 0.0 and _slide <= 0.0:
+		k = clampf(1.0 - _kick / KICK, 0.0, 1.0)
+		kicking = minf(1.0, k * 7.0 + 0.25) * minf(1.0, (1.0 - k) * 4.0)
+	if _mw < 0.02 and kicking <= 0.0:
+		return
+	for i in joints.size():
+		var j: Node3D = joints[i]
+		var q: Quaternion = j.quaternion
+		if _mw >= 0.02 and not (i >= 10 and i <= 13): # الكف والمشط زي ما هم
+			var m := _sample(MoCap.WALK, _gait, i, true)
+			if jog > 0.0:
+				m = m.slerp(_sample(MoCap.JOG, _gait, i, true), jog)
+			if fast > 0.0:
+				m = m.slerp(_sample(MoCap.SPRINT, _gait, i, true), fast)
+			if i == 14: # الصدر بيلف ناحية الاتجاه الجديد
+				m = Quaternion(Vector3.UP, clampf(_turn * 0.55, -0.65, 0.65)) * m
+			elif i == 17: # والجسم بيميل جوه اللفة
+				m = Quaternion(Vector3.RIGHT, -bank) * m
+			q = q.slerp(m, _mw)
+		if kicking > 0.0 and not (i >= 10 and i <= 13):
+			q = q.slerp(_sample(MoCap.KICK, k, i, false), kicking)
+		j.quaternion = q
+	var w := maxf(_mw, kicking)
+	var bob := lerpf(lerpf(_height(MoCap.WALK_Y, _gait, true), _height(MoCap.JOG_Y, _gait, true), jog), _height(MoCap.SPRINT_Y, _gait, true), fast)
+	if kicking > 0.0:
+		bob = lerpf(bob, _height(MoCap.KICK_Y, k, false), kicking)
+	var hip := Vector3(0, _j.hip[1], 0) # الوسط هو محور اللفة مش القدم
+	_body.position = _body.position.lerp(hip - _body.quaternion * hip + Vector3(0, bob, 0), w)
 
 ## تجهيز، طيران ناحية الكرة، نزول على الأرض، وقيام
 func _dive_pose(spine: Node3D) -> void:

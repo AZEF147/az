@@ -8,6 +8,17 @@ const ROLE_FX := {"حارس ليبرو": [6.0, 1.0], "ظهير مهاجم": [9.0
 	"ارتكاز": [-8.0, 0.6], "جناح": [3.0, 1.45], "لاعب صندوق": [7.0, 1.0], "مهاجم وهمي": [-10.0, 0.8], "جناح هجومي": [2.0, 1.8], "مهاجم صريح": [4.0, 0.9]}
 const POS_AR := {"GK": "حارس", "DF": "مدافع", "MF": "وسط", "FW": "مهاجم"}
 const ATTRS := [["pace", "السرعة"], ["shoot", "التسديد"], ["pass", "التمرير"], ["dribble", "المراوغة"]]
+## فرق كل مركز عن التقييم: الجناح أسرع، المهاجم بيشوط أحسن، الوسط بيمرر أحسن
+const POS_FIT := {"GK": {"pace": -8, "shoot": -28, "pass": -8, "dribble": -20}, "DF": {"pace": -1, "shoot": -14, "pass": -4, "dribble": -8},
+	"MF": {"pace": -2, "shoot": -4, "pass": 4, "dribble": 2}, "FW": {"pace": 4, "shoot": 5, "pass": -6, "dribble": 2}}
+
+## مهارة اللاعب: المسجلة ليه، أو محسوبة من تقييمه ومركزه (ثابتة لنفس الاسم)
+static func stat(d: Dictionary, k: String) -> float:
+	if d.has(k):
+		return float(d[k])
+	var fit: int = POS_FIT.get(d.get("pos", "MF"), {}).get(k, 0)
+	var own := absi(hash(str(d.get("name", "")) + k)) % 9 - 4
+	return clampf(float(d.get("rating", 65)) + fit + own, 30.0, 99.0)
 const AGENTS := [
 	{"name": "كريم العدل", "fee": 5, "skill": 1, "info": "عمولة قليلة، علاقاته محلية"},
 	{"name": "Marco Bellini", "fee": 10, "skill": 2, "info": "مفاوض قوي وعروض أكتر"},
@@ -287,6 +298,9 @@ func price(p: Dictionary) -> int: # بالمليون
 
 # ---------- المسيرة ----------
 func new_career(role: String, li: int, ci: int, pname: String, pos: String) -> void:
+	var empty := free_slot() # مسيرة جديدة بتاخد خانة فاضية ومش بتمسح القديمة
+	if empty >= 0:
+		use_slot(empty)
 	career = {"role": role, "league": li, "club": ci, "season": 1, "round": 0, "formation": "4-4-2",
 		"tactic": 1, "trophies": 0, "news": [], "trust": 35 if role == "player" else 60, "morale": 70,
 		"since_talk": 0, "talk": "welcome", "offers": [], "history": [],
@@ -911,11 +925,11 @@ func book(cards: int) -> void:
 
 # ---------- الأحداث ----------
 func _life(my_goals: int) -> void:
-	if randf() < 0.6:
+	if randf() < 0.75:
 		var id := Events.random_id(career.recent)
 		career.events.append(id)
 		career.recent.push_front(id)
-		career.recent = career.recent.slice(0, 9)
+		career.recent = career.recent.slice(0, 16)
 	if career.role != "player":
 		return
 	var m := me()
@@ -1198,16 +1212,89 @@ func upgrade(attr: String) -> void:
 		recalc()
 		save()
 
+# ---------- خانات المسيرات (5) والحفظ التلقائي ----------
+const SLOTS := 5
+
+func slot() -> int:
+	return clampi(int(settings.get("slot", 0)), 0, SLOTS - 1)
+
+## الخانة الأولى هي ملف الحفظ القديم عشان المسيرة اللي عندك تفضل
+static func slot_path(i: int) -> String:
+	return SAVE if i == 0 else "user://career3_%d.save" % (i + 1)
+
+func slot_data(i: int) -> Dictionary:
+	if not FileAccess.file_exists(slot_path(i)):
+		return {}
+	var d = FileAccess.open(slot_path(i), FileAccess.READ).get_var()
+	return d if d is Dictionary and d.has("role") else {}
+
+func used_slots() -> int:
+	return range(SLOTS).filter(func(i): return not slot_data(i).is_empty()).size()
+
+func free_slot() -> int:
+	for i in SLOTS:
+		if slot_data(i).is_empty():
+			return i
+	return -1
+
+func use_slot(i: int) -> void:
+	settings.slot = i
+	save_settings()
+
+func delete_slot(i: int) -> void:
+	if FileAccess.file_exists(slot_path(i)):
+		DirAccess.remove_absolute(slot_path(i))
+	if i == slot():
+		career = {}
+
+## اسم النادي ولونه لأي مسيرة محفوظة، من غير ما نفتحها
+func slot_club(d: Dictionary) -> Dictionary:
+	if d.has("meta"):
+		return d.meta
+	var lg: Dictionary = base_world.leagues[int(d.get("league", 0))]
+	var i := int(d.get("club", 0))
+	var names: Array = d.get("pyramid", {}).get(lg.id, lg.clubs.map(func(x): return x.name))
+	var name: String = names[i] if i < names.size() else ""
+	for l in base_world.leagues:
+		for x in l.clubs:
+			if x.name == name:
+				return {"club": name, "color": x.get("color", "#1b2a4a")}
+	return {"club": name, "color": "#1b2a4a"}
+
 func save() -> void:
+	if not career.has("role"):
+		return
+	if world_of_career or career.get("pyramid", {}).is_empty():
+		var c := my_club()
+		career.meta = {"club": c.name, "color": c.color}
+	career.saved_at = int(Time.get_unix_time_from_system())
+	# نكتب في ملف مؤقت الأول عشان لو الموبايل قفل فجأة الحفظ القديم ما يبوظش
+	var path := slot_path(slot())
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
 	# نسخة اللاعب داخل التشكيلة تشير لنفس القاموس
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	f.store_var(career)
+	f.close()
+	DirAccess.rename_absolute(path + ".tmp", path)
+
+## لو الخانة المختارة فاضية نفتح آخر مسيرة اتلعبت
+func pick_slot() -> void:
+	if not slot_data(slot()).is_empty():
+		return
+	var best := -1
+	var when := -1
+	for i in SLOTS:
+		var d := slot_data(i)
+		if not d.is_empty() and int(d.get("saved_at", 0)) > when:
+			when = int(d.get("saved_at", 0))
+			best = i
+	if best >= 0:
+		use_slot(best)
 
 func load_career() -> bool:
-	if not FileAccess.file_exists(SAVE):
-		return false
-	var d = FileAccess.open(SAVE, FileAccess.READ).get_var()
-	if not (d is Dictionary and d.has("role")):
+	var d := slot_data(slot())
+	if d.is_empty():
 		return false
 	career = d
 	apply_pyramid()

@@ -29,9 +29,7 @@ static func show(ui) -> void:
 	var row: Node = ui.hbox(top)
 	if player:
 		var m: Dictionary = Game.me()
-		var model := Appearance.view(Color(Game.my_club().color), false) # نفس المجسم اللي اخترته
-		model.custom_minimum_size = Vector2(150, 230)
-		row.add_child(model)
+		row.add_child(StarCard.make(m, Game.my_club(), true))
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
@@ -282,10 +280,7 @@ static func card(ui: Node, p: Dictionary) -> void:
 	ui.screen("")
 	ui.rail("team", "squad")
 	var v: VBoxContainer = ui.card(ui.box)
-	var av := Avatar.make(p.name, Game.my_club().color, 130)
-	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(av)
-	ui.label(v, p.name, 30)
+	v.add_child(StarCard.make(p, Game.my_club(), p.has("me")))
 	ui.label(v, "%s • %d سنة • تقييم %d • قيمته %d مليون" % [Game.POS_AR[p.pos], p.get("age", 20), p.rating, Game.price(p)], 20, Color("#2ff0a8"))
 	if not p.has("me"):
 		ui.label(v, "الراتب %d ألف • باقي في العقد %d سنة • %s" % [p.get("wage", Boss.wage_of(p)), p.get("contract", 1), p.get("role", Boss.ROLES[p.pos][0])], 19)

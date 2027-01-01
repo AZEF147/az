@@ -58,10 +58,59 @@ static func _gain(energy: int, morale: int, fans := 0) -> String:
 static func _screen(ui: Node, scene: String, title: String, note: String) -> VBoxContainer:
 	var v: VBoxContainer = ui.scene_screen("life_" + scene, Color("#0f766e"), title)
 	var c: Dictionary = Game.career
-	ui.label(v, "طاقة %d   •   معنويات %d   •   رصيدك %d ألف" % [int(c.energy), int(c.morale), int(Game.me().money)], 18, ui.GOLD)
+	var bars: HBoxContainer = ui.hbox(v)
+	_meter(ui, bars, "الطاقة", int(c.energy), Color("#2ff0a8"))
+	_meter(ui, bars, "المعنويات", int(c.morale), Color("#ffc857"))
+	_meter(ui, bars, "اللياقة", int(data().get("fit", 0)) * 20, Color("#5cc8ff"))
+	ui.label(bars, "رصيدك %d ألف" % int(Game.me().money), 18, ui.GOLD)
 	if note:
 		ui.label(v, note, 20)
 	return v
+
+static func _meter(ui: Node, row: Node, title: String, value: int, col: Color) -> void:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 2)
+	row.add_child(box)
+	ui.label(box, "%s %d" % [title, clampi(value, 0, 100)], 15, ui.MUTED)
+	var bar := ProgressBar.new()
+	bar.max_value = 100
+	bar.value = value
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 10
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.16)
+	bg.set_corner_radius_all(5)
+	var fill: StyleBoxFlat = bg.duplicate()
+	fill.bg_color = col
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	box.add_child(bar)
+
+## تمرين الجيم: خمس مرات بتديك نقطة تدريب تحطها في مهاراتك
+static func gym_day() -> String:
+	var d := data()
+	d.done.append("gym")
+	d.fit = int(d.get("fit", 0)) + 1
+	var text := _gain(-10, 3)
+	if d.fit >= 5:
+		d.fit = 0
+		if Game.career.role == "player":
+			Game.me().points += 1
+			text += "  •  كسبت نقطة تدريب!"
+		else:
+			text += "  •  " + _gain(12, 4)
+		Game.save()
+	return text
+
+static func gym(ui: Node, note := "") -> void:
+	var v := _screen(ui, "gym", "الجيم", note if note else "كل ٥ تمرينات = نقطة تدريب تقوّي بيها لاعبك.")
+	var row: HBoxContainer = ui.hbox(v)
+	var b: Button = ui.primary(ui.button("ابدأ التمرين" if not done("gym") else "خلصت تمرين النهارده ✓", func():
+		if not done("gym"):
+			gym(ui, "تمرين جامد!  " + gym_day()), row))
+	b.disabled = done("gym")
+	ui.button("رجوع للبيت", func(): open(ui), row)
 
 ## البيت: الصفحة الرئيسية
 static func open(ui: Node, note := "") -> void:
@@ -75,8 +124,22 @@ static func open(ui: Node, note := "") -> void:
 	ui.button("الأكل والشرب", func(): kitchen(ui), row)
 	ui.button("عربيتي", func(): garage(ui), row)
 	var row2: HBoxContainer = ui.hbox(v)
-	ui.button("موبايلي: أصحابي", func(): friends(ui), row2)
-	ui.button("رجوع", ui.hub, row2)
+	ui.button("الجيم", func(): gym(ui), row2)
+	var family: Button = ui.button("كلّم أهلك" if not done("family") else "كلمت أهلك ✓", func():
+		if done("family"):
+			return
+		data().done.append("family")
+		open(ui, "ماما دعتلك وبابا قالك إنه فخور بيك.  " + _gain(2, 8)), row2)
+	family.disabled = done("family")
+	var fans: Button = ui.button("قابل الجماهير" if not done("fans") else "وقّعت للجماهير ✓", func():
+		if done("fans"):
+			return
+		data().done.append("fans")
+		open(ui, "وقّعت أوتوجرافات واتصورت مع الأطفال.  " + _gain(-5, 4, 3)), row2)
+	fans.disabled = done("fans")
+	var row3: HBoxContainer = ui.hbox(v)
+	ui.button("موبايلي: أصحابي", func(): friends(ui), row3)
+	ui.button("رجوع", ui.hub, row3)
 
 static func kitchen(ui: Node, note := "") -> void:
 	var v := _screen(ui, "food", "السفرة", note if note else "اختار أكلة ومشروب")
@@ -184,6 +247,27 @@ static func stage(sc) -> void:
 					sc.root.get_child(-1).rotation.x = PI / 2
 			sc.box(Vector3(0.05, 0.1, 0.22), Vector3(1.76, 0.56 - low, 0.3), Color("#fff3b0"))
 		sc.speaker = sc.person(me_shirt, Color("#20242c"), Vector3(-1.35, 0, 0.4), Vector3(0.3, 0, 1), false, look, false)
+		return
+	if k == "gym":
+		sc.box(Vector3(14, 0.1, 10), Vector3(0, -0.05, 0), Color("#23262d"))
+		sc.box(Vector3(12, 4, 0.1), Vector3(0, 2, -1.9), Color("#38465c"))
+		sc.box(Vector3(3.4, 2.0, 0.05), Vector3(0.9, 1.5, -1.82), Color("#9fc3dc")) # مراية
+		sc.label3("AZ GYM", Vector3(-1.7, 2.35, -1.8), 0.005, Color("#2ff0a8"))
+		for row_ in 2: # حامل الأوزان
+			sc.box(Vector3(1.6, 0.06, 0.3), Vector3(-1.9, 0.45 + row_ * 0.45, -1.5), Color("#15171c"))
+			for i in 5:
+				var x := -2.55 + i * 0.32
+				_cyl(sc, 0.1 + row_ * 0.02, 0.07, Vector3(x, 0.58 + row_ * 0.45, -1.5), Color("#c81e3c") if i % 2 == 0 else Color("#1d4ed8"))
+				sc.root.get_child(-1).rotation.x = PI / 2
+		sc.box(Vector3(1.3, 0.12, 0.4), Vector3(1.3, 0.45, -0.4), Color("#101114")) # بنش وبار
+		sc.box(Vector3(0.1, 0.42, 0.1), Vector3(1.3, 0.2, -0.4), Color("#8a909c"))
+		sc.box(Vector3(1.7, 0.04, 0.04), Vector3(1.3, 0.92, -0.75), Color("#c9ced8"))
+		for x in [0.55, 2.05]:
+			_cyl(sc, 0.22, 0.09, Vector3(x, 0.92, -0.75), Color("#101114"))
+			sc.root.get_child(-1).rotation.z = PI / 2
+			sc.box(Vector3(0.06, 0.9, 0.06), Vector3(x + (0.14 if x > 1.0 else -0.14), 0.45, -0.75), Color("#8a909c"))
+		sc.speaker = sc.person(me_shirt, Color("#20242c"), Vector3(-0.6, 0, 0.2), Vector3(0.3, 0, 1), false, look, false)
+		sc.speaker.act("victory", 3.0)
 		return
 	if k == "home" or k == "food" or k == "phone":
 		sc.box(Vector3(14, 0.1, 10), Vector3(0, -0.05, 0), Color("#4a3426"))

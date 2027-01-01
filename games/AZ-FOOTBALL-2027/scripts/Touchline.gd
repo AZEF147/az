@@ -20,6 +20,91 @@ var panel: Control
 var out_pick := -1
 var subs_left := 5
 var speed_btn: Button
+var menu_btn: Button
+var menu: Control
+var cam_note: Label
+
+func _icon_button(pos: Vector2, art: Callable, cb: Callable) -> Button:
+	var b := _pill("", pos, 52, cb)
+	b.custom_minimum_size = Vector2(52, 42)
+	for st in ["normal", "hover", "pressed"]:
+		var sb: StyleBoxFlat = b.get_theme_stylebox(st).duplicate()
+		sb.set_corner_radius_all(11)
+		sb.set_border_width_all(1)
+		sb.content_margin_left = 0
+		sb.content_margin_right = 0
+		b.add_theme_stylebox_override(st, sb)
+	b.draw.connect(art.bind(b))
+	return b
+
+func _draw_camera(b: Button) -> void:
+	var c := Color(1, 1, 1, 0.92)
+	var o := b.size / 2.0
+	b.draw_rect(Rect2(o + Vector2(-15, -8), Vector2(20, 17)), c)
+	b.draw_colored_polygon(PackedVector2Array([o + Vector2(6, 0), o + Vector2(16, -9), o + Vector2(16, 10), o + Vector2(6, 2)]), c)
+	b.draw_circle(o + Vector2(-9, -12), 4.0, c)
+	b.draw_circle(o + Vector2(0, -12), 4.0, c)
+
+func _draw_lines(b: Button) -> void:
+	var o := b.size / 2.0
+	for i in 3:
+		b.draw_rect(Rect2(o + Vector2(-12, -10 + i * 8.5), Vector2(24, 3.5)), Color(1, 1, 1, 0.92))
+
+func _next_camera() -> void:
+	Game.settings.cam = (_cam() + 1) % CAMS.size()
+	Game.save_settings()
+	cam_note.text = "كاميرا: " + CAMS[_cam()]
+	cam_note.modulate.a = 1.0
+	var tw := cam_note.create_tween()
+	tw.tween_interval(1.4)
+	tw.tween_property(cam_note, "modulate:a", 0.0, 0.4)
+
+## قايمة ☰: الماتش بيقف طول ما هي مفتوحة
+func open_menu() -> void:
+	if menu or panel or dressing or m.done:
+		return
+	m.set_physics_process(false)
+	m.pad.visible = false
+	var view := get_viewport_rect().size
+	menu = Control.new()
+	add_child(menu)
+	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.35)
+	menu.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var items: Array = [["▶  كمّل اللعب", close_menu, Color("#2ff0a8")]]
+	if m.can_forward():
+		for t in [[45.5, "الشوط التاني"], [60.0, "الدقيقة 60"], [75.0, "الدقيقة 75"], [85.0, "الدقيقة 85"]]:
+			if t[0] > m.clock + 3.0:
+				items.append(["⏩  قدّم لحد " + t[1], func():
+					close_menu()
+					m.forward_to(t[0]), Color(1, 1, 1, 0.35)])
+	items.append(["⏭  خلّص الماتش", func():
+		close_menu()
+		m.get_parent().ask("تخطي المباراة؟", "لأ، كمّل اللعب", "أيوه، خلّصها بالمحاكاة", m._skip), Color("#ff6f91")])
+	var y := 60.0
+	menu.add_child(_label_at("الماتش واقف  •  الدقيقة %d" % int(m.clock), Vector2(view.x - 262, y)))
+	y += 30.0
+	for it in items:
+		var b := _pill(it[0], Vector2(view.x - 262, y), 250, it[1], it[2])
+		b.add_theme_font_size_override("font_size", 17)
+		b.custom_minimum_size.y = 40
+		b.reparent(menu)
+		y += 46.0
+
+func _label_at(t: String, pos: Vector2) -> Label:
+	var l := PlayerCard._text(t, 16, Color("#ffc857"))
+	l.position = pos
+	l.size = Vector2(250, 26)
+	return l
+
+func close_menu() -> void:
+	if menu:
+		menu.queue_free()
+		menu = null
+		m.pad.visible = not m.cfg.get("auto", false) or m.cfg.get("ref", false)
+		m.set_physics_process(true)
 
 func _init(match_node: Node) -> void:
 	m = match_node
@@ -67,13 +152,22 @@ func _ready() -> void:
 	line.add_theme_font_size_override("font_size", 17)
 	line.position = Vector2(-2000, 3)
 	strip.add_child(line)
+	# زرارين صغيرين فوق على اليمين: كاميرا، و☰ للإيقاف والتخطي
+	cam_btn = _icon_button(Vector2(view.x - 124, 10), _draw_camera, _next_camera)
 	if not m.cfg.has("net"):
-		_pill("تخطي المباراة  ⏩", Vector2(22, 88), 190, func():
-			m.get_parent().ask("تخطي المباراة؟", "لأ، كمّل اللعب", "أيوه، خلّصها بالمحاكاة", m._skip), Color("#ff6f91"))
-	cam_btn = _pill("كاميرا: " + CAMS[_cam()], Vector2(226, 88), 170, func():
-		Game.settings.cam = (_cam() + 1) % CAMS.size()
-		Game.save_settings()
-		cam_btn.text = "كاميرا: " + CAMS[_cam()])
+		menu_btn = _icon_button(Vector2(view.x - 66, 10), _draw_lines, open_menu)
+	else:
+		cam_btn.position.x = view.x - 66
+	cam_note = Label.new()
+	cam_note.position = Vector2(view.x - 330, 58)
+	cam_note.size = Vector2(318, 28)
+	cam_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cam_note.add_theme_font_size_override("font_size", 17)
+	cam_note.add_theme_constant_override("outline_size", 7)
+	cam_note.add_theme_color_override("font_outline_color", Color.BLACK)
+	cam_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cam_note.modulate.a = 0.0
+	add_child(cam_note)
 	skip_btn = _pill("تخطي اللقطة  ⏩", Vector2(view.x / 2 - 100, view.y - 72), 200, m.skip_scene, Color("#ffc857"))
 	if m.cfg.get("president", false):
 		President.box(self, view)
@@ -92,7 +186,9 @@ func push(t: String, urgent := false) -> void:
 		queue.append(t)
 
 func _process(delta: float) -> void:
-	skip_btn.visible = not m.done and (m.celeb_t > 0.0 or m.replay.size() > 0 or m.intro_t > 0.0)
+	skip_btn.visible = not m.done and m.ff_to <= 0.0 and (m.celeb_t > 0.0 or m.replay.size() > 0 or m.intro_t > 0.0)
+	if menu_btn:
+		menu_btn.visible = not m.done and m.ff_to <= 0.0
 	busy -= delta
 	quiet += delta
 	# يظهر مع الجملة ويختفي بعدها
@@ -136,6 +232,7 @@ func _build_coach(view: Vector2) -> void:
 		style_btn.text = "الأسلوب: " + styles[t]
 		push("المدرب يغير الأسلوب إلى " + styles[t], true))
 	_speed_button(view, y)
+	speed_btn.position.x = 376 # بعيد عن زرار الجري
 
 func open_subs() -> void:
 	if panel or m.done:

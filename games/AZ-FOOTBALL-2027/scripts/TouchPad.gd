@@ -45,6 +45,8 @@ func buttons() -> Dictionary:
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
+			if not is_visible_in_tree(): # الأزرار المستخبية (قايمة ☰ مثلاً) ما تتضغطش
+				return
 			var near := _near(e.position, 1.25)
 			if near:
 				touches[e.index] = near

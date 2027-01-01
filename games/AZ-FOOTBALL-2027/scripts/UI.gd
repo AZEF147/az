@@ -64,6 +64,7 @@ func _notification(what: int) -> void:
 		go_back()
 	elif what == NOTIFICATION_APPLICATION_PAUSED: # مكالمة أو خرجت برّه: الماتش يقف لحد ما ترجع
 		Game.save_settings()
+		Game.save() # حفظ تلقائي لو خرجت من اللعبة
 		if _live() and not is_instance_valid(_ask):
 			_pause_ask()
 	elif what == NOTIFICATION_OS_MEMORY_WARNING and Game.lite_level() < 3:
@@ -805,17 +806,22 @@ func my_page() -> void:
 		var p := Game.me()
 		var v := card(box)
 		var who := hbox(v)
-		who.add_child(Avatar.make(p.name, Game.my_club().color, 96))
+		who.add_child(StarCard.make(p, Game.my_club(), true))
+		var side := VBoxContainer.new() # البيانات جنب الكارت، والمهارات الأربعة على الكارت نفسه
+		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		side.alignment = BoxContainer.ALIGNMENT_CENTER
+		side.add_theme_constant_override("separation", 12)
+		who.add_child(side)
 		var extra: Array = c.traits.map(func(t): return Plus.TRAITS[t].name)
 		if c.captain:
 			extra.push_front("كابتن الفريق")
-		label(who, "  •  ".join(extra) if extra else "لسه بتبني اسمك", 20, ACCENT)
-		label(v, "%s — %s — %d سنة — %s" % [p.name, Game.POS_AR[p.pos], p.age, c.nation], 24)
-		label(v, "عقد %d سنة • %d ألف أسبوعياً • رصيد %d ألف • فورمة %.1f • إنذارات %d" % [p.years, p.wage, p.money, Game.form(), c.yellows], 19, MUTED)
-		for a in Game.ATTRS:
-			_bar(v, a[1], p[a[0]])
-		_bar(v, "الطاقة", c.energy)
-		_bar(v, "الجماهيرية", c.fans)
+		label(side, "%s — %s — %d سنة — %s" % [p.name, Game.POS_AR[p.pos], p.age, c.nation], 24)
+		label(side, "  •  ".join(extra) if extra else "لسه بتبني اسمك", 20, ACCENT)
+		label(side, "عقد %d سنة • %d ألف أسبوعياً • رصيد %d ألف" % [p.years, p.wage, p.money], 19, MUTED)
+		label(side, "فورمة %.1f • إنذارات %d • %d مباراة • %d هدف" % [Game.form(), c.yellows, p.apps, p.goals], 19, MUTED)
+		_bar(side, "الطاقة", c.energy)
+		_bar(side, "المعنويات", c.morale)
+		_bar(side, "الجماهيرية", c.fans)
 	var g: Array = []
 	if c.role == "player":
 		_big(g, "العقود والعروض (%d)" % c.offers.size(), offers)
@@ -1610,7 +1616,7 @@ func _career_match() -> void:
 			Game.book(cards)
 		if c.role == "player":
 			Game.place_me()
-		Career.after_match(self, s[human], s[1 - human]))
+		Career.after_match(self, s[human], s[1 - human], g if c.role == "player" else 0))
 
 ## السوبر وبطولة الصيف: ماتشات قصيرة قبل الموسم
 func play_pre() -> void:

@@ -14,10 +14,10 @@ void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float stripe = smoothstep(0.47, 0.53, abs(fract((world.x + 52.5) / 11.0) - 0.5) * 2.0); // شرايط قص كل 5.5 متر
 	float band = step(0.5, fract((world.z + 34.0) / 13.6));
-	vec3 a = vec3(0.215, 0.400, 0.118);
-	vec3 b = vec3(0.168, 0.332, 0.094);
-	vec3 col = mix(a, b, stripe) * (0.90 + 0.17 * band); // مربعات قص زي ملاعب التلفزيون
-	col *= 1.10 - 0.22 * smoothstep(15.0, 62.0, length(world.xz * vec2(0.9, 1.25))); // النور متركز في النص
+	vec3 a = vec3(0.232, 0.446, 0.115);
+	vec3 b = vec3(0.170, 0.352, 0.086);
+	vec3 col = mix(a, b, stripe) * (0.97 + 0.05 * band); // خطوط قص طولية زي ملاعب التلفزيون
+	col *= 1.07 - 0.13 * smoothstep(20.0, 64.0, length(world.xz * vec2(0.9, 1.25))); // النور متركز في النص
 	float fine = texture(grain, world.xz * 0.23).r;
 	float wide = texture(grain, world.xz * 0.019).r;
 	col *= 0.80 + 0.32 * fine;
@@ -33,7 +33,7 @@ void fragment() {
 	float goal = 1.0 - smoothstep(1.5, 8.0, length(vec2((abs(world.x) - 50.5) * 1.3, world.z * 0.8)));
 	float mid = 1.0 - smoothstep(0.5, 4.5, length(world.xz));
 	float worn = clamp(goal + mid * 0.6, 0.0, 1.0) * smoothstep(0.35, 0.75, fine * 0.5 + blade * 0.5);
-	col = mix(col, vec3(0.23, 0.19, 0.09), worn * 0.55);
+	col = mix(col, vec3(0.23, 0.19, 0.09), worn * 0.32);
 	if (abs(world.x) > 53.5 || abs(world.z) > 35.0) col *= 0.82;
 	ALBEDO = col * (1.0 - 0.18 * wet);
 	ROUGHNESS = 1.0 - 0.45 * wet;
@@ -162,7 +162,7 @@ static func _multi(host: Node3D, mesh: Mesh, mat: Material, xf: Array, cols: Arr
 
 ## يرجّع خامة الجمهور عشان يتحمس وقت الأهداف
 ## استاد بدورين ومدرجات في الأركان، كراسي بلون النادي، سلالم، وسقف على جمالونات
-static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable, ads: Array = [], team := "") -> ShaderMaterial:
+static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callable, ads: Array = [], team := "", tv := false) -> ShaderMaterial:
 	var mat := _shader(CROWD)
 	var bodies := [[], []] # قريب / بعيد
 	var tints := [[], []]
@@ -173,6 +173,10 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	var shirts := [home, home, home, home.lightened(0.25), second, Color("#e8e8e8"), Color("#2c3550"), Color("#20232b"), Color("#8a2f2f"), Color("#c9a227")]
 	var q := Game.quality()
 	var empty: float = [0.35, 0.12, 0.03][q]
+	if tv: # زي صورة البث: كراسي باينة بألوانها والجمهور متفرق
+		empty = [0.7, 0.55, 0.45][q]
+	var seats := [Color("#cdaa80"), Color("#cdaa80"), Color("#dcc9a4"), Color("#4b6ca8"), Color("#c87a43"), Color("#8fa0bd")]
+	const GAP := 11.5 # نص عرض فتحة النفق في المدرج الأمامي
 	# صف كراسي: نقطة البداية، اتجاه الصف، طوله، واتجاه الوش
 	var line := func(from: Vector3, along: Vector3, length: float, face: float, row: int, tier: int):
 		var turn := Basis(Vector3.UP, face)
@@ -182,8 +186,13 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 				continue
 			var pos := from + along * (i * 0.62)
 			var block := (i / 16) % 2 == 0
+			if tv and tier == 0 and face == 0.0 and absf(pos.x) < GAP: # مكان النفق
+				continue
 			chairs.append(Transform3D(turn, pos + Vector3(0, -0.08, 0) - turn.z * 0.2))
-			chair_cols.append((home if (block != (tier == 1)) else home.darkened(0.45)).lerp(Color("#aab4c8"), 0.12))
+			if tv:
+				chair_cols.append(seats[randi() % seats.size()])
+			else:
+				chair_cols.append((home if (block != (tier == 1)) else home.darkened(0.45)).lerp(Color("#aab4c8"), 0.12))
 			if randf() < empty:
 				continue
 			var lod := 0 if tier == 0 and row < 3 and q > 1 else 1
@@ -199,7 +208,18 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 			var far := hw + 6.0 + back
 			var side := hl + 8.0 + back
 			var thick := 0.7 if tier == 0 else 0.85
-			box.call(Vector3(hl * 2 + 4, thick, 1.1), Vector3(0, y - 0.75, -far), step)
+			if tv and tier == 0:
+				for s in [-1.0, 1.0]:
+					var w := hl + 2.0 - GAP
+					box.call(Vector3(w, thick, 1.1), Vector3(s * (GAP + w / 2.0), y - 0.75, -far), step)
+			else:
+				box.call(Vector3(hl * 2 + 4, thick, 1.1), Vector3(0, y - 0.75, -far), step)
+			if tv: # سلالم فاتحة بين البلوكات
+				var x := -hl - 1.5
+				while x < hl:
+					if not (tier == 0 and absf(x + 0.3) < GAP + 0.6):
+						box.call(Vector3(1.25, 0.16, 1.1), Vector3(x + 0.31, y - 0.36, -far), Color("#9aa596"))
+					x += 16 * 0.62
 			line.call(Vector3(-hl - 1.5, y, -far), Vector3.RIGHT, hl * 2 + 3, 0.0, row, tier)
 			for s in [-1.0, 1.0]:
 				box.call(Vector3(1.1, thick, hw * 2), Vector3(s * side, y - 0.75, 0), step)
@@ -225,7 +245,9 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	_multi(host, _person(true), mat, bodies[0], tints[0])
 	_multi(host, _person(false), mat, bodies[1], tints[1])
 	var seat_mesh := QuadMesh.new() # مثلثين بس للكرسي علشان الموبايل
-	seat_mesh.size = Vector2(0.5, 0.46)
+	seat_mesh.size = Vector2(0.54, 0.54) if tv else Vector2(0.5, 0.46)
+	if tv:
+		_tunnel(host, hw, box)
 	var plastic := StandardMaterial3D.new()
 	plastic.vertex_color_use_as_albedo = true
 	plastic.roughness = 0.6
@@ -275,6 +297,35 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	if team:
 		_banners(host, hw, hl, box, home, second, team)
 	return mat
+
+## النفق في نص المدرج: أرضية خضرا، أعمدة بيضا، بوابة، ومنظمين
+static func _tunnel(host: Node3D, hw: float, box: Callable) -> void:
+	var front := -hw - 5.6
+	var back := -hw - 15.4
+	var white := Color("#e9ebee")
+	box.call(Vector3(23, 1.0, 9.4), Vector3(0, 0.5, (front + back) / 2.0), Color("#2f8a3b"))
+	box.call(Vector3(23, 0.14, 0.12), Vector3(0, 1.08, front - 0.1), white)
+	box.call(Vector3(23, 6.6, 0.3), Vector3(0, 3.3, back), Color("#14171f"))
+	box.call(Vector3(23.6, 0.55, 1.0), Vector3(0, 6.55, back + 0.4), white)
+	box.call(Vector3(23.6, 0.18, 1.05), Vector3(0, 6.95, back + 0.4), Color("#5b6478"))
+	for x in [-11.3, -6.6, -2.6, 2.6, 6.6, 11.3]:
+		box.call(Vector3(0.55, 5.4, 0.55), Vector3(x, 3.7, back + 0.55), white)
+	box.call(Vector3(3.8, 3.8, 0.1), Vector3(0, 2.9, back + 0.2), Color("#d8d3a8"))
+	for x in [-9.0, 9.0]:
+		box.call(Vector3(3.4, 3.4, 0.1), Vector3(x, 2.7, back + 0.2), Color("#0a0c12"))
+	for i in 15: # قوس الدخول
+		var a := PI * i / 14.0
+		var at := Vector3(cos(a) * 2.7, 1.0 + sin(a) * 2.7, front - 3.4)
+		box.call(Vector3(0.62, 0.62, 0.6), at, Color("#171a22"))
+		if i % 2 == 0:
+			box.call(Vector3(0.22, 0.22, 0.1), at + Vector3(0, 0, 0.34), Color("#f2bd3a"))
+	for x in [-9.5, -7.0, -4.6, 4.2, 6.4, 8.4, 10.0]:
+		var z: float = back + 2.2 + absf(fmod(x * 1.7, 2.0))
+		box.call(Vector3(0.5, 0.75, 0.3), Vector3(x, 1.38, z), Color("#141821"))
+		box.call(Vector3(0.66, 0.8, 0.36), Vector3(x, 2.15, z), Color("#ff7a18"))
+		box.call(Vector3(0.34, 0.36, 0.32), Vector3(x, 2.75, z), Color("#c99574"))
+	for s in [-1.0, 1.0]: # حيطتين الجنب
+		box.call(Vector3(0.6, 6.6, 9.4), Vector3(s * 11.8, 3.3, (front + back) / 2.0), Color("#aeb5c2"))
 
 ## كشافات على حرف السقف بهالة نور
 static func _lights(host: Node3D, hw: float, hl: float, box: Callable) -> void:
