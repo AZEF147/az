@@ -95,6 +95,9 @@ func label3(txt: String, pos: Vector3, size_: float, c := Color.WHITE) -> void:
 	root.add_child(l)
 
 func _build() -> void:
+	if kind == "leave" or kind == "welcome":
+		Move.stage(self)
+		return
 	if kind == "sign":
 		Signing.stage(self)
 		return
@@ -201,6 +204,8 @@ func _process(delta: float) -> void:
 		walker.vel = gap.normalized() * minf(1.7, gap.length() * 3.0) if gap.length() > 0.04 else Vector3.ZERO
 		walker.position += walker.vel * delta
 		walker.animate(delta)
+	if kind == "leave" or kind == "welcome":
+		Move.pose(self)
 	if held and holder:
 		held.position = held.position.lerp(holder.grip() + (Vector3(0, 0.02, 0.07) if kind == "sign" else Vector3(0, -0.02, 0.03)), 1.0 - exp(-delta * 14.0))
 	if kind == "gala":

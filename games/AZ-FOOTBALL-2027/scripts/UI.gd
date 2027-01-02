@@ -703,8 +703,15 @@ func hub() -> void:
 	if c.role == "manager" and c.get("sacked", false):
 		Jobs.sacked(self)
 		return
-	if c.role == "player" and c.get("presented", "") != Game.my_club().name:
-		presentation()
+	if c.role in ["player", "manager"] and c.get("presented", "") != Game.my_club().name:
+		var club_name: String = Game.my_club().name
+		Move.play(self, func():
+			if Game.career.role == "player":
+				presentation()
+			else:
+				Game.career.presented = club_name
+				Game.save()
+				hub())
 		return
 	if c.role == "player" and c.get("retire_due", false):
 		Career.retire_page(self)

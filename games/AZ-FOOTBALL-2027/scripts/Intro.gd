@@ -1,13 +1,18 @@
 class_name Intro
 extends Control
-## فتحة اللعبة: ستاد ليلي 3D، لاعب بيسدد، الكاميرا بتلف، وبعدها الشعار
+## فتحة اللعبة: ملعب حقيقي بأطقم ناديين، تمريرة وتسديدة وتصدي وبعدها جول
 
 signal start
 
 var cam: Camera3D
 var ball: MeshInstance3D
 var striker: Footballer
-var others: Array[Footballer] = []
+var passer: Footballer
+var winger: Footballer
+var keeper: Footballer
+var chasers: Array[Footballer] = []
+var teams: Array = []
+var word: Label
 var t := 0.0
 var kicked := false
 var ready_to_go := false
@@ -19,24 +24,24 @@ func _ready() -> void:
 	var shade := TextureRect.new() # تعتيم من تحت عشان الكلام يبان
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.02, 0.02, 0.08, 0.0))
-	grad.set_color(1, Color(0.02, 0.02, 0.08, 0.93))
+	grad.set_color(1, Color(0.02, 0.02, 0.08, 0.6))
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
-	tex.fill_from = Vector2(0, 0.4)
+	tex.fill_from = Vector2(0, 0.65)
 	tex.fill_to = Vector2(0, 1)
 	shade.texture = tex
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	var view := get_viewport_rect().size
-	var lw := minf(760.0, view.x * 0.62)
+	var lw := minf(430.0, view.x * 0.34)
 	var logo := TextureRect.new()
 	logo.texture = load("res://art/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo.size = Vector2(lw, lw * 0.39)
-	logo.position = Vector2((view.x - lw) / 2.0, view.y - lw * 0.39 - 64)
+	logo.position = Vector2(18, 10)
 	logo.pivot_offset = logo.size / 2.0
 	logo.scale = Vector2.ONE * 2.4
 	logo.modulate.a = 0.0
@@ -56,6 +61,7 @@ func _ready() -> void:
 		var blink := tap.create_tween().set_loops()
 		blink.tween_property(tap, "modulate:a", 1.0, 0.6)
 		blink.tween_property(tap, "modulate:a", 0.25, 0.6))
+	word = _text("", 74, Color("#ffd23f"), view.y * 0.68)
 	flash = ColorRect.new()
 	flash.color = Color(1, 1, 1, 0)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -96,64 +102,85 @@ func _stadium() -> void:
 	var root := Node3D.new()
 	vp.add_child(root)
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#080a22")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#9fa8e0")
+	env.ambient_light_color = Color("#aab6d8")
 	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
+	env.tonemap_exposure = 0.9
+	Fx.sky(env, 1)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	root.add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, 35, 0)
-	sun.shadow_enabled = true
-	root.add_child(sun)
-	for i in 16: # نجيلة مقلمة
-		_box(root, Vector3(3, 0.2, 40), Vector3(-22.5 + i * 3, -0.1, -4), Color("#1f7d3d") if i % 2 == 0 else Color("#269349"))
-	_box(root, Vector3(48, 0.02, 0.14), Vector3(0, 0.01, -5), Color.WHITE)
-	var colors := [Color("#ff4f7b"), Color("#2f8cff"), Color("#2ff0a8"), Color("#ffcb3d"), Color("#e9ecff")]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for row in 7: # المدرجات
-		_box(root, Vector3(48, 0.7, 1.0), Vector3(0, 0.35 + row * 0.7, -13.0 - row), Color("#1b1d44"))
-		for i in 70:
-			_box(root, Vector3(0.36, 0.55, 0.3), Vector3((i - 35) * 0.62 + rng.randf_range(-0.1, 0.1), 1.0 + row * 0.7, -12.8 - row), colors[rng.randi() % colors.size()].darkened(rng.randf_range(0.25, 0.65)))
-	for i in 12:
-		_box(root, Vector3(3.8, 0.8, 0.2), Vector3((i - 5.5) * 4.0, 0.4, -11.8), Color("#3a1d8c") if i % 2 == 0 else Color("#0f8f66"))
-	for x in [-14.0, 0.0, 14.0]: # كشافات
-		for k in 8:
-			var lamp := _box(root, Vector3(0.5, 0.35, 0.2), Vector3(x + (k % 4) * 0.65 - 1.0, 9.0 + int(k / 4) * 0.5, -20.0), Color("#fdfcff"))
-			var mat: StandardMaterial3D = lamp.mesh.material
-			mat.emission_enabled = true
-			mat.emission = Color("#fff8e0")
-			mat.emission_energy_multiplier = 2.0
-	_goal(root)
-	striker = _player(root, Color("#d81f45"), Vector3(-4.6, 0, 1.1), 0.0, 10)
-	others.append(_player(root, Color("#d81f45"), Vector3(-4.2, 0, -3.2), -PI / 2, 7))
-	others.append(_player(root, Color("#d81f45"), Vector3(2.0, 0, -5.4), -PI / 2, 9))
+	for d in [[Vector3(-48, 30, 0), 0.85, true], [Vector3(-24, 180, 0), 0.4, false]]:
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = d[0]
+		sun.light_energy = d[1]
+		sun.shadow_enabled = d[2] and Game.quality() > 1
+		sun.directional_shadow_max_distance = 60.0
+		root.add_child(sun)
+	# ناديين حقيقيين كل مرة، بألوان أطقمهم
+	var pool: Array = []
+	for l in Game.world.leagues.slice(0, 5):
+		pool.append_array(l.clubs.slice(0, 5))
+	var first: Dictionary = pool.pick_random()
+	var second: Dictionary = pool.pick_random()
+	while second.name == first.name or Color(second.color).is_equal_approx(Color(first.color)):
+		second = pool.pick_random()
+	teams = [first, second]
+	var a := Signing.colours(first)
+	var b := Signing.colours(second)
+	Stadium.grass(root, false)
+	var box := func(size_v: Vector3, pos: Vector3, c: Color) -> MeshInstance3D:
+		return _box(root, size_v, pos, c)
+	# المدرجات ورا المرمى: نفس استاد الماتش بعد ما نلفه ربع لفة
+	var stands := Node3D.new()
+	stands.rotation.y = -PI / 2
+	root.add_child(stands)
+	var turned := func(size_v: Vector3, pos: Vector3, c: Color) -> MeshInstance3D:
+		return _box(stands, size_v, pos, c)
+	Stadium.crowd(stands, [a[0], b[0]], 52.5, 34.0, turned, Sponsors.for_club(str(first.name)), str(first.name), true, -1)
+	var white := Color("#eef2ee")
+	for z in [-34.0, 34.0]:
+		box.call(Vector3(105, 0.02, 0.15), Vector3(0, 0.006, z), white)
+	for x in [-52.5, 52.5, 0.0]:
+		box.call(Vector3(0.15, 0.02, 68), Vector3(x, 0.006, 0), white)
+	for m in [[16.5, 20.16], [5.5, 9.16]]:
+		box.call(Vector3(0.15, 0.02, m[1] * 2), Vector3(52.5 - m[0], 0.007, 0), white)
+		for z in [-1.0, 1.0]:
+			box.call(Vector3(m[0], 0.02, 0.15), Vector3(52.5 - m[0] / 2.0, 0.007, m[1] * z), white)
+	Stadium.goal(root, 52.5, 1.0, 3.66, 2.44)
+	passer = _player(root, a, 10, Vector3.ZERO)
+	striker = _player(root, a, 9, Vector3.ZERO)
+	winger = _player(root, a, 7, Vector3.ZERO)
+	chasers = [_player(root, b, 4, Vector3.ZERO), _player(root, b, 5, Vector3.ZERO)]
+	var gk_kit := [Color("#d4e021"), Color("#15171d"), 0]
+	keeper = _player(root, gk_kit, 1, Vector3.ZERO)
+	keeper.keeper = true
 	ball = MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.17
-	sm.height = 0.34
+	sm.radius = 0.15
+	sm.height = 0.3
 	var bm := StandardMaterial3D.new()
 	bm.albedo_color = Color.WHITE
+	bm.emission_enabled = true
+	bm.emission = Color(0.25, 0.25, 0.25)
 	sm.material = bm
 	ball.mesh = sm
-	ball.position = Vector3(-0.55, 0.17, 0.05)
 	root.add_child(ball)
 	cam = Camera3D.new()
-	cam.fov = 52
+	cam.fov = 46
 	root.add_child(cam)
-	_aim_camera()
+	_reset()
+	_aim_camera(1.0)
 
-func _player(root: Node3D, c: Color, pos: Vector3, yaw: float, n: int) -> Footballer:
+func _player(root: Node3D, kit: Array, n: int, pos: Vector3) -> Footballer:
 	var p := Footballer.new()
 	p.data = {"name": ""}
 	p.hero = true
-	p.build(c, Color("#f2f2f2"), false)
-	p.number(n, Color.WHITE)
+	p.build(kit[0], kit[1], false, kit[1], kit[2])
+	p.number(n, Color.BLACK if kit[0].get_luminance() > 0.5 else Color.WHITE)
 	p.position = pos
-	p.rotation.y = yaw
 	root.add_child(p)
 	return p
 
@@ -161,76 +188,110 @@ func _box(root: Node3D, size_v: Vector3, pos: Vector3, c: Color) -> MeshInstance
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size_v
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = c
-	bm.material = mat
 	mi.mesh = bm
+	mi.material_override = Footballer.mat(c)
 	mi.position = pos
 	root.add_child(mi)
 	return mi
 
-func _aim_camera() -> void:
-	var k := smoothstep(0.0, 3.2, t)
-	var drift := sin(t * 0.25) * 1.2
-	if t < 1.6: # الأول المرمى لوحده، وبعدين اللاعب
-		var g := smoothstep(0.7, 1.6, t)
-		cam.position = Vector3(1.2, 1.5, 1.8).lerp(Vector3(-5.6, 1.4, 4.6), g)
-		cam.look_at(Vector3(5.6, 1.1, -2.4).lerp(Vector3(-0.7, 0.7, 0.0), g))
-		return
-	k = smoothstep(1.6, 4.2, t)
-	var from := Vector3(-5.6, 1.4, 4.6)
-	var to := Vector3(0.4 + drift, 2.0, 7.0)
-	cam.position = from.lerp(to, k)
-	cam.look_at(Vector3(-0.7, 0.7, 0.0).lerp(Vector3(1.2, 1.0, -1.6), k))
+const CYCLE := 9.0
+## الكرة بتمشي في مراحل: [من وقت، لوقت، من، لـ، ارتفاع القوس]
+const PATH := [
+	[1.3, 2.3, Vector3(31.4, 0.15, 7.6), Vector3(39.0, 0.15, -2.0), 0.2], # تمريرة
+	[2.9, 3.55, Vector3(39.6, 0.15, -2.1), Vector3(51.4, 1.25, -2.4), 0.9], # تسديدة
+	[3.55, 4.6, Vector3(51.4, 1.25, -2.4), Vector3(43.6, 0.15, 4.6), 2.1], # الحارس طلعها
+	[5.1, 5.65, Vector3(43.9, 0.15, 4.5), Vector3(53.6, 0.55, -2.6), 0.5], # المتابعة: جول
+]
+var step := 0
 
-const CYCLE := 7.4
-var bvel := Vector3.ZERO
-var scored := false
+func _reset() -> void:
+	step = 0
+	if word:
+		word.text = ""
+	ball.position = Vector3(25.6, 0.15, 8.2)
+	var put := func(p: Footballer, at: Vector3, face: Vector3):
+		p.position = at
+		p.facing = face.normalized()
+		p.rotation.y = atan2(-p.facing.z, p.facing.x)
+		p.vel = Vector3.ZERO
+		p.cheer = 0.0
+	put.call(passer, Vector3(25.0, 0, 8.4), Vector3(1, 0, -0.1))
+	put.call(striker, Vector3(33.0, 0, -4.0), Vector3(1, 0, 0.2))
+	put.call(winger, Vector3(36.0, 0, 11.0), Vector3(1, 0, -0.4))
+	put.call(keeper, Vector3(51.6, 0, 0.0), Vector3(-1, 0, 0))
+	put.call(chasers[0], Vector3(35.5, 0, 1.0), Vector3(1, 0, -0.3))
+	put.call(chasers[1], Vector3(40.0, 0, 7.0), Vector3(-1, 0, 0))
 
-## لاعب بيجري على الكرة ويشوطها في الشبكة ويحتفل، والمشهد بيتعاد
+func _run(p: Footballer, to: Vector3, speed: float, delta: float, face := Vector3.ZERO) -> void:
+	var gap := to - p.position
+	gap.y = 0.0
+	var want := gap.normalized() * minf(speed, gap.length() * 4.0) if gap.length() > 0.15 else Vector3.ZERO
+	p.vel = p.vel.move_toward(want, 22.0 * delta)
+	p.position += p.vel * delta
+	if p.vel.length() > 0.8:
+		p.facing = p.vel.normalized()
+	elif face != Vector3.ZERO:
+		p.facing = (face - p.position).normalized()
+
+func _aim_camera(mix: float) -> void:
+	var b := ball.position
+	var at := Vector3(clampf(b.x - 8.0, 22.0, 40.0), 2.9, 12.5)
+	var look := Vector3(clampf(b.x + 1.5, 30.0, 48.0), 1.0, b.z * 0.35)
+	cam.position = cam.position.lerp(at, mix)
+	cam.look_at(look)
+
+## تمريرة، استلام، تسديدة، الحارس يطير يطلعها، والمتابعة جول — وبيتعاد
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05) # أول كام فريم تقيلين: منعديش جزء من الحركة
+	var before := fmod(t, CYCLE)
 	t += delta
-	_aim_camera()
-	for i in others.size():
-		others[i].idle(t + i * 2.0, false)
 	var c := fmod(t, CYCLE)
-	if c < delta: # بداية لفة جديدة
-		kicked = false
-		scored = false
-		striker.cheer = 0.0
-		striker.position = Vector3(-4.6, 0, 1.1)
-		ball.position = Vector3(-0.55, 0.17, 0.05)
-		bvel = Vector3.ZERO
-	var spot := Vector3(-1.05, 0, 0.1)
-	var to := spot - striker.position
-	if not kicked:
-		striker.vel = to.normalized() * minf(4.2, to.length() * 6.0 + 0.6) if c > 1.4 and to.length() > 0.12 else Vector3.ZERO
-		striker.position += striker.vel * delta
-		striker.facing = to.normalized() if striker.vel.length() > 1.0 else Vector3(1, 0, -0.35).normalized()
-		if c > 1.6 and to.length() < 0.55:
-			kicked = true
-			striker.kick()
-			bvel = Vector3(9.0, 4.3, -3.6)
+	if c < before:
+		_reset()
+	var hit := func(at: float) -> bool: return before < at and c >= at
+	if c < 1.3:
+		_run(passer, Vector3(31.0, 0, 7.8), 5.2, delta)
+		ball.position = passer.position + Vector3(0.6 + 0.12 * sin(t * 11.0), 0.15, -0.1)
 	else:
-		striker.vel = striker.vel.move_toward(Vector3.ZERO, 14.0 * delta)
-		striker.position += striker.vel * delta
-		if c > 3.4:
-			striker.cheer = 0.2
-			striker.facing = Vector3(0.1, 0, 1).normalized()
-		bvel.y -= 9.8 * delta
-		ball.position += bvel * delta
-		if ball.position.y < 0.17:
-			ball.position.y = 0.17
-			bvel.y = absf(bvel.y) * 0.45
-			bvel.x *= 0.8
-			bvel.z *= 0.8
-		if not scored and ball.position.x > 6.3: # الشبكة مسكت الكرة
-			scored = true
-			ball.position.x = 6.3
-			bvel = Vector3(-0.8, 0.0, 0.0)
-		ball.rotate_z(-delta * bvel.length() * 2.0)
-	striker.animate(delta)
-
-func _goal(root: Node3D) -> void:
-	Stadium.goal(root, 5.4, 1.0, 1.86, 2.44, -2.4)
+		_run(passer, Vector3(37.0, 0, 7.0), 3.0, delta, ball.position)
+	if hit.call(1.15):
+		passer.kick()
+	_run(striker, Vector3(38.8, 0, -2.0) if c < 5.6 else Vector3(41.0, 0, 2.0), 5.6, delta, ball.position)
+	if hit.call(2.75):
+		striker.kick()
+	if hit.call(3.05): # الحارس بيقرا الزاوية ويطير ليها
+		keeper.dive(1.0, 1.25, -2.4 - keeper.position.z)
+	if hit.call(5.25): # اتأخر على المتابعة
+		keeper.dive(1.0, 0.5, -1.4)
+	if c < 3.0:
+		_run(keeper, Vector3(51.6, 0, clampf(ball.position.z * 0.25, -1.5, 1.5)), 2.0, delta, ball.position)
+	elif c > 4.4 and c < 5.25:
+		_run(keeper, Vector3(51.4, 0, 0.6), 4.0, delta, ball.position)
+	else:
+		keeper.vel = Vector3.ZERO
+	_run(winger, Vector3(44.0, 0, 4.5) if c < 5.1 else winger.position, 5.0, delta, ball.position)
+	if hit.call(4.95):
+		winger.kick()
+	_run(chasers[0], striker.position + Vector3(-1.6, 0, 0.9) if c < 5.6 else chasers[0].position, 4.6, delta, ball.position)
+	_run(chasers[1], winger.position + Vector3(1.4, 0, -0.8) if c > 4.0 and c < 5.6 else chasers[1].position, 3.6, delta, ball.position)
+	for s in PATH:
+		if c >= s[0] and c < s[1]:
+			var u: float = (c - s[0]) / (s[1] - s[0])
+			ball.position = s[2].lerp(s[3], u) + Vector3(0, sin(u * PI) * s[4], 0)
+			ball.rotate_z(-delta * 14.0)
+	if c >= 5.65: # في الشبكة
+		ball.position = ball.position.lerp(Vector3(53.5, 0.15, -2.5), 1.0 - exp(-delta * 7.0))
+		winger.cheer = 0.2
+		winger.facing = Vector3(-0.3, 0, 1).normalized()
+	if hit.call(3.6):
+		word.text = "تصدي عالمي!"
+	if hit.call(4.9):
+		word.text = ""
+	if hit.call(5.7):
+		word.text = "جـــووول!"
+		flash.color.a = 0.5
+	flash.color.a = maxf(0.0, flash.color.a - delta * 1.6)
+	keeper.watch = ball.position
+	for p in [passer, striker, winger, keeper, chasers[0], chasers[1]]:
+		p.animate(delta)
+	_aim_camera(1.0 - exp(-delta * 3.0))
