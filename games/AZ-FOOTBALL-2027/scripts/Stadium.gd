@@ -256,11 +256,11 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 	var chair_cols := []
 	var home: Color = colors[0]
 	var second: Color = colors[1]
-	var shirts := [home, home, home, home.lightened(0.25), second, Color("#e8e8e8"), Color("#2c3550"), Color("#20232b"), Color("#8a2f2f"), Color("#c9a227")]
+	var shirts := [home, home, home, home, home.lightened(0.25), second, second, Color("#e8e8e8"), Color("#2c3550"), Color("#20232b"), Color("#8a2f2f"), Color("#c9a227")]
 	var q := Game.quality()
 	var empty: float = [0.35, 0.12, 0.03][q]
 	if tv: # زي صورة البث: كراسي باينة بألوانها والجمهور متفرق
-		empty = [0.55, 0.38, 0.26][q]
+		empty = [0.45, 0.2, 0.08][q] # مدرج مليان، وأخف على الموبايل الضعيف
 	if level >= 0: # ملعبك: الجمهور بيزيد مع كل مستوى تطوير
 		empty = clampf(0.62 - level * 0.12 + [0.15, 0.05, 0.0][q], 0.03, 0.8)
 	var tiers := 3 if q > 0 else 2
@@ -385,6 +385,9 @@ static func crowd(host: Node3D, colors: Array, hw: float, hl: float, box: Callab
 		box.call(Vector3(0.22, 0.22, 8.6), Vector3(x, 25.0, wall + 4.0), Color("#8994ad"))
 		box.call(Vector3(0.9, 0.35, 0.5), Vector3(x, 24.2, wall + 8.2), Color("#fffbe6"))
 	_lights(host, hw, hl, box)
+	_ring(host, hw, hl, box, home)
+	if team:
+		_screen(host, hw, box, team)
 	if level >= 1:
 		_upgrades(host, hw, hl, box, home, team, level)
 	if team:
@@ -490,6 +493,61 @@ static func _lights(host: Node3D, hw: float, hl: float, box: Callable) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		host.add_child(mi)
 
+## سقف مدور حوالين التلات نواحي، بحيطة وراه وشريط نور على حرفه
+static func _ring(host: Node3D, hw: float, hl: float, box: Callable, home: Color) -> void:
+	var wall := Color("#141b2e")
+	var roof := Color("#aeb8cc")
+	var lit := Color("#fffbe6")
+	var slab := func(size: Vector3, at: Vector3, yaw: float, c: Color, glow := false):
+		var mi: MeshInstance3D = box.call(size, at, c)
+		mi.rotation.y = yaw
+		if glow:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = c
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mi.material_override = m
+	for s in [-1.0, 1.0]:
+		var x: float = s * (hl + 32.0)
+		box.call(Vector3(0.6, 25.0, hw * 2 + 4), Vector3(x, 12.5, 0), wall)
+		box.call(Vector3(9.0, 0.45, hw * 2 + 6), Vector3(x - s * 4.5, 24.6, 0), roof)
+		slab.call(Vector3(0.3, 0.35, hw * 2 + 6), Vector3(x - s * 9.1, 24.3, 0), 0.0, lit, true)
+		box.call(Vector3(0.35, 0.5, hw * 2 + 4), Vector3(x - s * 8.6, 9.4, 0), home)
+		for i in 8:
+			box.call(Vector3(8.8, 0.22, 0.22), Vector3(x - s * 4.4, 25.0, -hw + i * hw * 2 / 7.0), Color("#7f8aa4"))
+		# الركن: بيوصل سقف الجنب بسقف الضهر
+		var a := Vector3(s * (hl + 11.0), 0, -hw - 26.0)
+		var b := Vector3(s * (hl + 28.0), 0, -hw - 1.0)
+		var mid := (a + b) * 0.5
+		var len := a.distance_to(b) + 5.0
+		var yaw := atan2(-(b.z - a.z), b.x - a.x)
+		var out := Vector3(s * 0.83, 0, -0.56)
+		slab.call(Vector3(len, 25.0, 0.6), mid + out * 4.5 + Vector3(0, 12.5, 0), yaw, wall)
+		slab.call(Vector3(len, 0.45, 9.0), mid + Vector3(0, 24.6, 0), yaw, roof)
+		slab.call(Vector3(len - 4.0, 0.35, 0.3), mid - out * 4.6 + Vector3(0, 24.3, 0), yaw, lit, true)
+
+## شاشة النتيجة فوق المدرج
+static func _screen(host: Node3D, hw: float, box: Callable, team: String) -> void:
+	var at := Vector3(21.0, 19.5, -hw - 20.0)
+	box.call(Vector3(13.4, 6.4, 0.4), at, Color("#8994ad"))
+	box.call(Vector3(12.8, 5.8, 0.4), at + Vector3(0, 0, 0.1), Color("#0a1c52"))
+	var l := Label3D.new()
+	l.font = load("res://fonts/bold.tres")
+	l.font_size = 150
+	l.pixel_size = 0.0098
+	l.outline_size = 0
+	l.position = at + Vector3(0, 0, 0.35)
+	host.add_child(l)
+	host.set_meta("screen", l)
+	host.set_meta("screen_team", team)
+	score(host, 0, 0)
+
+static func score(host: Node3D, a: int, b: int) -> void:
+	if not host.has_meta("screen"):
+		return
+	var l: Label3D = host.get_meta("screen")
+	var team: String = host.get_meta("screen_team")
+	l.text = "%s\n%d - %d" % [team.left(19), a, b]
+
 const CHANTS := ["يا %s يا غالي", "وراك يا %s دايماً", "%s .. عشقنا", "الليلة ليلتك يا %s", "جمهور %s مش بيسيبك", "%s فوق الكل"]
 
 ## بانرات وأعلام الجمهور بالعربي وبألوان الفريق صاحب الأرض
@@ -529,14 +587,15 @@ static func _banners(host: Node3D, hw: float, hl: float, box: Callable, home: Co
 	var cols := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(team)
-	for i in 46: # أعلام بترفرف فوق الجمهور
+	for i in [36, 60, 90][Game.quality()]: # أعلام بترفرف فوق الجمهور
 		var row := rng.randi() % 8
 		var at := Vector3(rng.randf_range(-hl, hl), 2.6 + row * 0.7, -hw - 6.0 - row * 1.1)
 		if i % 3 == 0:
 			var s := -1.0 if i % 2 == 0 else 1.0
 			at = Vector3(s * (hl + 8.0 + row * 1.1), 2.6 + row * 0.7, rng.randf_range(-hw + 4, hw - 4))
-		cloth.append(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)), at))
-		cols.append(home if i % 2 == 0 else second)
+		var big := 1.7 if i % 11 == 0 else rng.randf_range(0.6, 0.95)
+		cloth.append(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)).scaled(Vector3.ONE * big), at))
+		cols.append(Color("#f2f2f2") if i % 5 == 4 else (home if i % 2 == 0 else second))
 	var flag := _shader(FLAG)
 	var q := QuadMesh.new()
 	q.size = Vector2(1.7, 1.1)
@@ -547,7 +606,8 @@ const FLAG := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 void vertex() { VERTEX.z += sin(TIME * 5.0 + VERTEX.x * 3.0 + float(INSTANCE_ID)) * 0.18 * (UV.x); }
-void fragment() { ALBEDO = pow(COLOR.rgb, vec3(2.2)) * (0.9 + 0.1 * step(0.5, fract(UV.y * 2.0))); }
+void fragment() { vec3 c = mix(COLOR.rgb, vec3(0.93), step(abs(UV.y - 0.5), 0.14) * step(dot(COLOR.rgb, vec3(0.33)), 0.75));
+	ALBEDO = pow(c, vec3(2.2)) * (0.9 + 0.1 * sin(UV.x * 9.0 - TIME * 5.0)); }
 """
 
 ## مرمى زي الملاعب الكبيرة: قوايم مدورة وشبكة عميقة بسقف وجناب. x0 خط المرمى، s اتجاه العمق

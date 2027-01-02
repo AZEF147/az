@@ -683,6 +683,17 @@ func interview() -> void:
 			label(holder, "ثقة %s %d/100  •  المعنويات %d/100" % ["المدرب" if Game.career.role == "player" else "الإدارة", Game.career.trust, Game.career.morale], 20, MUTED)
 			button("متابعة", hub, holder), holder).custom_minimum_size.y = 48
 
+## مؤتمر تقديم اللاعب في ناديه الجديد
+func presentation() -> void:
+	var club: Dictionary = Game.my_club()
+	var v := scene_screen("sign", Color(club.color), "صفقة جديدة")
+	label(v, "مرحبًا بك في %s يا %s!" % [club.name, Game.me().name], 27, GOLD)
+	label(v, "%s: مستنيين منك كتير، التيشيرت ده بقى بتاعك." % Game.coach_of(str(club.name)), 20)
+	button("ابدأ مشوارك", func():
+		Game.career.presented = club.name
+		Game.save()
+		hub(), v).custom_minimum_size.y = 48
+
 # ---------- المركز ----------
 func hub() -> void:
 	in_career = true
@@ -691,6 +702,9 @@ func hub() -> void:
 		Game.apply_pyramid()
 	if c.role == "manager" and c.get("sacked", false):
 		Jobs.sacked(self)
+		return
+	if c.role == "player" and c.get("presented", "") != Game.my_club().name:
+		presentation()
 		return
 	if c.role == "player" and c.get("retire_due", false):
 		Career.retire_page(self)

@@ -128,7 +128,7 @@ func _ready() -> void:
 	if not cfg.get("auto", false) and not cfg.has("net") and not cfg.get("drill", false):
 		Engine.time_scale = float(Game.settings.get("speed", 1.0))
 	var pick := int(Game.settings.get("weather", -1))
-	weather = cfg.get("weather", pick if pick >= 0 else randi() % 4)
+	weather = cfg.get("weather", pick if pick >= 0 else [1, 1, 1, 0, 2, 3][randi() % 6]) # الأغلب ليلي بالكشافات
 	_build_world()
 	_build_weather(get_child(0).environment)
 	if cfg.has("seed"):
@@ -185,7 +185,7 @@ func _ready() -> void:
 		else:
 			intro_t = WALK
 		_walkout_setup()
-		lbl_msg.text = "%s  ×  %s\n%s" % [cfg.teams[0].name, cfg.teams[1].name, ["أجواء مشمسة", "مباراة ليلية", "تحت المطر", "وقت الغروب"][weather]]
+		lbl_msg.text = "%s  ×  %s\n%s • %s" % [cfg.teams[0].name, cfg.teams[1].name, Grounds.of(cfg.teams[0].name), ["أجواء مشمسة", "مباراة ليلية", "تحت المطر", "وقت الغروب"][weather]]
 	if cfg.get("derby", false):
 		say(line(["مباراة قمة! المدرجات مولعة", "أجواء ولا أروع، والمدرجات على آخرها!", "سيداتي سادتي، الليلة ليلة كورة!"]))
 
@@ -275,6 +275,7 @@ func _drill_step(delta: float) -> void:
 		return
 	if scored:
 		score[0] += 1
+		Stadium.score(self, score[0], score[1])
 		my_goals += 1
 		_sfx("goal")
 		lbl_msg.text = "جووول!"
@@ -580,6 +581,7 @@ func _build_world() -> void:
 	add_child(fill)
 	_box(Vector3(132, 0.2, 92), Vector3(0, -0.15, 0), Color("#1d3f22"))
 	Stadium.grass(self, weather == 2)
+	Grounds.paint(self, cfg.teams[0].name, Color(cfg.teams[0].color))
 	var w := Color("#eef2ee")
 	var line := func(x: float, z: float, sx: float, sz: float): _box(Vector3(sx, 0.01, sz), Vector3(x, 0.006, z), w)
 	for s in [-1.0, 1.0]:
@@ -2031,6 +2033,7 @@ func _check_out() -> void:
 			if reviewable and randf() < 0.18:
 				say("الفار راجع اللقطة، والهدف سليم!", true)
 			score[att_side] += 1
+			Stadium.score(self, score[0], score[1])
 			if Game.settings.vibrate:
 				Input.vibrate_handheld(350)
 			var who := last_touch

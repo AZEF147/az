@@ -328,7 +328,7 @@ void fragment() {
 		rough = 0.62;
 	} else if (COLOR.r > 0.5) { // الدراع
 		float t = shoulder_y - y;
-		if (t < sleeve) c = (suit < 0.5 && t > sleeve - 0.02) ? trim : (pattern == 1 ? shirt : jersey(y, z));
+		if (t < sleeve) c = (suit < 0.5 && t > sleeve - 0.02) ? trim : (pattern == 1 ? shirt : (pattern == 0 && suit < 0.5 ? second : jersey(y, z)));
 		else if (gloves > 0.5 && y < wrist_y + 0.015) c = glove;
 		else { c = flesh; rough = 0.62; }
 	} else if (y > neck_y - 0.004) {
@@ -342,12 +342,12 @@ void fragment() {
 			if (x > 0.04 && y > neck_y - 0.09 && abs(abs(z) - (y - neck_y + 0.09) * 0.8) < 0.009) c = trim;
 			float badge = length(vec2(z - 0.072, (y - 1.37) * 0.9));
 			if (x > 0.05 && badge < 0.023) c = badge < 0.015 ? second : trim;
-			if (abs(x + 0.004) < 0.011 && abs(z) > 0.125 && y < 1.34) c = trim;
+			if (abs(x + 0.004) < 0.016 && abs(z) > 0.125 && y < 1.34) c = second;
 		}
 	} else if (y > hem) {
 		c = shorts;
 		if (y > 1.005) c = mix(shorts, vec3(0.0), 0.45);
-		else if (suit < 0.5 && abs(x + 0.002) < 0.014 && abs(z) > 0.13) c = trim;
+		else if (suit < 0.5 && abs(x + 0.002) < 0.019 && abs(z) > 0.125) c = shirt;
 		else if (suit < 0.5 && y < hem + 0.022) c = trim;
 	} else if (y > 0.455) {
 		c = flesh; rough = 0.62;
