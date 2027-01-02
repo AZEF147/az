@@ -398,6 +398,11 @@ var hero := false # مجسم بشري كامل للقايمة والمقابلا
 var _skip := 0.0
 var watch := Vector3.INF # مكان الكورة: اللاعب بيبص عليها
 var _look := 0.0
+var _trap := 0.0
+
+## استلام: رجل بتمتص الكورة وجسمه بيميل ودراعينه بيتفتحوا
+func trap() -> void:
+	_trap = 0.32
 var lite := false # نفس المجسم بس أخف، للاعيبة جوه الماتش
 
 func _wear(part: String, variant: int, tex: String, tone := Color.WHITE, dye := 0.0) -> void:
@@ -906,6 +911,17 @@ func animate(delta: float) -> void:
 		_arms[0].rotation = Vector3(0.9, 0, 0.3)
 		_arms[1].rotation = Vector3(-0.5, 0, -0.5)
 		quick = 32.0
+	if _trap > 0.0 and _kick <= 0.0:
+		_trap -= delta
+		var soft := sin(clampf(_trap / 0.32, 0.0, 1.0) * PI)
+		_legs[1].rotation.z += 0.65 * soft
+		_knees[1].rotation.z -= 0.5 * soft
+		_feet[1].rotation.z += 0.35 * soft
+		spine.rotation.z -= 0.18 * soft
+		_arms[0].rotation.x += 0.45 * soft
+		_arms[1].rotation.x -= 0.45 * soft
+		_head.rotation.z -= 0.25 * soft
+		quick = 28.0
 	if still > 0.6 and energy < 45.0 and not keeper and pose_t <= 0.0 and cheer <= 0.0: # تعبان: إيديه على ركبه
 		spine.rotation.z = -0.55 + 0.05 * sin(_t * 2.6)
 		_head.rotation.z = 0.25

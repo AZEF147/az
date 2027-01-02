@@ -74,6 +74,7 @@ static func show(ui: Node) -> void:
 	ui.button("الإعدادات", func(): Settings.page(ui), low)
 	ui.button("شكلي", func(): Appearance.page(ui, true, ui.main_menu, ui.main_menu), low)
 	ui.button("العب مع صاحبك", func(): Lobby.page(ui), low)
+	ui.button("مودي", func(): Mods.page(ui), low)
 	ui.button("الأخبار", func():
 		if has:
 			ui.news_screen(), low).disabled = not has

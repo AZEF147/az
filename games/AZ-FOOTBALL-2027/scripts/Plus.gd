@@ -303,6 +303,7 @@ static func sign_player(p: Dictionary, loan: bool, factor := 1.0, price := -1, w
 		c.squad[last] = c.squad[worst]
 		c.squad[worst] = q
 	var line := ("استعارة %s حتى نهاية الموسم" if loan else "تعاقدنا رسمياً مع %s") % p.name
+	c.walks = c.get("walks", []) + [{"name": p.name, "in": true}]
 	Game.news(line)
 	var art := Press.article(2, "رسمياً", "رسمياً: %s ينضم إلى %s" % [p.name, Game.my_club().name], line + ". قيمة الصفقة %d مليون." % cost, Game.my_club())
 	art.date = Press.date(c.season, int(c.round))
@@ -338,6 +339,7 @@ static func release(i: int, loan: bool, price := -1) -> String:
 		Boss.money("sales", got)
 		c.gone.append(p.name)
 		line = "بعنا %s مقابل %d مليون" % [p.name, got]
+	c.walks = c.get("walks", []) + [{"name": p.name, "in": false}]
 	Game.news(line)
 	Game.save()
 	return line

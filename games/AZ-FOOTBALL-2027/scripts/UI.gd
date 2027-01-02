@@ -713,6 +713,8 @@ func hub() -> void:
 				Game.save()
 				hub())
 		return
+	if Move.players(self, hub):
+		return
 	if c.role == "player" and c.get("retire_due", false):
 		Career.retire_page(self)
 		return
@@ -1268,6 +1270,8 @@ var m_filter := {"q": "", "kind": "all", "pos": "", "page": 0}
 
 func market() -> void:
 	var c := Game.career
+	if Move.players(self, market):
+		return
 	var manager: bool = c.role == "manager"
 	screen("سوق الانتقالات" if manager else "قاعدة اللاعبين", ("الميزانية: %d مليون" % c.budget) if manager else "دوّر على أي لاعب، وخلي وكيلك يكلم ناديه", Game.my_club())
 	rail("transfers", "market")

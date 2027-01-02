@@ -923,6 +923,9 @@ func _build_teams() -> void:
 			p.lite = true
 			p.build(kit, Colors.shorts_for("" if changed else str(t.name), kit), false, second, pat)
 			p.scale *= Vector3(1.2, 1.14, 1.2) # أعرض وأطول شوية فيبانوا زي مجسم القايمة
+			var body := hash(str(p.data.name)) # كل لاعب له طول وعرض ثابتين
+			var tall := 0.95 + float(body % 100) * 0.001 + (0.03 if i == 0 else 0.0)
+			p.scale *= Vector3(0.96 + float((body / 100) % 90) * 0.001, tall, 0.96 + float((body / 100) % 90) * 0.001)
 			p.home = spots[i] * Vector3(1.0 if side == 0 else -1.0, 1, 1)
 			var ink := Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE
 			p.shirt_name(p.data.name, ink)
@@ -1922,6 +1925,8 @@ func _gain(p: Footballer) -> void:
 			assist_by[p.side] = last_touch.data.name
 	assist_by[1 - p.side] = ""
 	owner_p = p
+	if not p.keeper:
+		p.trap()
 	shield = 1.3 if level() == 0 and not foe(p) else 0.8
 	receiver = null
 	last_touch = p

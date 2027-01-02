@@ -374,14 +374,38 @@ static func finances(ui: Node) -> void:
 
 # ---------- السوق ----------
 static func market_rows(ui: Node, parent: Node, list: Array) -> void:
-	table_row(ui, parent, [["القيمة", 100, MUTED], ["العمر", 70, MUTED], ["التقييم", 80, MUTED], ["الفريق", 300, MUTED], ["اسم اللاعب", 0, MUTED], ["", 56], ["المركز", 70, MUTED]], Color(0, 0, 0, 0), Callable(), 34)
-	var v: VBoxContainer = ui.card(parent)
-	v.add_theme_constant_override("separation", 0)
 	if list.is_empty():
-		Dash.line(v, "لا توجد بيانات", 22, MUTED)
+		Dash.line(ui.card(parent), "لا توجد بيانات", 22, MUTED)
+		return
+	var grid: GridContainer = ui.grid(2, parent)
+	grid.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	for p in list:
-		table_row(ui, v, [["حر" if p.status == "free" else "%d م" % Game.price(p), 100, MINT], [p.age, 70], [Ring.make(int(p.rating), 42), 80], [p.club, 300, MUTED],
-			[p.name, 0], [Avatar.make(p.name, p.color, 42), 56], [POS_EN[p.pos], 70, POS_COL[p.pos]]], Color(0, 0, 0, 0), func(): offer(ui, p), 54)
+		var b: Button = ui.button("", func(): offer(ui, p), grid)
+		b.custom_minimum_size.y = 104
+		var row := HBoxContainer.new()
+		row.layout_direction = Control.LAYOUT_DIRECTION_RTL
+		row.add_theme_constant_override("separation", 12)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 14
+		row.offset_right = -14
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(row)
+		var face := Avatar.make(p.name, p.color, 64)
+		face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(face)
+		var who := VBoxContainer.new()
+		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		who.alignment = BoxContainer.ALIGNMENT_CENTER
+		who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(who)
+		for line in [[p.name, 21, Color.WHITE], ["%s  •  %d سنة" % [p.club, int(p.age)], 16, MUTED], ["%s  •  %s" % [POS_EN[p.pos], "حر" if p.status == "free" else "%d مليون" % Game.price(p)], 18, MINT]]:
+			var l: Label = ui.label(who, line[0], line[1], line[2])
+			l.autowrap_mode = TextServer.AUTOWRAP_OFF
+			l.clip_text = true
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ring := Ring.make(int(p.rating), 58)
+		ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(ring)
 
 static func offer(ui: Node, p: Dictionary) -> void:
 	ui.screen("")

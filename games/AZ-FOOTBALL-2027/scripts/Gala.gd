@@ -326,15 +326,22 @@ static func stage(sc) -> void:
 	# ترابيزة الكاس
 	_mesh(root, _cyl(0.2, 0.26, 0.85), _mat(Color("#1b2140"), 0.3), Vector3(-2.0, 0.43, 0.6))
 	_ring(root, 0.19, 0.22, gold, Vector3(-2.0, 0.86, 0.6))
-	# الحضور من ضهرهم
-	for row in 2:
-		for i in 17:
-			var x := -4.8 + i * 0.6 + row * 0.3
-			var z := 3.2 + row * 0.6
-			_ball(root, 0.12, _mat(Color("#07090f")), Vector3(x, -0.02 - row * 0.05, z))
-			_mesh(root, _cyl(0.14, 0.25, 0.34), _mat(Color("#05060b")), Vector3(x, -0.26 - row * 0.05, z))
-	sc.cam.position = Vector3(0.0, 2.05, 7.35)
-	sc.cam.look_at(Vector3(0, 1.08, 0))
+	# الحضور قاعدين في صفوف وبيسقفوا
+	var xf := []
+	var tints := []
+	var suits := [Color("#11151f"), Color("#1c2436"), Color("#2b2f3a"), Color("#3a1620"), Color("#e9e9ec"), Color("#14305a")]
+	for row in 4:
+		for i in 19:
+			var x := -5.6 + i * 0.6 + (row % 2) * 0.3
+			if absf(x) < 0.55: # الممر
+				continue
+			xf.append(Transform3D(Basis(Vector3.UP, PI + randf_range(-0.2, 0.2)), Vector3(x, -0.42 - row * 0.05, 3.1 + row * 0.55)))
+			tints.append(suits[randi() % suits.size()])
+	var crowd := Stadium._shader(Stadium.CROWD)
+	crowd.set_shader_parameter("excite", 0.45)
+	Stadium._multi(root, Stadium._person(true), crowd, xf, tints)
+	sc.cam.position = Vector3(0.0, 2.7, 8.9)
+	sc.cam.look_at(Vector3(0, 0.62, 0))
 
 ## الاسم من غير اللي بين القوسين (زي عدد الأهداف)، علشان يتنطق صح
 static func _clean(n: String) -> String:

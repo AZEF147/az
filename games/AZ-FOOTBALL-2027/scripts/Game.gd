@@ -208,6 +208,7 @@ func grow_academy() -> void:
 
 func _ready() -> void:
 	base_world = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
+	Mods.merge(base_world)
 	reset_world()
 	if FileAccess.file_exists(SETTINGS):
 		var d = FileAccess.open(SETTINGS, FileAccess.READ).get_var()
@@ -491,7 +492,7 @@ func cup_key() -> String:
 	return id
 
 func cup_title() -> String:
-	return CUPS[cup_key()][0]
+	return CUPS.get(cup_key(), ["كأس البطولة", "كأس السوبر"])[0]
 
 func cup_name() -> String:
 	return cup_title() + " — " + ["دور الـ16", "ربع النهائي", "نصف النهائي", "النهائي"][int(career.cup.stage)]
@@ -530,7 +531,7 @@ func pre_opponent() -> Dictionary:
 func pre_title() -> String:
 	var k: String = career.pre.games[0].kind
 	if k == "super":
-		return CUPS[cup_key()][1]
+		return CUPS.get(cup_key(), ["كأس البطولة", "كأس السوبر"])[1]
 	return "بطولة الصيف الودية — " + ("نصف النهائي" if k == "semi" else "النهائي")
 
 func pre_result(gf: int, ga: int) -> void:
@@ -563,7 +564,7 @@ func comp_name(kind: String) -> String:
 	match kind:
 		"league": return league().name
 		"cup": return cup_title()
-		"super": return CUPS[cup_key()][1]
+		"super": return CUPS.get(cup_key(), ["كأس البطولة", "كأس السوبر"])[1]
 		"ucl": return ucl_title()
 	return Trophy.NAMES.get(kind, "")
 

@@ -2,11 +2,31 @@ class_name Move
 extends RefCounted
 ## انتقال النادي: خروج من مبنى النادي القديم بالشنطة، واستقبال رئيس النادي الجديد
 
+## لاعب انضم أو مشي من فريقك: مشهد واحد لكل صفقة
+static var who := ""
+
+static func players(ui: Node, done: Callable) -> bool:
+	var list: Array = Game.career.get("walks", [])
+	if list.is_empty() or Game.career.get("role", "") != "manager":
+		return false
+	var w: Dictionary = list.pop_front()
+	Game.career.walks = list
+	Game.save()
+	who = str(w.name)
+	var club: Dictionary = Game.my_club()
+	var arrive: bool = w["in"]
+	var v: VBoxContainer = ui.scene_screen("welcome" if arrive else "leave", Color(club.color), "صفقة جديدة" if arrive else "وداع لاعب")
+	ui.label(v, ("%s وصل %s ورئيس النادي بيستقبله." if arrive else "%s بيودع %s وخارج بشنطته.") % [who, club.name], 24, ui.GOLD)
+	ui.button("تمام", func():
+		who = ""
+		done.call(), v).custom_minimum_size.y = 52
+	return true
+
 static func leaving(sc) -> bool:
 	return sc.kind == "leave"
 
 static func stage(sc) -> void:
-	var name: String = str(Game.career.get("presented", "")) if leaving(sc) else str(Game.my_club().name)
+	var name: String = str(Game.career.get("presented", "")) if leaving(sc) and who == "" else str(Game.my_club().name)
 	var main: Color = sc.accent
 	var root: Node3D = sc.root
 	var glass := Color("#3f6f8f")
@@ -25,11 +45,12 @@ static func stage(sc) -> void:
 	sc.box(Vector3(4.2, 0.22, 1.2), Vector3(0, 3.35, -2.9), Color("#77726a"))
 	sc.label3(name, Vector3(0, 4.15, -3.05), minf(0.006, 4.2 / maxf(1.0, name.length() * 34.0)))
 	var me: Footballer
+	var look: Dictionary = {} if who else Game.settings.look
 	if leaving(sc):
-		me = sc.person(Color("#23262e"), Color("#181a20"), Vector3(0, 0, -2.9), Vector3(0.12, 0, 1), false, Game.settings.look, true)
+		me = sc.person(Color("#23262e"), Color("#181a20"), Vector3(0, 0, -2.9), Vector3(0.12, 0, 1), false, look, true)
 		sc.walk_to = Vector3(0.35, 0, 1.4)
 	else:
-		me = sc.person(Color("#23262e"), Color("#181a20"), Vector3(2.6, 0, 1.6), Vector3(-1, 0, -0.2), false, Game.settings.look, true)
+		me = sc.person(Color("#23262e"), Color("#181a20"), Vector3(2.6, 0, 1.6), Vector3(-1, 0, -0.2), false, look, true)
 		var boss: Footballer = sc.person(Color("#101a33"), Color("#0c1226"), Vector3(-0.45, 0, 0.2), Vector3(1, 0, 0.35), false, {}, true)
 		sc.walk_to = Vector3(0.45, 0, 0.5)
 		sc.set_meta("boss", boss)
@@ -70,10 +91,11 @@ static func pose(sc) -> void:
 static func play(ui: Node, done: Callable) -> void:
 	var old: String = str(Game.career.get("presented", ""))
 	var club: Dictionary = Game.my_club()
-	var who: String = Game.me().name if Game.career.role == "player" else "الكوتش"
+	Move.who = ""
+	var person: String = Game.me().name if Game.career.role == "player" else "الكوتش"
 	var welcome := func():
 		var v: VBoxContainer = ui.scene_screen("welcome", Color(club.color), "أهلاً بيك")
-		ui.label(v, "رئيس %s بيستقبل %s بنفسه." % [club.name, who], 25, ui.GOLD)
+		ui.label(v, "رئيس %s بيستقبل %s بنفسه." % [club.name, person], 25, ui.GOLD)
 		ui.button("ادخل النادي", done, v).custom_minimum_size.y = 52
 	if old == "" or old == str(club.name):
 		welcome.call()
@@ -84,5 +106,5 @@ static func play(ui: Node, done: Callable) -> void:
 			if c.name == old:
 				colour = Color(c.color)
 	var v: VBoxContainer = ui.scene_screen("leave", colour, "وداعاً %s" % old)
-	ui.label(v, "%s خرج من مبنى %s بشنطته لآخر مرة." % [who, old], 25, ui.GOLD)
+	ui.label(v, "%s خرج من مبنى %s بشنطته لآخر مرة." % [person, old], 25, ui.GOLD)
 	ui.button("على النادي الجديد", welcome, v).custom_minimum_size.y = 52
