@@ -338,6 +338,7 @@ var net_link: NetLink
 func main_menu() -> void:
 	in_career = false
 	Menu.show(self)
+	Update.check(self)
 
 func choose_league(role: String) -> void:
 	Game.reset_world()

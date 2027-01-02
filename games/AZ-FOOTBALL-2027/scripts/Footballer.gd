@@ -364,8 +364,9 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = 0.35;
-	RIM = 0.35; // حرف منور بيفصل اللاعب عن النجيلة
-	RIM_TINT = 0.4;
+	RIM = 0.6; // حرف منور بيفصل اللاعب عن النجيلة
+	RIM_TINT = 0.35;
+	EMISSION = c * 0.07; // نور تعبئة من الكشافات: الوش والطقم مابيغمقوش
 }
 """
 static var _kit: Shader
@@ -395,6 +396,8 @@ var _cloth: ShaderMaterial
 var _flutter := 0.0
 var hero := false # مجسم بشري كامل للقايمة والمقابلات واللقطات القريبة
 var _skip := 0.0
+var watch := Vector3.INF # مكان الكورة: اللاعب بيبص عليها
+var _look := 0.0
 var lite := false # نفس المجسم بس أخف، للاعيبة جوه الماتش
 
 func _wear(part: String, variant: int, tex: String, tone := Color.WHITE, dye := 0.0) -> void:
@@ -1012,6 +1015,15 @@ func animate(delta: float) -> void:
 		j.rotation = Vector3(lerp_angle(from.x, j.rotation.x, mix), lerp_angle(from.y, j.rotation.y, mix), lerp_angle(from.z, j.rotation.z, mix))
 		_prev[i] = j.rotation
 	_mocap(delta, joints, speed, bank)
+	var to := 0.0
+	if watch != Vector3.INF and _dive <= 0.0 and _fall <= 0.0 and _slide <= 0.0 and pose_t <= 0.0 and cheer <= 0.0 and cup_t <= 0.0:
+		var d := watch - position
+		var a := wrapf(atan2(-d.z, d.x) - rotation.y, -PI, PI)
+		if absf(a) < 2.4 and d.length() > 1.2: # الكورة ورا ضهره: مايلفش رقبته
+			to = clampf(a, -0.95, 0.95)
+	_look = lerpf(_look, to, 1.0 - exp(-delta * 7.0))
+	_neck.rotate_y(_look * 0.45)
+	_head.rotate_y(_look * 0.55)
 	if _skill > 0.0: # مراوغة: دوران كامل (برّه التنعيم)
 		_skill -= delta
 		_body.rotation.y = (0.45 - _skill) / 0.45 * TAU
@@ -1039,7 +1051,7 @@ func _mocap(delta: float, joints: Array, speed: float, bank: float) -> void:
 	var fwd := vel.dot(facing) / speed if speed > 0.1 else 1.0
 	var special := _dive > 0.0 or _fall > 0.0 or _slide > 0.0 or _jump > 0.0 or pose_t > 0.0 or cheer > 0.0 or hold_up > 0.0 or hold_one > 0.0 or cup_t > 0.0
 	var want := 0.0 if special else smoothstep(0.5, 1.6, speed) * clampf(absf(fwd) * 1.5 - 0.25, 0.0, 1.0) # الجنب: الحركة المحسوبة
-	_mw = 0.0 if special else lerpf(_mw, want, 1.0 - exp(-delta * 11.0))
+	_mw = 0.0 if special else lerpf(_mw, want, 1.0 - exp(-delta * 8.0)) # دخول وخروج أنعم من الجري
 	var jog := smoothstep(1.8, 3.6, speed)
 	var fast := smoothstep(5.0, 7.6, speed)
 	var size := maxf(scale.y, 0.5)

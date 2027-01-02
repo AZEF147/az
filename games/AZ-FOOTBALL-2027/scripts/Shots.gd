@@ -191,12 +191,11 @@ func run() -> void:
 	await snap("y3_win")
 	await get_tree().create_timer(7.2).timeout
 	await snap("y4_shake")
-	if is_instance_valid(m): # ممكن الحفل يخلص لوحده والماتش يتقفل
-		m.coaches._finish()
-		m.done = false
-		m.coaches.cine = false
-		while not m.done:
-			m._physics_process(1.0 / 60.0)
+	m.coaches._finish()
+	m.done = false
+	m.coaches.cine = false
+	while not m.done:
+		m._physics_process(1.0 / 60.0)
 	while result.is_empty():
 		await get_tree().create_timer(1.0).timeout
 	print("FULL MATCH RESULT ", result)

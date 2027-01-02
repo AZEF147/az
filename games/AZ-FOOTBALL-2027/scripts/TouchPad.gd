@@ -165,8 +165,38 @@ func take_shot() -> float:
 	return p
 
 func _process(_d: float) -> void:
-	if Engine.get_process_frames() % 2 == 0: # ٣٠ مرة في الثانية كفاية للأزرار
-		queue_redraw()
+	var smooth := 1.0 - exp(-_d * 22.0) # الضغطة بتغوص وترجع بنعومة
+	for key in ["shoot", "pass", "through", "sprint", "switch"]:
+		_down[key] = lerpf(_down.get(key, 0.0), 1.0 if held(key) else 0.0, smooth)
+	_knob = _knob.lerp(stick_vec, 1.0 - exp(-_d * 30.0))
+	queue_redraw()
+
+var _down := {}
+var _knob := Vector2.ZERO
+
+## قرص زجاج: متدرج من النص للحرف ومنور من فوق
+func _glass(c: Vector2, r: float, inner: Color, outer: Color) -> void:
+	var n := 40
+	for i in n:
+		var a := Vector2.from_angle(TAU * i / n)
+		var b := Vector2.from_angle(TAU * (i + 1) / n)
+		draw_primitive(PackedVector2Array([c + Vector2(0, -r * 0.28), c + a * r, c + b * r]),
+			PackedColorArray([inner, outer.lerp(inner, clampf(-a.y, 0, 1) * 0.5), outer.lerp(inner, clampf(-b.y, 0, 1) * 0.5)]), PackedVector2Array())
+
+## راجل بيجري أو بيتزحلق
+func _man(p: Callable, w: float, col: Color, sliding: bool) -> void:
+	var limbs: Array = [[Vector2(0.12, -0.2), Vector2(-0.06, 0.08)], [Vector2(-0.06, 0.08), Vector2(0.2, 0.18), Vector2(0.14, 0.42)], [Vector2(-0.06, 0.08), Vector2(-0.22, 0.28), Vector2(-0.44, 0.24)], [Vector2(0.08, -0.14), Vector2(0.28, -0.04), Vector2(0.4, -0.16)], [Vector2(0.08, -0.14), Vector2(-0.18, -0.14), Vector2(-0.28, 0.02)]]
+	var head := Vector2(0.18, -0.37)
+	if sliding:
+		limbs = [[Vector2(-0.22, -0.14), Vector2(-0.02, 0.14)], [Vector2(-0.02, 0.14), Vector2(0.22, 0.2), Vector2(0.48, 0.22)], [Vector2(-0.02, 0.14), Vector2(0.16, -0.06), Vector2(0.28, 0.14)], [Vector2(-0.18, -0.08), Vector2(-0.36, 0.08), Vector2(-0.42, 0.26)], [Vector2(-0.18, -0.08), Vector2(0.02, -0.22), Vector2(0.2, -0.26)]]
+		head = Vector2(-0.34, -0.3)
+	for limb in limbs:
+		var pts := PackedVector2Array()
+		for v in limb:
+			pts.append(p.call(v.x, v.y))
+			draw_circle(pts[-1], w * 0.5, col, true, -1.0, true)
+		draw_polyline(pts, col, w, true)
+	_ellipse(p.call(head.x, head.y), w * 1.15, col)
 
 func _ellipse(c: Vector2, r: float, col: Color) -> void:
 	draw_circle(c, r, col, true, -1.0, true)
@@ -188,6 +218,9 @@ func _hints() -> void:
 func _icon(k: String, c: Vector2, r: float, col: Color) -> void:
 	var w := maxf(3.0, r * 0.1)
 	var p := func(x: float, y: float) -> Vector2: return c + Vector2(x, y) * r
+	if k == "sprint" or (k == "shoot" and defending):
+		_man(p, w * 1.25, col, k == "shoot")
+		return
 	match k:
 		"shoot":
 			_ellipse(p.call(0.16, 0), r * 0.2, col)
@@ -224,32 +257,33 @@ func _icon(k: String, c: Vector2, r: float, col: Color) -> void:
 
 func _draw() -> void:
 	var c := stick_origin if stick_id >= 0 else Vector2(170, size.y - 160)
-	_ellipse(c, 100, Color(0.03, 0.04, 0.1, 0.35))
-	draw_arc(c, 100, 0, TAU, 64, Color(1, 1, 1, 0.3), 2.0, true)
-	if stick_vec.length() > 0.1:
-		var a := stick_vec.angle()
-		draw_arc(c, 100, a - 0.55, a + 0.55, 16, Color("#c8ff2e"), 6.0, true)
-	var k := c + stick_vec * 70
-	_ellipse(k + Vector2(0, 4), 46, Color(0, 0, 0, 0.35))
-	_ellipse(k, 44, Color(0.93, 0.95, 1.0, 0.95))
-	_ellipse(k, 30, Color(0.78, 0.82, 0.92, 0.95))
-	for key in buttons():
-		var b: Array = buttons()[key]
-		var on := held(key)
-		var r: float = b[1] * (0.93 if on else 1.0)
-		var o: Vector2 = b[0]
-		# رمادي شفاف زي الزجاج: ضل تحته، لمعة من فوق، وحرفين
-		_ellipse(o + Vector2(0, 5), r, Color(0, 0, 0, 0.22))
-		_ellipse(o, r, Color(0.88, 0.91, 0.96, 0.58) if on else Color(0.3, 0.33, 0.4, 0.46))
-		_ellipse(o, r * 0.8, Color(1, 1, 1, 0.16 if on else 0.07))
-		draw_arc(o, r * 0.84, PI * 1.14, PI * 1.86, 36, Color(1, 1, 1, 0.34), 3.0, true)
-		draw_arc(o, r - 1.5, 0, TAU, 72, Color(1, 1, 1, 0.95 if on else 0.72), 4.0 if on else 2.5, true)
-		draw_arc(o, r - 7.0, 0, TAU, 72, Color(0.05, 0.07, 0.12, 0.3), 2.0, true)
+	_glass(c, 104, Color(1, 1, 1, 0.14), Color(0.05, 0.07, 0.12, 0.42))
+	draw_arc(c, 104, 0, TAU, 72, Color(1, 1, 1, 0.42), 2.5, true)
+	for i in 4: # أسهم الاتجاهات
+		var d := Vector2.from_angle(i * PI / 2)
+		var side := d.orthogonal() * 10.0
+		var lit := _knob.length() > 0.3 and _knob.normalized().dot(d) > 0.7
+		draw_colored_polygon(PackedVector2Array([c + d * 94, c + d * 80 + side, c + d * 80 - side]), Color(1, 1, 1, 0.95 if lit else 0.45))
+	var k := c + _knob * 66
+	_ellipse(k + Vector2(0, 6), 46, Color(0, 0, 0, 0.28))
+	_glass(k, 46, Color(1, 1, 1, 0.98), Color(0.72, 0.76, 0.84, 0.95))
+	draw_arc(k, 45, 0, TAU, 56, Color(1, 1, 1, 0.9), 2.0, true)
+	var all := buttons()
+	for key in all:
+		var b: Array = all[key]
+		var press: float = _down.get(key, 0.0)
+		var r: float = b[1] * (1.0 - 0.09 * press)
+		var o: Vector2 = b[0] + Vector2(0, 3.0 * press)
+		# رمادي شفاف زي الزجاج
+		_ellipse(b[0] + Vector2(0, 7), b[1] * 1.02, Color(0, 0, 0, 0.2))
+		_glass(o, r, Color(0.96, 0.98, 1.0, 0.44 + 0.34 * press), Color(0.2, 0.23, 0.3, 0.5).lerp(Color(0.75, 0.8, 0.88, 0.7), press))
+		draw_arc(o, r - 1.5, 0, TAU, 72, Color(1, 1, 1, 0.75 + 0.25 * press), 2.5 + 1.5 * press, true)
+		draw_arc(o, r - 8.0, PI * 1.12, PI * 1.88, 36, Color(1, 1, 1, 0.5), 3.0, true)
 		var since: float = (Time.get_ticks_msec() - int(taps.get(key, -1000))) / 260.0
 		if since < 1.0: # الموجة
 			draw_arc(o, r + 26.0 * since, 0, TAU, 72, Color(1, 1, 1, 0.7 * (1.0 - since)), 5.0 * (1.0 - since) + 1.0, true)
 		_icon(key, o - Vector2(0, r * 0.2), r * 0.9, Color.WHITE)
-		var at := o + Vector2(-r, r * 0.56)
+		var at := o + Vector2(-r, r * 0.58)
 		draw_string_outline(font, at, b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.34), 6, Color(0, 0, 0, 0.45))
 		draw_string(font, at, b[2], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.34), Color.WHITE)
 	_hints()

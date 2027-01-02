@@ -364,6 +364,11 @@ func _build_weather(env: Environment) -> void:
 			env.ambient_light_energy = 0.42
 			sun.light_color = Color("#dfe8ff")
 			sun.light_energy = 0.75
+			var rim := DirectionalLight3D.new() # نور من ورا بيرسم حدود اللعيبة بالليل
+			rim.rotation_degrees = Vector3(-24, 180, 0)
+			rim.light_energy = 0.4
+			rim.light_color = Color("#cfe0ff")
+			add_child(rim)
 		2:
 			env.background_color = Color("#2a3442")
 			env.ambient_light_energy = 0.55
@@ -460,6 +465,7 @@ func _celebrate(delta: float) -> void:
 			p.cheer = 0.2
 		if is_instance_valid(scorer) and p.side != scorer.side and p.vel.length() < 0.5:
 			p.act("despair", 0.2)
+		p.watch = ball.position if ball else Vector3.INF
 		p.animate(delta)
 	if celeb_t > 3.2: # لقطة على المرمى: الشبكة وهي بتتهز
 		var s := signf(ball.position.x)
@@ -1126,6 +1132,7 @@ func _step(delta: float) -> void:
 		intro_t -= delta
 		_walkout(delta)
 		for p in players:
+			p.watch = ball.position if ball else Vector3.INF
 			p.animate(delta)
 		_walkout_cam()
 		if intro_t < WALK - 2.0:
@@ -1154,12 +1161,14 @@ func _step(delta: float) -> void:
 		if pause_t <= 0.0:
 			lbl_msg.text = ""
 		for p in players:
+			p.watch = ball.position if ball else Vector3.INF
 			p.animate(delta)
 		return
 	if _kick_mate:
 		_kick_wait(delta)
 		for p in players:
 			p.vel = Vector3.ZERO
+			p.watch = ball.position if ball else Vector3.INF
 			p.animate(delta)
 		if _kick_mate and owner_p and owner_p.side == human_side() and _kick_t < delta * 1.5:
 			_flash("دوس تمرير للسنترة", Color("#2979ff"), "info", 2.6)
@@ -1214,6 +1223,7 @@ func _step(delta: float) -> void:
 			p.facing = to_ball.normalized()
 		elif p.vel.length() > 0.5:
 			p.facing = p.vel.normalized()
+		p.watch = ball.position if ball else Vector3.INF
 		p.animate(delta)
 	_keeper_read()
 	_separate()
@@ -2354,6 +2364,7 @@ func _set_piece_step(delta: float) -> void:
 				look = Vector3(0, 0, -signf(pos.z))
 			if look.length() > 0.1:
 				p.facing = look.normalized()
+		p.watch = ball.position if ball else Vector3.INF
 		p.animate(delta)
 	if sp.type == "throw":
 		taker.hold_up = 0.2
@@ -2596,6 +2607,7 @@ func _replay_step(delta: float) -> void:
 	if replay_i < 0.0:
 		for p in players:
 			p.vel = Vector3.ZERO
+			p.watch = ball.position if ball else Vector3.INF
 			p.animate(delta)
 		return
 	lbl_msg.text = ""
