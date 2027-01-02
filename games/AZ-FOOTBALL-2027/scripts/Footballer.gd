@@ -280,6 +280,7 @@ uniform sampler2D skin_map : source_color, filter_linear_mipmap; // بشرة ح�
 uniform vec3 skin_gain = vec3(1.0);
 uniform float brows = 1.0;
 uniform float shoulder_z = 0.17;
+uniform float badge_on = 1.0;
 uniform float bulk = 1.0; // عضلات وملبس: المجسم أملى ومتناسق
 uniform float flutter = 0.0; // القماش بيرفرف مع الجري
 varying vec2 real;
@@ -326,7 +327,10 @@ void fragment() {
 		c = flesh;
 		float face = step(eye_at.x - 0.035, x);
 		if (brows > 0.5 && x > eye_at.x - 0.012 && abs(abs(z) - eye_at.z - 0.004) < 0.022 && abs(y - eye_at.y - 0.022 + pow((abs(z) - eye_at.z) * 4.0, 2.0)) < 0.0055) c = mix(flesh, hair, 0.7);
-		if (face > 0.5 && y < mouth_at.y + 0.014 && y > mouth_at.y - 0.075 && !(abs(z) < 0.025 && abs(y - mouth_at.y + 0.004) < 0.012)) c = mix(c, hair, beard);
+		float jaw = smoothstep(eye_at.x - 0.065, eye_at.x - 0.02, x) * (1.0 - smoothstep(mouth_at.y - 0.002, mouth_at.y + 0.022, y)) * smoothstep(mouth_at.y - 0.085, mouth_at.y - 0.05, y);
+		float lips = 1.0 - smoothstep(0.6, 1.3, length(vec2(z / 0.028, (y - mouth_at.y + 0.003) / 0.012)));
+		float grain = 0.75 + 0.5 * fract(sin(dot(floor(vec3(z, y, x) * 600.0), vec3(12.99, 78.23, 37.71))) * 43758.5);
+		c = mix(c, hair, clamp(beard * 0.75 * jaw * (1.0 - lips) * grain, 0.0, 1.0));
 		rough = 0.62;
 	} else if (COLOR.r > 0.5) { // الدراع
 		float t = shoulder_y - y;
@@ -345,7 +349,7 @@ void fragment() {
 			if (x > 0.04 && y > neck_y - 0.09 && abs(abs(z) - (y - neck_y + 0.09) * 0.8) < 0.009) c = trim;
 			vec2 b = vec2(z - 0.068, y - 1.365);
 			float half_w = b.y > 0.0 ? 0.021 : 0.021 * sqrt(max(0.0, 1.0 + b.y / 0.03));
-			if (x > 0.05 && b.y < 0.022 && b.y > -0.03 && abs(b.x) < half_w) c = (abs(b.x) > half_w - 0.005 || b.y > 0.015) ? trim : (abs(b.y - 0.002) < 0.006 ? trim : second);
+			if (badge_on > 0.5 && x > 0.05 && b.y < 0.022 && b.y > -0.03 && abs(b.x) < half_w) c = (abs(b.x) > half_w - 0.005 || b.y > 0.015) ? trim : (abs(b.y - 0.002) < 0.006 ? trim : second);
 			if (abs(x + 0.004) < 0.016 && abs(z) > 0.125 && y < 1.34) c = second;
 		}
 	} else if (y > hem) {
@@ -366,12 +370,22 @@ void fragment() {
 	} else {
 		c = vec3(0.03); rough = 0.5;
 	}
+	float natural = 0.0;
+	if (abs(rough - 0.62) < 0.001) { // جلد
+		vec3 q = vec3(z, y, x);
+		float pore = fract(sin(dot(floor(q * 420.0), vec3(12.99, 78.23, 37.71))) * 43758.5);
+		float tone = sin(q.x * 47.0 + sin(q.y * 31.0)) * sin(q.y * 53.0 + q.z * 41.0);
+		c *= 0.985 + pore * 0.03;
+		c = mix(c, c * vec3(1.06, 0.95, 0.92), clamp(tone, 0.0, 1.0) * 0.2);
+		rough = 0.74;
+		natural = 1.0;
+	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
-	SPECULAR = 0.35;
-	RIM = y < wrist_y + 0.03 && COLOR.r > 0.5 ? 0.0 : 0.4; // حرف منور بيفصل اللاعب عن النجيلة، ما عدا الإيدين
-	RIM_TINT = 0.35;
-	EMISSION = c * 0.07; // نور تعبئة من الكشافات: الوش والطقم مابيغمقوش
+	SPECULAR = mix(0.35, 0.22, natural);
+	RIM = (y < wrist_y + 0.03 && COLOR.r > 0.5) ? 0.0 : mix(0.4, 0.15, natural); // حرف منور بيفصل اللاعب عن النجيلة
+	RIM_TINT = mix(0.35, 0.8, natural);
+	EMISSION = c * mix(0.07, 0.065, natural); // نور تعبئة من الكشافات
 }
 """
 static var _kit: Shader
@@ -438,16 +452,18 @@ static func _v(a: Array) -> Vector3:
 
 ## detail: المدرب والمقابلات (بدلة كاملة)
 func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, pattern := 0) -> void:
-	var pick := randi() % 6
+	var rng := RandomNumberGenerator.new() # كل اسم له شكل ثابت
+	rng.seed = str(data.name).hash() if data.has("name") else randi()
+	var pick := rng.randi() % 6
 	var skin: Color = [Color("#e8b48e"), Color("#dba179"), Color("#cc9166"), Color("#a9714a"), Color("#80502f"), Color("#5a3822")][pick]
-	var hair: Color = [Color("#14100e"), Color("#3b2416"), Color("#8a6428"), Color("#1d1612"), Color("#c9a45c")][randi() % 5]
+	var hair: Color = [Color("#14100e"), Color("#3b2416"), Color("#8a6428"), Color("#1d1612"), Color("#c9a45c")][rng.randi() % 5]
 	# الشكل اللي اللاعب اختاره لنفسه (لاعبي، ومدربي، وحكمي)
 	var look: Dictionary = data.get("look", Game.settings.look if data.has("me") else {})
 	if look:
 		pick = clampi(int(look.skin), 0, 5)
 		skin = Color(Appearance.SKIN[pick])
 		hair = Color(Appearance.HAIR[clampi(int(look.hair), 0, 4)])
-	var variant := 1 if pick >= 4 else (2 if randf() < 0.2 and not look else 0)
+	var variant := 1 if pick >= 4 else (2 if rng.randf() < 0.2 and not look else 0)
 	if pick >= 3 and not look:
 		hair = Color("#14100e")
 	var trim := Color("#ffffff") if shirt.get_luminance() < 0.6 else Color("#16213a")
@@ -507,7 +523,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	var boot: Color = Color("#141414") if detail else [Color("#141414"), Color("#f4f4f4"), Color("#f4f4f4"), Color("#f4f4f4"), Color("#12d6e8"), Color("#ff5a1f")][randi() % 6]
 	var values := {"shirt": shirt, "second": second, "shorts": shorts, "socks": shirt, "trim": trim, "boot": boot, "skin": skin, "hair": hair,
 		"glove": Color("#f4f4f4"), "pattern": pattern, "sleeve": 0.52 if detail or keeper else 0.19, "hem": 0.094 if suit else 0.555,
-		"gloves": 1.0 if keeper else 0.0, "suit": 1.0 if suit else 0.0, "beard": Appearance.BEARD[clampi(int(look.beard), 0, 2)] if look else [0.0, 0.0, 0.0, 0.35, 0.8][randi() % 5],
+		"gloves": 1.0 if keeper else 0.0, "suit": 1.0 if suit else 0.0, "beard": Appearance.BEARD[clampi(int(look.beard), 0, 2)] if look else [0.0, 0.0, 0.2, 0.35, 0.8][rng.randi() % 5],
 		"eye_at": _v(_j.eye), "mouth_at": _v(_j.mouth), "shoulder_y": _j.shoulder[1], "neck_y": _j.neck[1], "wrist_y": _j.wrist[1], "shoulder_z": absf(_j.shoulder[2]) - 0.012}
 	for k in values:
 		kit.set_shader_parameter(k, values[k])
@@ -529,7 +545,9 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 			_wear("shoes", variant, "shoes.png")
 		_wear("eyes", variant, "eyes.png")
 		_wear("brow", variant, "brow.png", hair, 1.0)
-	var style := clampi(int(look.style), 0, 4) if look else (randi() % 4 if randf() < 0.93 else 4) # الخامس حليق
+	var style := clampi(int(look.style), 0, 4) if look else rng.randi() % (5 if detail else 8) # 4 حليق، 5 خفيف، 6 كيرلي عالي، 7 توكة
+	if style >= 5:
+		_extra_hair(style, variant, hair, skin)
 	if style < 4 and hero:
 		_wear("hair%d" % style, variant, "hair%d.png" % style, hair, 1.0)
 	if style < 4:
@@ -550,6 +568,75 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 		scale = Vector3.ONE * h
 		if look.get("glasses", false):
 			_glasses()
+
+## قصات زيادة: خفيف (حلاقة ماكينة)، كيرلي عالي، توكة
+func _extra_hair(style: int, variant: int, hair: Color, skin: Color) -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = hair.lerp(skin, 0.45) if style == 5 else hair
+	m.roughness = 0.95
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var cap := MeshInstance3D.new()
+	cap.mesh = load("res://models/hair_%d_0.res" % variant)
+	cap.material_override = m
+	_head.add_child(cap)
+	if style == 5:
+		return
+	var box: AABB = cap.mesh.get_aabb()
+	var top := Vector3(box.get_center().x, box.end.y, 0)
+	var balls := [[Vector3(-0.07, -0.005, 0), 0.04]] if style == 7 else []
+	if style == 6:
+		for x in [-0.045, 0.0, 0.045]:
+			for z in [-0.045, 0.0, 0.045]:
+				balls.append([Vector3(x, -0.022 - (absf(x) + absf(z)) * 0.2, z), 0.036])
+	for b in balls:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _sphere(b[1])
+		mi.material_override = m
+		mi.position = top + b[0]
+		_head.add_child(mi)
+
+static var _crests := {}
+
+## شعار النادي على الصدر والراعي الحالي تحته
+func brand(club: String, colour: String, kit: Color) -> void:
+	if not _crests.has(club) or not is_instance_valid(_crests[club]):
+		var vp := SubViewport.new()
+		vp.size = Vector2i(128, 128)
+		vp.transparent_bg = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		vp.add_child(Crest.make(club, colour, 128))
+		Game.add_child(vp)
+		_crests[club] = vp
+	var q := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.062, 0.062)
+	q.mesh = quad
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _crests[club].get_texture()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material_override = m
+	q.position = Vector3(_j.front + 0.03, 1.375, 0.068)
+	q.rotation.y = PI / 2
+	q.visibility_range_end = 30.0
+	_chest.add_child(q)
+	if _cloth:
+		_cloth.set_shader_parameter("badge_on", 0.0)
+	var names: Array = Sponsors.for_club(club)
+	var owned: Dictionary = Sponsors.deal("main") if Sponsors._owned(club) else {}
+	if owned or not names.is_empty():
+		var l := Label3D.new()
+		l.text = str(owned.name if owned else names[0])
+		l.font = load("res://fonts/bold.tres")
+		l.font_size = 48
+		l.outline_size = 8
+		l.pixel_size = minf(0.0011, 0.2 / maxf(1.0, l.text.length() * 27.0))
+		l.modulate = Color("#14213d") if kit.get_luminance() > 0.55 else Color.WHITE
+		l.outline_modulate = Color.WHITE if kit.get_luminance() > 0.55 else Color("#10131f")
+		l.position = Vector3(_j.front + 0.036, 1.27, 0)
+		l.rotation.y = PI / 2
+		l.visibility_range_end = 30.0
+		_chest.add_child(l)
 
 func _glasses() -> void:
 	var eye := _v(_j.eye)

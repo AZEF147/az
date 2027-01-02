@@ -298,6 +298,36 @@ func line(options: Array) -> String:
 	return _last_line
 
 var _last_line := ""
+var _quiet := 12.0
+
+## كلام المعلق في الهدوء: النتيجة والاستحواذ ومين معاه الكورة
+func _filler(delta: float) -> void:
+	if net and not net.host or done or intro_t > 0.0 or replay.size() > 0 or pause_t > 0.0 or sim_speed > 1 or cfg.get("drill", false) or cfg.has("ref"):
+		return
+	_quiet -= delta
+	if _quiet > 0.0 or Voice.busy():
+		return
+	_quiet = randf_range(14.0, 22.0)
+	var a: String = cfg.teams[0].name
+	var b: String = cfg.teams[1].name
+	var lead: String = a if score[0] > score[1] else b
+	var behind: String = b if score[0] > score[1] else a
+	var pool: Array = []
+	if score[0] == score[1]:
+		pool = ["التعادل سيد الموقف بين %s و%s، وكل فريق بيدور على الثغرة" % [a, b], "%d - %d والماتش لسه مفتوح على كل الاحتمالات" % [score[0], score[1]],
+			"صراع تكتيكي حقيقي، اللي هيغلط الأول هيدفع التمن"]
+	else:
+		pool = ["%s متقدم، و%s مطالب يتحرك" % [lead, behind], "%s بيدير الماتش بعقل، والنتيجة %d - %d" % [lead, maxi(score[0], score[1]), mini(score[0], score[1])],
+			"%s محتاج هدف يرجعه للماتش" % behind]
+	var total: float = maxf(poss[0] + poss[1], 0.1)
+	if clock > 10.0:
+		var top := 0 if poss[0] >= poss[1] else 1
+		pool.append("الاستحواذ لصالح %s بنسبة %d في المية" % [cfg.teams[top].name, roundi(poss[top] / total * 100)])
+	if owner_p:
+		var n: String = owner_p.data.name
+		pool.append_array(["الكرة مع %s، عينه على زمايله" % n, "%s بيهدي اللعب ويرتب الصفوف" % n, "شوفوا تحركات %s، لاعب بيعرف يفتح المساحات" % n])
+	pool.append_array(["المدرجات مش ساكتة لحظة، أجواء تليق بمباراة كبيرة", "خط الوسط هو مفتاح الماتش النهارده", "إيقاع سريع، واللعيبة بتدي كل اللي عندها"])
+	say(line(pool))
 
 func say(t: String, urgent := false) -> void:
 	if net:
@@ -926,12 +956,14 @@ func _build_teams() -> void:
 			p.lite = true
 			p.build(kit, Colors.shorts_for("" if changed else str(t.name), kit), false, second, pat)
 			p.scale *= Vector3(1.12, 1.15, 1.12) # أطول وأرشق، وباينين من بعيد
-			var body := hash(str(p.data.name)) # كل لاعب له طول وعرض ثابتين
-			var tall := 0.95 + float(body % 100) * 0.001 + (0.03 if i == 0 else 0.0)
-			p.scale *= Vector3(0.96 + float((body / 100) % 90) * 0.001, tall, 0.96 + float((body / 100) % 90) * 0.001)
+			# طوله الحقيقي (181 سم = المقاس الأساسي)، وعرضه ثابت لكل لاعب
+			var tall := float(Heights.of(p.data)) / 181.0
+			var wide := 0.96 + float(absi(str(p.data.name).hash()) % 90) * 0.001
+			p.scale = Vector3(1.12 * wide, 1.14 * tall, 1.12 * wide)
 			p.home = spots[i] * Vector3(1.0 if side == 0 else -1.0, 1, 1)
 			var ink := Color.BLACK if kit.get_luminance() > 0.5 else Color.WHITE
 			p.shirt_name(p.data.name, ink)
+			p.brand(str(t.name), str(t.color), kit)
 			if i == 7:
 				p.armband()
 			p.number(int(p.data.get("number", Stadium.NUMBERS[i])) if p.data.has("me") else int(Stadium.NUMBERS[i]), ink)
@@ -1156,6 +1188,7 @@ func _step(delta: float) -> void:
 	if celeb_t > 0.0:
 		_celebrate(delta)
 		return
+	_filler(delta)
 	if not late_said and clock >= 80.0:
 		late_said = true
 		say(line(["الدقائق الأخيرة... كل حاجة ممكنة!", "الأعصاب مشدودة! الوقت بيجري!", "لسه في الماتش كلام، ماحدش يقوم من مكانه!"]))
@@ -1708,9 +1741,9 @@ func shoot(p: Footballer, power: float, aim_z: float, finesse := false, lift := 
 		drill_t = 3.0
 	say(line(["تسديدة مقوسة من %s! شوفوا الرسم!", "%s يلفها بوش رجله!"] if finesse else ["%s يسدد!", "%s يطلق القذيفة!", "%s يجرب حظه من بعيد!", "يا ساتر! تصويبة من %s!"]) % p.data.name)
 	if kind == "chip":
-		say("%s يلعبها ساقطة فوق الحارس!" % p.data.name)
+		say(line(["%s يلعبها ساقطة فوق الحارس!", "لمسة فنان من %s، عايز يعديها من فوق الحارس!"]) % p.data.name)
 	elif kind == "low":
-		say("%s يسددها أرضية زاحفة!" % p.data.name)
+		say(line(["%s يسددها أرضية زاحفة!", "كرة أرضية قوية من %s ناحية الزاوية!"]) % p.data.name)
 	elif ball.position.y > 0.9:
 		say("%s على الطاير!" % p.data.name, true)
 	elif power > 0.92:
@@ -2101,7 +2134,7 @@ func _call_offside(p: Footballer, to: Footballer) -> void:
 	if ref_panel:
 		ref_panel.incident("offside" if randf() < 0.75 else "level", to, p)
 		return
-	say("الراية مرفوعة! تسلل على %s" % to.data.name, true)
+	say(line(["الراية مرفوعة! تسلل على %s", "لا يا %s! استعجلت ووقعت في التسلل", "مصيدة التسلل اشتغلت على %s"]) % to.data.name, true)
 	_set_piece("free", 1 - p.side, spot)
 	lbl_msg.text = "تسلل"
 
@@ -2128,7 +2161,7 @@ func _slide(p: Footballer) -> void:
 		owner_p.cooldown = 0.9
 		var v := p.facing * 9.0 + Vector3(0, 1.0, 0)
 		_release(p, v)
-		say("تدخل نظيف من %s" % p.data.name)
+		say(line(["تدخل نظيف من %s", "%s يقطع الكرة في التوقيت المظبوط", "قراءة ممتازة من %s، وخد الكرة من غير خطأ", "%s زي الجدار، مفيش عبور"]) % p.data.name)
 	p.cooldown = 1.0
 
 func _foul(bad: Footballer, victim: Footballer) -> void:
@@ -2334,7 +2367,7 @@ func _set_piece(type: String, side: int, pos: Vector3) -> void:
 	if type in ["corner", "penalty"]:
 		say(("ركنية، %s هينفذها" if type == "corner" else "ضربة جزاء! %s على الكرة") % taker.data.name, type == "penalty")
 	elif direct:
-		say("ضربة حرة خطيرة، %s واقف على الكرة" % taker.data.name)
+		say(line(["ضربة حرة خطيرة، %s واقف على الكرة", "فرصة من ثابتة، و%s بيحسب خطواته", "الحيطة بتترص، و%s مركز على الزاوية"]) % taker.data.name)
 	for p in players:
 		p.vel = Vector3.ZERO
 	sp = {"type": type, "side": side, "pos": pos, "taker": taker, "spots": spots, "wall": wall, "t": 0.0,
@@ -2661,7 +2694,7 @@ func _half_time() -> void:
 		p.home.x = -p.home.x
 	kickoff(1)
 	lbl_msg.text = "نهاية الشوط الأول"
-	say("نهاية الشوط الأول، النتيجة %d - %d" % [score[0], score[1]], true)
+	say(line(["نهاية الشوط الأول، النتيجة %d - %d", "صافرة نص الماتش، %d - %d، والمدربين عندهم كلام كتير في أوضة اللبس", "خلص الشوط الأول %d - %d، ولسه التاني مخبي مفاجآت"]) % [score[0], score[1]], true)
 	pause_t = 2.5
 	if cfg.get("manager", false) and not cfg.get("drill", false):
 		halted = true

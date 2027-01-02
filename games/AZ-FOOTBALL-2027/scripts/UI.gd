@@ -243,8 +243,23 @@ func button(t: String, cb: Callable, parent: Node = null) -> Button:
 		b.pivot_offset = b.size / 2.0
 		b.create_tween().tween_property(b, "scale", Vector2(0.96, 0.96), 0.07))
 	b.button_up.connect(func(): b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.12))
+	if t != "": # أزرار ملونة: لون حسب الوظيفة
+		var col := _tone(t)
+		for st in ["normal", "hover"]:
+			var sb := _sb(NAVY.lerp(col, 0.26 if st == "normal" else 0.45), col)
+			sb.border_width_bottom = 5
+			sb.border_width_top = 2
+			b.add_theme_stylebox_override(st, sb)
 	(parent if parent else box).add_child(b)
 	return b
+
+const TONES := [Color("#3d9bff"), Color("#b06cff"), Color("#ff8a3d"), Color("#2fd0a0"), Color("#ff5d8f"), Color("#ffc857")]
+
+func _tone(t: String) -> Color:
+	for a in ART:
+		if t.contains(a[0]):
+			return Color(a[2])
+	return TONES[absi(t.hash()) % TONES.size()]
 
 func hbox(parent: Node = null) -> HBoxContainer:
 	var h := HBoxContainer.new()

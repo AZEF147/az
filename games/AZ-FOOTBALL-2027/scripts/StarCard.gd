@@ -78,7 +78,7 @@ func _draw() -> void:
 	draw_string(big, Vector2(14, 66), str(int(d.rating)), HORIZONTAL_ALIGNMENT_CENTER, 76, 52, ink)
 	draw_string(big, Vector2(14, 92), Game.POS_AR.get(d.pos, d.pos), HORIZONTAL_ALIGNMENT_CENTER, 76, 16, ink)
 	draw_rect(Rect2(30, 102, 44, 2), ink)
-	draw_string(big, Vector2(14, 168), "%d سنة" % int(d.get("age", 20)), HORIZONTAL_ALIGNMENT_CENTER, 76, 16, ink)
+	draw_string(big, Vector2(14, 168), "%d سنة • %d" % [int(d.get("age", 20)), Heights.of(d)], HORIZONTAL_ALIGNMENT_CENTER, 76, 16, ink)
 	draw_rect(Rect2(12, 226, W - 24, 34), Color(0.03, 0.04, 0.1, 0.82))
 	var name_: String = str(d.name)
 	var fs := 22
