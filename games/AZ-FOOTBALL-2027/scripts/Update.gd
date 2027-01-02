@@ -18,8 +18,8 @@ static func newer(a: String, b: String) -> bool:
 			return p > q
 	return false
 
-static func check(host: Node) -> void:
-	if _asked or "--shots" in OS.get_cmdline_user_args():
+static func check(host: Node, status: Label = null) -> void:
+	if status == null and (_asked or "--shots" in OS.get_cmdline_user_args()):
 		return
 	_asked = true
 	var http := HTTPRequest.new()
@@ -29,10 +29,14 @@ static func check(host: Node) -> void:
 		http.queue_free()
 		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 			_asked = false # مفيش نت: نجرب تاني لما يرجع للقايمة
+			if is_instance_valid(status):
+				status.text = "مفيش اتصال، جرّب تاني"
 			return
 		var data = JSON.parse_string(body.get_string_from_utf8())
 		if data is Dictionary and newer(str(data.get("version", "")), str(ProjectSettings.get_setting("application/config/version"))):
-			popup(host, data))
+			popup(host, data)
+		elif is_instance_valid(status):
+			status.text = "انت على أحدث نسخة")
 	if http.request(URL) != OK:
 		http.queue_free()
 		_asked = false

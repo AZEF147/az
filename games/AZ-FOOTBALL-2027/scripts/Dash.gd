@@ -114,6 +114,7 @@ static func home(ui: Node) -> void:
 	# صف الاختصارات وشريط الأخبار
 	var top := row(ui.box, 8)
 	var quick := [["الأهداف", ui.goals_screen], ["تدريب", ui.team_training], ["طلباتي", ui.requests]] if manager else [["الأهداف", ui.goals_screen], ["نشاط", ui.activities], ["موبايلي", ui.phone]]
+	quick.append(["ميزاتي", func(): Extras.page(ui)])
 	quick.push_front(["حياتي", func(): Life.open(ui)])
 	if Game.pre_due() and Game.career.pre.games[0].kind != "super":
 		quick.append(["تخطي التحضيري", func():

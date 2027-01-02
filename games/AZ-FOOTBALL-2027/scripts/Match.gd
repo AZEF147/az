@@ -467,6 +467,9 @@ func _celebrate(delta: float) -> void:
 			p.act("despair", 0.2)
 		p.watch = ball.position if ball else Vector3.INF
 		p.animate(delta)
+	var celeb := str(Game.settings.get("celeb", ""))
+	if celeb != "" and is_instance_valid(scorer) and scorer.side == human_side():
+		scorer.act(celeb, 0.2)
 	if celeb_t > 3.2: # لقطة على المرمى: الشبكة وهي بتتهز
 		var s := signf(ball.position.x)
 		cam.fov = 30.0
@@ -931,7 +934,7 @@ func _build_teams() -> void:
 			p.shirt_name(p.data.name, ink)
 			if i == 7:
 				p.armband()
-			p.number(int(Stadium.NUMBERS[i]), ink)
+			p.number(int(p.data.get("number", Stadium.NUMBERS[i])) if p.data.has("me") else int(Stadium.NUMBERS[i]), ink)
 			add_child(p)
 			players.append(p)
 

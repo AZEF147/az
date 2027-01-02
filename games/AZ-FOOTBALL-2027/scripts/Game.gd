@@ -697,6 +697,9 @@ func news(t: String) -> void:
 
 ## minutes: دقائق لعب لاعبي (0 لو لم يشارك)
 func finish_round(my_score: Array, my_goals := 0, minutes := 90) -> String:
+	var pair := my_match()
+	var home: bool = int(pair[0]) == int(career.club)
+	Extras.after(int(my_score[0 if home else 1]), int(my_score[1 if home else 0]), my_goals)
 	var out := _finish_round(my_score, my_goals, minutes)
 	if career.role == "manager" and not is_owner() and int(career.trust) <= 20 and int(career.round) >= 5:
 		career.sacked = true
