@@ -250,8 +250,34 @@ func button(t: String, cb: Callable, parent: Node = null) -> Button:
 			sb.border_width_bottom = 5
 			sb.border_width_top = 2
 			b.add_theme_stylebox_override(st, sb)
+		_dress(b, t, col)
 	(parent if parent else box).add_child(b)
 	return b
+
+const GLYPH := {"tactics": "tactics", "talk": "news", "offers": "transfer", "jobs": "person", "market": "coins", "sell": "cash", "loan": "transfer", "keeper": "shield",
+	"training": "cone", "agent": "person", "finance": "cash", "shop": "gift", "trophies": "trophy", "profile": "person", "goals": "chart", "phone": "news", "squad": "team",
+	"office": "shield", "stadium": "stadium", "sponsors": "coins", "traits": "bolt", "requests": "news", "renew": "calendar"}
+
+## لمعة فوق الزرار، وأيقونة جنب الكلام لو الزرار كبير
+func _dress(b: Button, t: String, col: Color) -> void:
+	var glyph := ""
+	for a in ART:
+		if t.contains(a[0]):
+			glyph = GLYPH.get(a[1], "")
+			break
+	var icon: Icon = null
+	if glyph:
+		icon = Icon.make(glyph, col.lightened(0.35), 28)
+		b.add_child(icon)
+	b.draw.connect(func():
+		var s := b.size
+		var shine := PackedVector2Array([Vector2(14, 4), Vector2(s.x - 14, 4), Vector2(s.x - 26, s.y * 0.42), Vector2(26, s.y * 0.42)])
+		if s.x > 60:
+			b.draw_polygon(shine, PackedColorArray([Color(1, 1, 1, 0.11), Color(1, 1, 1, 0.11), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0)]))
+		if icon:
+			icon.visible = s.x > 230
+			icon.size = Vector2(28, 28)
+			icon.position = Vector2(18, (s.y - 28) / 2.0 - 1))
 
 const TONES := [Color("#3d9bff"), Color("#b06cff"), Color("#ff8a3d"), Color("#2fd0a0"), Color("#ff5d8f"), Color("#ffc857")]
 

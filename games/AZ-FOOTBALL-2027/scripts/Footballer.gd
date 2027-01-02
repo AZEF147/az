@@ -331,6 +331,16 @@ void fragment() {
 		float lips = 1.0 - smoothstep(0.6, 1.3, length(vec2(z / 0.028, (y - mouth_at.y + 0.003) / 0.012)));
 		float grain = 0.75 + 0.5 * fract(sin(dot(floor(vec3(z, y, x) * 600.0), vec3(12.99, 78.23, 37.71))) * 43758.5);
 		c = mix(c, hair, clamp(beard * 0.75 * jaw * (1.0 - lips) * grain, 0.0, 1.0));
+		// ملامح بعمق: لون الشفايف، ظل العين وتحت المناخير والدقن، ودفا الخدود
+		float front = smoothstep(eye_at.x - 0.05, eye_at.x - 0.015, x);
+		c = mix(c, c * vec3(1.08, 0.78, 0.76), lips * front * 0.55);
+		float socket = 1.0 - smoothstep(0.6, 1.5, length(vec2((abs(z) - eye_at.z) / 0.022, (y - eye_at.y - 0.006) / 0.016)));
+		c *= 1.0 - 0.16 * socket * front;
+		float nose = 1.0 - smoothstep(0.5, 1.4, length(vec2(z / 0.018, (y - mouth_at.y - 0.019) / 0.007)));
+		c *= 1.0 - 0.2 * nose * front;
+		c *= 1.0 - 0.22 * (1.0 - smoothstep(neck_y + 0.005, mouth_at.y - 0.04, y));
+		float cheek = 1.0 - smoothstep(0.5, 1.5, length(vec2((abs(z) - 0.045) / 0.022, (y - mouth_at.y - 0.022) / 0.02)));
+		c = mix(c, c * vec3(1.07, 0.93, 0.9), cheek * front * 0.6);
 		rough = 0.62;
 	} else if (COLOR.r > 0.5) { // الدراع
 		float t = shoulder_y - y;
@@ -581,19 +591,38 @@ func _extra_hair(style: int, variant: int, hair: Color, skin: Color) -> void:
 	_head.add_child(cap)
 	if style == 5:
 		return
+	if style == 6: # كيرلي: خصل صغيرة كتير فوق الطبقة، كلها مجسم واحد
+		var curls := MeshInstance3D.new()
+		curls.mesh = _curls(variant, cap.mesh)
+		curls.material_override = m
+		_head.add_child(curls)
+		return
 	var box: AABB = cap.mesh.get_aabb()
-	var top := Vector3(box.get_center().x, box.end.y, 0)
-	var balls := [[Vector3(-0.07, -0.005, 0), 0.04]] if style == 7 else []
-	if style == 6:
-		for x in [-0.045, 0.0, 0.045]:
-			for z in [-0.045, 0.0, 0.045]:
-				balls.append([Vector3(x, -0.022 - (absf(x) + absf(z)) * 0.2, z), 0.036])
-	for b in balls:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _sphere(b[1])
-		mi.material_override = m
-		mi.position = top + b[0]
-		_head.add_child(mi)
+	var bun := MeshInstance3D.new()
+	bun.mesh = _sphere(0.036)
+	bun.material_override = m
+	bun.position = Vector3(box.position.x + 0.01, box.end.y - 0.03, 0)
+	_head.add_child(bun)
+
+static func _curls(variant: int, cap: Mesh) -> ArrayMesh:
+	var key := "curls%d" % variant
+	if _cache.has(key):
+		return _cache[key]
+	var box := cap.get_aabb()
+	var tiny := SphereMesh.new()
+	tiny.radius = 0.014
+	tiny.height = 0.028
+	tiny.radial_segments = 6
+	tiny.rings = 3
+	var st := SurfaceTool.new()
+	var used: Array[Vector3] = []
+	for v in (cap.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		if v.y < box.end.y - box.size.y * 0.42 or used.any(func(u): return u.distance_to(v) < 0.017):
+			continue
+		used.append(v)
+		st.append_from(tiny, 0, Transform3D(Basis(), v + Vector3(0, 0.005, 0)))
+	_cache[key] = st.commit()
+	return _cache[key]
 
 static var _crests := {}
 

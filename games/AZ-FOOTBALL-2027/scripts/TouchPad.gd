@@ -275,10 +275,16 @@ func _draw() -> void:
 		var r: float = b[1] * (1.0 - 0.09 * press)
 		var o: Vector2 = b[0] + Vector2(0, 3.0 * press)
 		# رمادي شفاف زي الزجاج
-		_ellipse(b[0] + Vector2(0, 7), b[1] * 1.02, Color(0, 0, 0, 0.2))
+		for i in 3: # ظل ناعم بيدي عمق
+			_ellipse(b[0] + Vector2(0, 5.0 + i * 3.0), b[1] * (1.02 + i * 0.04), Color(0, 0, 0, 0.12))
+		_ellipse(o, r + 5.0, Color(0.04, 0.05, 0.09, 0.5)) # إطار غامق يفصل الزرار عن النجيلة
+		if press > 0.01:
+			draw_arc(o, r + 10.0, 0, TAU, 72, Color(1, 1, 1, 0.45 * press), 9.0, true)
 		_glass(o, r, Color(0.96, 0.98, 1.0, 0.44 + 0.34 * press), Color(0.2, 0.23, 0.3, 0.5).lerp(Color(0.75, 0.8, 0.88, 0.7), press))
 		draw_arc(o, r - 1.5, 0, TAU, 72, Color(1, 1, 1, 0.75 + 0.25 * press), 2.5 + 1.5 * press, true)
-		draw_arc(o, r - 8.0, PI * 1.12, PI * 1.88, 36, Color(1, 1, 1, 0.5), 3.0, true)
+		draw_arc(o, r - 8.0, PI * 1.12, PI * 1.88, 36, Color(1, 1, 1, 0.65), 4.0, true)
+		draw_arc(o, r - 8.0, PI * 0.2, PI * 0.8, 24, Color(1, 1, 1, 0.18), 2.0, true)
+		draw_arc(o, r - 14.0, 0, TAU, 60, Color(1, 1, 1, 0.16), 1.5, true)
 		var since: float = (Time.get_ticks_msec() - int(taps.get(key, -1000))) / 260.0
 		if since < 1.0: # الموجة
 			draw_arc(o, r + 26.0 * since, 0, TAU, 72, Color(1, 1, 1, 0.7 * (1.0 - since)), 5.0 * (1.0 - since) + 1.0, true)
