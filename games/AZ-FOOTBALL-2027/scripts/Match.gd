@@ -922,7 +922,7 @@ func _build_teams() -> void:
 			p.hero = true
 			p.lite = true
 			p.build(kit, Colors.shorts_for("" if changed else str(t.name), kit), false, second, pat)
-			p.scale *= Vector3(1.2, 1.14, 1.2) # أعرض وأطول شوية فيبانوا زي مجسم القايمة
+			p.scale *= Vector3(1.12, 1.15, 1.12) # أطول وأرشق، وباينين من بعيد
 			var body := hash(str(p.data.name)) # كل لاعب له طول وعرض ثابتين
 			var tall := 0.95 + float(body % 100) * 0.001 + (0.03 if i == 0 else 0.0)
 			p.scale *= Vector3(0.96 + float((body / 100) % 90) * 0.001, tall, 0.96 + float((body / 100) % 90) * 0.001)
@@ -1186,6 +1186,8 @@ func _step(delta: float) -> void:
 		clock += delta / 60.0
 	else:
 		clock += delta * 90.0 / (float(cfg.get("minutes", 4)) * 60.0)
+		if not net and not cfg.get("drill", false) and not cfg.get("ref", false):
+			_auto_subs()
 	if half == 1 and clock >= 45.0:
 		_half_time()
 		return
@@ -2159,6 +2161,8 @@ func _foul(bad: Footballer, victim: Footballer) -> void:
 			else:
 				yellow_n[bad.side] += 1
 			events.append([clampi(ceili(clock), 1, 90), bad.side, "red" if red else "yellow", bad.data.name])
+			if red:
+				say("خرج %s مطرود! فريقه هيكمل ناقص" % bad.data.name, true)
 			_flash("%s  %d'" % [bad.data.name, clampi(ceili(clock), 1, 90)], Color(cfg.teams[bad.side].color), "red" if red else "yellow")
 			say("الحكم يشهر الكارت %s في وش %s" % ["الأحمر" if red else "الأصفر", bad.data.name], true)
 			# الحكم بيجري على مكان الخطأ
@@ -2183,6 +2187,8 @@ func _foul(bad: Footballer, victim: Footballer) -> void:
 		text = "إصابة! الجهاز الطبي نزل الملعب"
 		say("%s مش قادر يكمل" % victim.data.name)
 		cfg.auto = true
+	elif not net and not cfg.get("drill", false) and randf() < (0.12 if victim.energy < 40.0 else 0.05):
+		_injure(victim)
 	var d := dir(side)
 	if spot.x * d > HL - 16.5 and absf(spot.z) < 20.16:
 		_set_piece("penalty", side, Vector3((HL - 11.0) * d, 0, 0))
@@ -2213,6 +2219,7 @@ func ref_apply(choice: int, bad: Footballer, victim: Footballer) -> void:
 		events.append([clampi(ceili(clock), 1, 90), bad.side, "red" if red else "yellow", bad.data.name])
 		_flash("%s  %d'" % [bad.data.name, clampi(ceili(clock), 1, 90)], Color(cfg.teams[bad.side].color), "red" if red else "yellow")
 		if red:
+			say("خرج %s مطرود! فريقه هيكمل ناقص" % bad.data.name, true)
 			red_n[bad.side] += 1
 			bug.reds = red_n
 			players.erase(bad)
@@ -2969,17 +2976,54 @@ func bench(side: int) -> Array:
 	var on: Array = team(side).map(func(p): return p.data.name)
 	return cfg.teams[side].squad.filter(func(d): return d.name not in on and d.name not in used_subs)
 
-func substitute(side: int, index: int, incoming: Dictionary) -> void:
+func substitute(side: int, index: int, incoming: Dictionary, why := "") -> void:
 	var p: Footballer = team(side)[index]
 	used_subs.append(p.data.name)
 	var at := clampi(ceili(clock), 1, 90)
 	events.append([at, side, "in", incoming.name])
 	events.append([at, side, "out", p.data.name])
 	appeared[incoming.name] = side
-	say("تبديل: %s بدلاً من %s" % [incoming.name, p.data.name], true)
+	var reason := why if why else ("تبديل بسبب الإرهاق" if p.energy < 40.0 else "تغيير تكتيكي")
+	say("خرج %s %s، ونزل %s" % [p.data.name, reason if why else "في " + reason, incoming.name], true)
 	p.data = incoming
 	p.keeper = incoming.pos == "GK" and index == 0
 	p.energy = 100.0
+
+const INJURIES := ["شد في العضلة الخلفية", "التواء في الكاحل", "كدمة في الركبة", "تمزق في العضلة الضامة", "خبطة في الراس", "إصابة في الكتف", "شد في السمانة"]
+var injuries := 0
+var auto_subs := 0
+
+## لاعب اتصاب: المعلق يقول السبب، والفريق اللي مش بتدربه بيبدّل لوحده
+func _injure(p: Footballer) -> void:
+	if p.data.has("me") or p.keeper or injuries >= 3:
+		return
+	injuries += 1
+	var what: String = INJURIES.pick_random()
+	var on := team(p.side)
+	var spare := bench(p.side)
+	if spare.is_empty():
+		say("%s مصاب بـ%s وبيكمل على نفسه" % [p.data.name, what], true)
+		p.energy = minf(p.energy, 30.0)
+		return
+	var same := spare.filter(func(d): return d.pos == p.data.pos)
+	substitute(p.side, on.find(p), (same if same else spare)[0], "بسبب إصابة: " + what)
+
+## الخصم بيعمل تغييرين تكتيكيين في الشوط التاني
+func _auto_subs() -> void:
+	if auto_subs >= 2 or done or clock < 62.0 + auto_subs * 14.0:
+		return
+	auto_subs += 1
+	var side := 1 - int(cfg.human)
+	var on := team(side)
+	var tired: Footballer = null
+	for p in on:
+		if not p.keeper and not p.data.has("me") and (tired == null or p.energy < tired.energy):
+			tired = p
+	var spare := bench(side).filter(func(d): return d.pos != "GK")
+	if tired == null or spare.is_empty():
+		return
+	var same := spare.filter(func(d): return d.pos == tired.data.pos)
+	substitute(side, on.find(tired), (same if same else spare)[0])
 
 func _skip() -> void:
 	if done:

@@ -37,24 +37,30 @@ static func stage(sc) -> void:
 	for x in [-5.2, -3.4, 3.4, 5.2]:
 		for y in [1.5, 3.0, 5.2]:
 			sc.box(Vector3(1.3, 0.9, 0.05), Vector3(x, y, -3.37), glass)
-	sc.box(Vector3(2.5, 2.9, 0.1), Vector3(0, 1.45, -3.36), Color("#1b2735")) # الباب
-	for x in [-0.62, 0.62]:
-		sc.box(Vector3(1.1, 2.7, 0.05), Vector3(x, 1.38, -3.29), glass.darkened(0.35))
-	for x in [-1.7, 1.7]:
-		sc.box(Vector3(0.3, 3.3, 0.5), Vector3(x, 1.65, -3.1), Color("#77726a"))
+	sc.box(Vector3(2.5, 2.9, 0.02), Vector3(0, 1.45, -3.385), Color("#0f141c")) # جوه المبنى
+	var doors := []
+	for x in [-0.62, 0.62]: # ضلفتين بيفتحوا ويقفلوا
+		doors.append(sc.box(Vector3(1.22, 2.75, 0.04), Vector3(x, 1.4, -3.05), glass.darkened(0.25)))
+	sc.set_meta("doors", doors)
+	sc.set_meta("start", sc.t)
+	for x in [-1.95, 1.95]:
+		sc.box(Vector3(1.4, 3.3, 0.1), Vector3(x, 1.65, -2.98), Color("#77726a"))
 	sc.box(Vector3(4.2, 0.22, 1.2), Vector3(0, 3.35, -2.9), Color("#77726a"))
 	sc.label3(name, Vector3(0, 4.15, -3.05), minf(0.006, 4.2 / maxf(1.0, name.length() * 34.0)))
 	var me: Footballer
 	var look: Dictionary = {} if who else Game.settings.look
+	var athlete: bool = who != "" or Game.career.get("role", "") == "player"
+	var top := main.darkened(0.15) if athlete else Color("#23262e")
+	var legs := Color("#14161c") if athlete else Color("#181a20")
 	if leaving(sc):
-		me = sc.person(Color("#23262e"), Color("#181a20"), Vector3(0, 0, -2.9), Vector3(0.12, 0, 1), false, look, true)
-		sc.walk_to = Vector3(0.35, 0, 1.4)
+		me = sc.person(top, legs, Vector3(0, 0, -3.22), Vector3(0.05, 0, 1), false, look, not athlete)
+		sc.walk_to = Vector3.INF # يستنى الباب يفتح
 	else:
-		me = sc.person(Color("#23262e"), Color("#181a20"), Vector3(2.6, 0, 1.6), Vector3(-1, 0, -0.2), false, look, true)
-		var boss: Footballer = sc.person(Color("#101a33"), Color("#0c1226"), Vector3(-0.45, 0, 0.2), Vector3(1, 0, 0.35), false, {}, true)
+		me = sc.person(top, legs, Vector3(2.6, 0, 1.6), Vector3(-1, 0, -0.2), false, look, not athlete)
+		var boss: Footballer = sc.person(Color("#101a33"), Color("#0c1226"), Vector3(-0.3, 0, -3.22), Vector3(0, 0, 1), false, {}, true) # بيخرج من الباب
 		sc.walk_to = Vector3(0.45, 0, 0.5)
 		sc.set_meta("boss", boss)
-		sc.label3("رئيس النادي", Vector3(-0.75, 2.12, 0.2), 0.0024, Color("#ffe08a"))
+		sc.label3("رئيس النادي", Vector3(-0.75, 2.12, 0.25), 0.0024, Color("#ffe08a"))
 	sc.walker = me
 	var bag := Node3D.new()
 	root.add_child(bag)
@@ -77,7 +83,28 @@ static func pose(sc) -> void:
 	var bag: Node3D = sc.get_meta("bag")
 	bag.global_position = me._hands[0].global_position
 	bag.rotation.y = me.rotation.y
-	if sc.has_meta("boss") and me.position.distance_to(sc.walk_to) < 0.12:
+	var since: float = sc.t - float(sc.get_meta("start"))
+	var open := smoothstep(0.3, 1.1, since)
+	if leaving(sc):
+		if since > 1.0 and since < 1.2:
+			sc.walk_to = Vector3(0.35, 0, 1.4)
+		open *= 1.0 - smoothstep(-1.4, -0.4, me.position.z)
+	else:
+		open *= 1.0 - smoothstep(2.6, 3.4, since)
+	var doors: Array = sc.get_meta("doors")
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		doors[i].position.x = s * lerpf(0.62, 1.9, open)
+	if sc.has_meta("boss") and since > 0.9:
+		var host: Footballer = sc.get_meta("boss")
+		var goal := Vector3(-0.45, 0, 0.3)
+		var gap := goal - host.position
+		host.vel = gap.normalized() * minf(1.6, gap.length() * 3.0) if gap.length() > 0.06 else Vector3.ZERO
+		host.position += host.vel * sc.get_process_delta_time()
+		if host.vel.length() > 0.2:
+			host.facing = host.vel.normalized()
+		host.animate(sc.get_process_delta_time())
+	if sc.has_meta("boss") and me.position.distance_to(sc.walk_to) < 0.12 and sc.get_meta("boss").vel.length() < 0.1 and since > 2.0:
 		var boss: Footballer = sc.get_meta("boss")
 		me.facing = (boss.position - me.position).normalized()
 		boss.facing = -me.facing
@@ -97,8 +124,9 @@ static func play(ui: Node, done: Callable) -> void:
 		var v: VBoxContainer = ui.scene_screen("welcome", Color(club.color), "أهلاً بيك")
 		ui.label(v, "رئيس %s بيستقبل %s بنفسه." % [club.name, person], 25, ui.GOLD)
 		ui.button("ادخل النادي", done, v).custom_minimum_size.y = 52
+	var athlete: bool = Game.career.role == "player"
 	if old == "" or old == str(club.name):
-		welcome.call()
+		(done if athlete else welcome).call()
 		return
 	var colour := Color("#33405a")
 	for l in Game.world.leagues:
@@ -107,4 +135,4 @@ static func play(ui: Node, done: Callable) -> void:
 				colour = Color(c.color)
 	var v: VBoxContainer = ui.scene_screen("leave", colour, "وداعاً %s" % old)
 	ui.label(v, "%s خرج من مبنى %s بشنطته لآخر مرة." % [person, old], 25, ui.GOLD)
-	ui.button("على النادي الجديد", welcome, v).custom_minimum_size.y = 52
+	ui.button("على النادي الجديد", done if athlete else welcome, v).custom_minimum_size.y = 52

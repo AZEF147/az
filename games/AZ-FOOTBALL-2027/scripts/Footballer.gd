@@ -352,11 +352,12 @@ void fragment() {
 	} else if (y > 0.455) {
 		c = flesh; rough = 0.62;
 	} else if (y > 0.094) {
-		c = (abs(y - 0.428) < 0.009 || abs(y - 0.398) < 0.009) ? trim : socks;
+		c = (abs(y - 0.434) < 0.012 || abs(y - 0.4) < 0.007) ? trim : socks;
 		rough = 0.9;
 	} else if (y > 0.02) {
 		c = boot;
-		if (abs(y - 0.05 - x * 0.12) < 0.008 && x > -0.03 && x < 0.1) c = vec3(0.75);
+		if (abs(y - 0.05 - x * 0.12) < 0.009 && x > -0.04 && x < 0.11) c = dot(boot, vec3(0.33)) > 0.4 ? vec3(0.03, 0.35, 0.75) : vec3(0.85);
+		if (y < 0.032) c *= 0.45; // نعل
 		rough = 0.35;
 	} else {
 		c = vec3(0.03); rough = 0.5;
@@ -499,7 +500,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	kit.shader = _kit
 	_cloth = kit
 	var suit := detail
-	var boot: Color = Color("#141414") if detail else [Color("#141414"), Color("#f4f4f4"), Color("#ff5a1f"), Color("#12d6e8"), Color("#c8ff2e")][randi() % 5]
+	var boot: Color = Color("#141414") if detail else [Color("#141414"), Color("#f4f4f4"), Color("#f4f4f4"), Color("#f4f4f4"), Color("#12d6e8"), Color("#ff5a1f")][randi() % 6]
 	var values := {"shirt": shirt, "second": second, "shorts": shorts, "socks": shirt, "trim": trim, "boot": boot, "skin": skin, "hair": hair,
 		"glove": Color("#f4f4f4"), "pattern": pattern, "sleeve": 0.52 if detail or keeper else 0.19, "hem": 0.094 if suit else 0.555,
 		"gloves": 1.0 if keeper else 0.0, "suit": 1.0 if suit else 0.0, "beard": Appearance.BEARD[clampi(int(look.beard), 0, 2)] if look else [0.0, 0.0, 0.0, 0.35, 0.8][randi() % 5],

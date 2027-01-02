@@ -56,12 +56,24 @@ static func stage(sc) -> void:
 		p.queue_free()
 	sc.set_meta("signer", player)
 	sc.set_meta("coach", coach)
+	# ترابيزة بقماش النادي ومايكات القنوات قدامه
+	sc.box(Vector3(2.5, 0.56, 0.42), Vector3(0.1, 0.28, 0.72), main.darkened(0.25))
+	sc.box(Vector3(2.54, 0.04, 0.46), Vector3(0.1, 0.58, 0.72), Color("#f2f2f2"))
+	sc.label3(str(club.name), Vector3(0.1, 0.34, 0.945), minf(0.0022, 2.0 / maxf(1.0, str(club.name).length() * 34.0)))
+	var tags := [["AZ TV", "#c8202f"], ["SPORT 7", "#1f57c3"], ["الملعب", "#178a46"], ["MIC ON", "#17181c"], ["نجوم", "#ef7a16"]]
+	for i in tags.size():
+		var x := -0.62 + i * 0.36
+		var lean := (2 - i) * 0.12
+		for part in [[Vector3(0.018, 0.26, 0.018), Vector3(0, 0.88, 0), Color("#202228")], [Vector3(0.085, 0.085, 0.085), Vector3(0, 1.0, -0.02), Color(tags[i][1])], [Vector3(0.055, 0.07, 0.055), Vector3(0, 1.07, -0.03), Color("#15161a")], [Vector3(0.14, 0.015, 0.1), Vector3(0, 0.765, 0), Color("#202228")]]:
+			var box: MeshInstance3D = sc.box(part[0], Vector3(x, -0.16, 0.74) + part[1], part[2])
+			box.position.x += lean * (part[1].y - 0.76) * 0.3
+		sc.label3(tags[i][0], Vector3(x, 0.84, 0.8), 0.0006)
 	var l := OmniLight3D.new()
 	l.position = Vector3(-0.8, 2.0, 1.6)
 	l.light_energy = 0.6
 	root.add_child(l)
 	sc.cam.fov = 32
-	sc.cam.position = Vector3(0.1, 1.45, 3.9)
+	sc.cam.position = Vector3(0.1, 1.5, 4.25)
 	sc.cam.look_at(Vector3(0.05, 1.06, 0))
 
 ## وضع الإيدين كل فريم: اللاعب ماسك التيشيرت والمدرب بيسلم عليه
@@ -69,8 +81,8 @@ static func pose(sc) -> void:
 	var p: Footballer = sc.get_meta("signer")
 	for i in 2:
 		var s := 1.0 if i == 0 else -1.0
-		p._arms[i].rotation = Vector3(-s * 0.24, 0, 0.55)
-		p._elbows[i].rotation = Vector3(0, 0, 1.3)
+		p._arms[i].rotation = Vector3(s * 0.1, 0, 0.62) # كل إيد ماسكة كتف التيشيرت
+		p._elbows[i].rotation = Vector3(-s * 0.06, 0, 1.35)
 	var coach: Footballer = sc.get_meta("coach")
 	coach._arms[0].rotation = Vector3(0.1, 0, 0.45 + sin(sc.t * 4.0) * 0.04) # إيده على كتف اللاعب ترحيب
 	coach._elbows[0].rotation = Vector3(0, 0, 0.7)
