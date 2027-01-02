@@ -477,7 +477,7 @@ func cup_due() -> bool:
 # أسماء البطولات الحقيقية: [الكأس، السوبر]
 const CUPS := {"en": ["كأس الاتحاد الإنجليزي", "الدرع الخيرية"], "es": ["كأس ملك إسبانيا", "كأس السوبر الإسباني"],
 	"de": ["كأس ألمانيا", "كأس السوبر الألماني"], "it": ["كأس إيطاليا", "كأس السوبر الإيطالي"], "fr": ["كأس فرنسا", "كأس الأبطال الفرنسي"],
-	"nl": ["كأس هولندا", "درع يوهان كرويف"], "pt": ["كأس البرتغال", "كأس السوبر البرتغالي"], "eg": ["كأس مصر", "كأس السوبر المصري"],
+	"nl": ["كأس هولندا", "درع يوهان كرويف"], "pt": ["كأس البرتغال", "كأس السوبر البرتغالي"], "iq": ["كأس العراق", "كأس السوبر العراقي"], "ly": ["كأس ليبيا", "كأس السوبر الليبي"], "eg": ["كأس مصر", "كأس السوبر المصري"],
 	"sa": ["كأس خادم الحرمين الشريفين", "كأس السوبر السعودي"], "tr": ["كأس تركيا", "كأس السوبر التركي"],
 	"be": ["كأس بلجيكا", "كأس السوبر البلجيكي"], "sco": ["كأس اسكتلندا", "درع اسكتلندا"], "gr": ["كأس اليونان", "كأس السوبر اليوناني"],
 	"at": ["كأس النمسا", "كأس السوبر النمساوي"], "br": ["كأس البرازيل", "كأس السوبر البرازيلي"], "ar": ["كأس الأرجنتين", "كأس الأبطال الأرجنتيني"],
@@ -571,7 +571,7 @@ func add_title(kind: String) -> void:
 	career.titles.append({"kind": kind, "season": career.season, "club": my_club().name, "name": comp_name(kind)})
 
 # ---------- دوري أبطال كل قارة ----------
-const CONT := {"eg": "af", "sa": "as", "jp": "as", "cn": "as", "br": "sam", "ar": "sam", "co": "sam", "us": "na"}
+const CONT := {"iq": "as", "ly": "af", "eg": "af", "sa": "as", "jp": "as", "cn": "as", "br": "sam", "ar": "sam", "co": "sam", "us": "na"}
 const CONT_NAMES := {"eu": "دوري أبطال أوروبا", "af": "دوري أبطال أفريقيا", "as": "دوري أبطال آسيا",
 	"sam": "كأس ليبرتادوريس", "na": "دوري أبطال أمريكا الشمالية"}
 ## أندية القارة اللي دورياتها مش في اللعبة [الاسم، اللون، القوة]
@@ -792,7 +792,6 @@ func _finish_round(my_score: Array, my_goals: int, minutes: int) -> String:
 		if res > 0:
 			earned += 1
 			Boss.money("prize", 1)
-		Ads.offer("m", earned, "إيراد الماتش")
 		if int(career.round) % 6 == 4:
 			career.meeting = true
 		if int(career.round) % 10 == 7 and not Boss.expiring().is_empty():
@@ -851,9 +850,7 @@ func _player_after(res: int, goals: int, minutes: int) -> String:
 	m.xp += int((r - 4.0) * 13.0 * clampf(minutes / 90.0, 0.3, 1.0) * [0.7, 1.0, 1.35][career.plan] * (1.2 if "trainer" in career.items else 1.0)) * (2 if m.age < 21 else 1)
 	if "chef" in career.items:
 		career.morale = mini(100, career.morale + 1)
-	var before := int(m.money)
 	Plus.after_match(goals, minutes, r)
-	Ads.offer("p", int(m.money) - before, "مكافأة الرعاة")
 	return "تقييمك في المباراة: %.1f" % r
 
 # ---------- الهدافون والإيقاف ----------

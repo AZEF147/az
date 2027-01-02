@@ -111,7 +111,6 @@ static func home(ui: Node) -> void:
 	if ui.last_note:
 		ui.text(ui.last_note, 18, GOLD)
 		ui.last_note = ""
-	Ads.button(ui, ui.box, ui.hub)
 	# صف الاختصارات وشريط الأخبار
 	var top := row(ui.box, 8)
 	var quick := [["الأهداف", ui.goals_screen], ["تدريب", ui.team_training], ["طلباتي", ui.requests]] if manager else [["الأهداف", ui.goals_screen], ["نشاط", ui.activities], ["موبايلي", ui.phone]]
@@ -341,7 +340,6 @@ static func claim() -> String:
 		Game.me().money += PRIZES_P[day]
 		c.energy = mini(100, int(c.energy) + 10)
 		out = "+%d ألف و +10 طاقة" % PRIZES_P[day]
-	Ads.offer("m" if c.role == "manager" else "p", PRIZES_M[day] if c.role == "manager" else PRIZES_P[day], "مكافأة النهارده")
 	Game.settings.reward_next = day + 1
 	Game.settings.reward_last = today()
 	Game.save_settings()
@@ -353,8 +351,6 @@ static func rewards(ui: Node) -> void:
 	if ui.last_note:
 		ui.text(ui.last_note, 24, GOLD)
 		ui.last_note = ""
-	Ads.button(ui, ui.box, func(): rewards(ui))
-	Ads.card(ui, func(): rewards(ui))
 	var manager: bool = Game.career.role == "manager"
 	var day := reward_day()
 	var done := day if reward_ready() else (day if day > 0 else 7)

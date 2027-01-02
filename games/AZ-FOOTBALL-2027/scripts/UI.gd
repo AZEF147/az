@@ -39,7 +39,6 @@ func _sb(bg: Color, border: Color, left := 0) -> StyleBoxFlat:
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
-	Ads.start()
 	theme.default_font = load("res://fonts/ui.tres")
 	theme.default_font_size = 22
 	theme.set_stylebox("normal", "Button", _sb(NAVY, EDGE))

@@ -53,7 +53,6 @@ jobs:
           echo "${V}.stable" > android/.build_version
           touch android/build/.gdignore
           chmod +x android/build/gradlew
-          python3 android_plugin/patch.py android/build
           $RUNNER_TEMP/godot --headless --import || true
           $RUNNER_TEMP/godot --headless --export-debug Android build/az-football-2027.apk
           test -s build/az-football-2027.apk
