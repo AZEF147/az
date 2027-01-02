@@ -279,6 +279,7 @@ uniform float wrist_y = 0.91;
 uniform sampler2D skin_map : source_color, filter_linear_mipmap; // بشرة حقيقية (MakeHuman CC0)
 uniform vec3 skin_gain = vec3(1.0);
 uniform float brows = 1.0;
+uniform float shoulder_z = 0.17;
 uniform float bulk = 1.0; // عضلات وملبس: المجسم أملى ومتناسق
 uniform float flutter = 0.0; // القماش بيرفرف مع الجري
 varying vec2 real;
@@ -296,6 +297,7 @@ void vertex() {
 			grow *= smoothstep(0.05, 0.16, y);
 		}
 		VERTEX += NORMAL * grow * bulk;
+		if (COLOR.r < 0.5) VERTEX.z *= 1.0 + 0.09 * smoothstep(0.94, 1.08, y) * (1.0 - smoothstep(1.14, 1.34, y));
 		if (COLOR.r < 0.5 && flutter > 0.0) { // التيشيرت والشورت
 			float cloth = smoothstep(0.62, 0.74, y) * (1.0 - smoothstep(shoulder_y - 0.16, shoulder_y - 0.02, y));
 			float wave = sin(TIME * 17.0 + y * 38.0 + VERTEX.z * 31.0) + 0.5 * sin(TIME * 11.0 - y * 23.0 + VERTEX.x * 27.0);
@@ -328,7 +330,7 @@ void fragment() {
 		rough = 0.62;
 	} else if (COLOR.r > 0.5) { // الدراع
 		float t = shoulder_y - y;
-		if (t < sleeve) c = (suit < 0.5 && t > sleeve - 0.02) ? trim : (pattern == 1 ? shirt : (pattern == 0 && suit < 0.5 ? second : jersey(y, z)));
+		if (t < sleeve) c = (suit < 0.5 && t > sleeve - 0.02) ? trim : (pattern == 0 && suit < 0.5 ? (abs(z) > shoulder_z ? second : shirt) : (pattern == 1 ? shirt : jersey(y, z)));
 		else if (gloves > 0.5 && y < wrist_y + 0.015) c = glove;
 		else { c = flesh; rough = 0.62; }
 	} else if (y > neck_y - 0.004) {
@@ -338,15 +340,17 @@ void fragment() {
 		if (y > neck_y - 0.045 && collar < 0.095 && suit < 0.5) c = trim;
 		else if (suit > 0.5 && x > 0.05 && abs(z) < (y - 1.2) * 0.2) c = vec3(0.8);
 		else c = jersey(y, z);
+		if (suit < 0.5 && pattern == 0 && abs(z) > shoulder_z && y > shoulder_y - sleeve) c = second;
 		if (suit < 0.5) {
 			if (x > 0.04 && y > neck_y - 0.09 && abs(abs(z) - (y - neck_y + 0.09) * 0.8) < 0.009) c = trim;
-			float badge = length(vec2(z - 0.072, (y - 1.37) * 0.9));
-			if (x > 0.05 && badge < 0.023) c = badge < 0.015 ? second : trim;
+			vec2 b = vec2(z - 0.068, y - 1.365);
+			float half_w = b.y > 0.0 ? 0.021 : 0.021 * sqrt(max(0.0, 1.0 + b.y / 0.03));
+			if (x > 0.05 && b.y < 0.022 && b.y > -0.03 && abs(b.x) < half_w) c = (abs(b.x) > half_w - 0.005 || b.y > 0.015) ? trim : (abs(b.y - 0.002) < 0.006 ? trim : second);
 			if (abs(x + 0.004) < 0.016 && abs(z) > 0.125 && y < 1.34) c = second;
 		}
 	} else if (y > hem) {
 		c = shorts;
-		if (y > 1.005) c = mix(shorts, vec3(0.0), 0.45);
+		if (y > 1.014) c = mix(shorts, shirt, 0.6);
 		else if (suit < 0.5 && abs(x + 0.002) < 0.019 && abs(z) > 0.125) c = shirt;
 		else if (suit < 0.5 && y < hem + 0.022) c = trim;
 	} else if (y > 0.455) {
@@ -365,7 +369,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = 0.35;
-	RIM = 0.6; // حرف منور بيفصل اللاعب عن النجيلة
+	RIM = y < wrist_y + 0.03 && COLOR.r > 0.5 ? 0.0 : 0.4; // حرف منور بيفصل اللاعب عن النجيلة، ما عدا الإيدين
 	RIM_TINT = 0.35;
 	EMISSION = c * 0.07; // نور تعبئة من الكشافات: الوش والطقم مابيغمقوش
 }
@@ -416,7 +420,7 @@ func _wear(part: String, variant: int, tex: String, tone := Color.WHITE, dye := 
 	m.set_shader_parameter("tone", tone)
 	m.set_shader_parameter("dye", dye)
 	var mi := MeshInstance3D.new()
-	var light := lite and part != "brow"
+	var light := lite and part != "brow" and not part.begins_with("hair")
 	mi.mesh = load("res://models/%s_%d_%s.res" % ["lo" if light else "hero", variant, part])
 	mi.material_override = m
 	mi.custom_aabb = AABB(Vector3(-2, -0.8, -2), Vector3(4, 4, 4))
@@ -504,7 +508,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	var values := {"shirt": shirt, "second": second, "shorts": shorts, "socks": shirt, "trim": trim, "boot": boot, "skin": skin, "hair": hair,
 		"glove": Color("#f4f4f4"), "pattern": pattern, "sleeve": 0.52 if detail or keeper else 0.19, "hem": 0.094 if suit else 0.555,
 		"gloves": 1.0 if keeper else 0.0, "suit": 1.0 if suit else 0.0, "beard": Appearance.BEARD[clampi(int(look.beard), 0, 2)] if look else [0.0, 0.0, 0.0, 0.35, 0.8][randi() % 5],
-		"eye_at": _v(_j.eye), "mouth_at": _v(_j.mouth), "shoulder_y": _j.shoulder[1], "neck_y": _j.neck[1], "wrist_y": _j.wrist[1]}
+		"eye_at": _v(_j.eye), "mouth_at": _v(_j.mouth), "shoulder_y": _j.shoulder[1], "neck_y": _j.neck[1], "wrist_y": _j.wrist[1], "shoulder_z": absf(_j.shoulder[2]) - 0.012}
 	for k in values:
 		kit.set_shader_parameter(k, values[k])
 	var gain: Vector3 = Vector3(skin.r, skin.g, skin.b) / SKIN_AVG[variant]
@@ -528,7 +532,7 @@ func build(shirt: Color, shorts: Color, detail := false, second := Color.WHITE, 
 	var style := clampi(int(look.style), 0, 4) if look else (randi() % 4 if randf() < 0.93 else 4) # الخامس حليق
 	if style < 4 and hero:
 		_wear("hair%d" % style, variant, "hair%d.png" % style, hair, 1.0)
-	elif style < 4:
+	if style < 4:
 		var hm := StandardMaterial3D.new()
 		hm.albedo_color = hair if style != 2 else hair.lerp(skin, 0.4)
 		hm.roughness = 0.85
@@ -631,7 +635,7 @@ func number(n: int, col: Color) -> void:
 	var l := Label3D.new()
 	l.text = str(n)
 	l.font_size = 64
-	l.pixel_size = 0.004
+	l.pixel_size = 0.0034
 	l.modulate = col
 	l.outline_size = 0
 	l.visibility_range_end = 48.0

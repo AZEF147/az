@@ -60,7 +60,7 @@ static func after(gf: int, ga: int, mine: int) -> void:
 static func achievements() -> Array:
 	var x := data()
 	return [["أول فوز", x.wins, 1], ["10 انتصارات", x.wins, 10], ["50 انتصار", x.wins, 50], ["5 شباك نضيفة", x.clean, 5],
-		["10 أهداف", x.goals, 10], ["50 هدف", x.goals, 50], ["5 ماتشات بدون هزيمة", x.best_run, 5], ["15 ماتش بدون هزيمة", x.best_run, 15],
+		["10 أهداف", x.goals, 10], ["50 هدف", x.goals, 50], ["5 بدون هزيمة", x.best_run, 5], ["15 بدون هزيمة", x.best_run, 15],
 		["فوز بفارق 4", x.best_margin, 4], ["5 تحديات", x.tasks, 5], ["توقع صح 3 مرات", x.hits, 3], ["100 هدف", x.goals, 100]]
 
 ## أفضل 11 في الدوري: 1 حارس و4 دفاع و3 وسط و3 هجوم
@@ -85,30 +85,87 @@ static func call_it(s: Array) -> String:
 	var b := int(s[1])
 	return "%s %d - %d" % ["فوز" if a > b else ("خسارة" if a < b else "تعادل"), maxi(a, b), mini(a, b)]
 
+## كارت ملوّن بعنوان وأيقونة
+static func section(ui, title: String, icon: String, col: Color) -> VBoxContainer:
+	var v: VBoxContainer = ui.card(ui.box)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#0b1122").lerp(col, 0.13)
+	sb.set_corner_radius_all(18)
+	sb.set_border_width_all(2)
+	sb.border_width_top = 6
+	sb.border_color = col
+	sb.shadow_color = Color(col, 0.22)
+	sb.shadow_size = 8
+	sb.set_content_margin_all(16)
+	v.get_parent().add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 12)
+	v.add_child(h)
+	ui.label(h, title, 26, col.lightened(0.25), false)
+	h.add_child(Icon.make(icon, col, 36))
+	return v
+
+## زرار بلون
+static func tint(b: Button, col: Color, on := false) -> void:
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = col if on else Color(col, 0.22 if st == "normal" else 0.4)
+		sb.set_corner_radius_all(12)
+		sb.set_border_width_all(2)
+		sb.border_width_bottom = 5
+		sb.border_color = Color.WHITE if on else col
+		b.add_theme_stylebox_override(st, sb)
+	if on:
+		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(k, Color("#10131f"))
+
+static func grid(parent: Node, cols: int) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = cols
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	parent.add_child(g)
+	return g
+
 static func page(ui) -> void:
 	var x := data()
 	var player: bool = Game.career.role == "player"
+	var club: Dictionary = Game.my_club()
 	ui.screen("ميزاتي")
 	var again := func():
 		Game.save()
+		var at: int = (ui.box.get_meta("scroll") as ScrollContainer).scroll_vertical
 		page(ui)
+		_scroll(ui, at)
+	var n: Node = ui.box
+	while n and not n is ScrollContainer:
+		n = n.get_parent()
+	ui.box.set_meta("scroll", n)
 	ui.button("‹ رجوع", ui.hub, ui.box)
 
-	var v: VBoxContainer = ui.card(ui.box)
-	ui.label(v, "قارن لاعيبة فريقك", 24, ui.GOLD)
+	# مقارنة بكارتين وأشرطة
+	var v := section(ui, "قارن لاعيبة فريقك", "team", Color("#3d9bff"))
 	var squad: Array = Game.career.squad
 	var picks := HBoxContainer.new()
 	picks.add_theme_constant_override("separation", 10)
 	v.add_child(picks)
+	var stage := HBoxContainer.new()
+	stage.add_theme_constant_override("separation", 14)
+	v.add_child(stage)
 	var boxes := []
-	var out: Label = ui.label(v, "", 20)
 	var show_ := func(_i := 0):
+		for old in stage.get_children():
+			stage.remove_child(old)
+			old.queue_free()
 		var p: Dictionary = squad[boxes[0].selected]
 		var q: Dictionary = squad[boxes[1].selected]
-		var lines := ["التقييم: %d مقابل %d" % [p.rating, q.rating], "العمر: %d مقابل %d" % [p.get("age", 20), q.get("age", 20)]]
+		var rows := [["التقييم", p.rating, q.rating], ["العمر", p.get("age", 20), q.get("age", 20)]]
 		for at in Game.ATTRS:
-			lines.append("%s: %d مقابل %d" % [at[1], Game.stat(p, at[0]), Game.stat(q, at[0])])
-		out.text = "\n".join(lines)
+			rows.append([at[1], Game.stat(p, at[0]), Game.stat(q, at[0])])
+		stage.add_child(StarCard.make(p, club, p.has("me")))
+		stage.add_child(Art.make("bars", rows, Vector2(300, 340)))
+		stage.add_child(StarCard.make(q, club, q.has("me")))
 	for k in 2:
 		var o := OptionButton.new()
 		o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -121,76 +178,90 @@ static func page(ui) -> void:
 		boxes.append(o)
 	show_.call()
 
-	v = ui.card(ui.box)
-	ui.label(v, "تحدي الماتش الجاي (الدوري)", 24, ui.GOLD)
-	ui.label(v, "%s — المكافأة 20 ألف | كسبت %d تحدي" % [task()[1], x.tasks], 20)
-	ui.label(v, "توقع نتيجة فريقك", 24, ui.GOLD)
-	ui.label(v, "توقعك: %s" % ("لسه" if x.pred == null else call_it(x.pred)), 20)
-	var g := GridContainer.new()
-	g.columns = 4
-	v.add_child(g)
+	v = section(ui, "تحدي الماتش الجاي", "bolt", Color("#ff8a3d"))
+	ui.label(v, task()[1], 30)
+	ui.label(v, "المكافأة 20 ألف  •  كسبت %d تحدي" % x.tasks, 18, Color("#ffd3ae"))
+
+	v = section(ui, "توقع نتيجة فريقك", "search", Color("#b06cff"))
+	ui.label(v, "توقعك: %s" % ("لسه" if x.pred == null else call_it(x.pred)), 22)
+	var g := grid(v, 4)
 	for s in SCORES:
 		var b: Button = ui.button(call_it(s), func():
 			x.pred = s.duplicate()
 			again.call(), g)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var chosen: bool = x.pred != null and int(x.pred[0]) == s[0] and int(x.pred[1]) == s[1]
+		tint(b, Art.COL[signi(s[0] - s[1]) + 1], chosen)
 
-	v = ui.card(ui.box)
-	ui.label(v, "آخر 5 ماتشات", 24, ui.GOLD)
-	var h := HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(h)
-	for r in x.form:
-		var l: Label = ui.label(h, ["خسارة", "تعادل", "فوز"][r + 1], 20, [Color("#ff6b6b"), Color("#c9d2e0"), Color("#2ff0a8")][r + 1], false)
-		l.custom_minimum_size.x = 90
-	if x.form.is_empty():
-		ui.label(v, "العب ماتش دوري وهتظهر هنا", 20)
-	ui.label(v, "أرقامك القياسية", 24, ui.GOLD)
-	ui.label(v, "ماتشات %d | انتصارات %d | أهداف %d | أطول سلسلة بدون هزيمة %d\nأكبر فارق فوز %d | أكتر أهداف في ماتش %d | كسبت من الصفحة %d ألف" % [x.played, x.wins, x.goals, x.best_run, x.best_margin, x.best_goals, x.earned], 20)
+	v = section(ui, "الفورمة والأرقام القياسية", "chart", Color("#2ff0a8"))
+	v.add_child(Art.make("form", x.form, Vector2(420, 72)))
+	var tiles := grid(v, 4)
+	for t in [["ماتشات", x.played, "#3d9bff"], ["انتصارات", x.wins, "#2ff0a8"], ["أهداف", x.goals, "#ff8a3d"], ["بدون هزيمة", x.best_run, "#b06cff"],
+			["أكبر فارق", x.best_margin, "#ff5d6c"], ["أكتر أهداف في ماتش", x.best_goals, "#ffc857"], ["شباك نضيفة", x.clean, "#52c7ff"], ["مكافآت (ألف)", x.earned, "#7ee06a"]]:
+		var tile := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(Color(t[2]), 0.18)
+		sb.set_corner_radius_all(14)
+		sb.border_width_bottom = 5
+		sb.border_color = Color(t[2])
+		sb.set_content_margin_all(8)
+		tile.add_theme_stylebox_override("panel", sb)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tiles.add_child(tile)
+		var tv := VBoxContainer.new()
+		tile.add_child(tv)
+		ui.label(tv, str(t[1]), 38, Color(t[2]))
+		ui.label(tv, t[0], 16)
 
-	v = ui.card(ui.box)
 	var list := achievements()
-	ui.label(v, "الإنجازات (%d من %d)" % [list.filter(func(a): return a[1] >= a[2]).size(), list.size()], 24, ui.GOLD)
-	var ag := GridContainer.new()
-	ag.columns = 3
-	v.add_child(ag)
+	v = section(ui, "الإنجازات  %d / %d" % [list.filter(func(a): return a[1] >= a[2]).size(), list.size()], "trophy", Color("#ffc857"))
+	var ag := grid(v, 6)
 	for a in list:
-		var done: bool = a[1] >= a[2]
-		var l: Label = ui.label(ag, "%s%s  %d/%d" % ["★ " if done else "", a[0], mini(a[1], a[2]), a[2]], 18, ui.GOLD if done else Color("#8f9bbd"))
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ag.add_child(Art.make("medal", a, Vector2(150, 132)))
 
-	v = ui.card(ui.box)
+	v = section(ui, "تيشيرتك واحتفالك", "shirt", Color("#ff5d8f"))
 	if player:
-		ui.label(v, "رقم تيشيرتك: %d" % int(Game.me().get("number", 10)), 24, ui.GOLD)
-		var ng := GridContainer.new()
-		ng.columns = 6
-		v.add_child(ng)
-		for n in NUMBERS:
-			var b: Button = ui.button(str(n), func():
-				Game.me().number = n
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 16)
+		v.add_child(h)
+		var shirt := Art.make("shirt", [Color(str(club.color)), PreMatch.surname(str(Game.me().name)), int(Game.me().get("number", 10))], Vector2(220, 170))
+		shirt.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		h.add_child(shirt)
+		var ng := grid(h, 4)
+		ng.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for num in NUMBERS:
+			var b: Button = ui.button(str(num), func():
+				Game.me().number = num
 				for p in Game.career.squad:
 					if p.has("me"):
-						p.number = n
+						p.number = num
 				again.call(), ng)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var now: String = str(Game.settings.get("celeb", ""))
-	var at := 0
-	for i in CELEBS.size():
-		if CELEBS[i][0] == now:
-			at = i
-	ui.button("احتفال فريقك بالهدف: %s (دوس للتغيير)" % CELEBS[at][1], func():
-		Game.settings.celeb = CELEBS[(at + 1) % CELEBS.size()][0]
-		Game.save_settings()
-		again.call(), v)
+			tint(b, Color("#ff5d8f"), int(Game.me().get("number", 10)) == num)
+	var cg := grid(v, 4)
+	for c in CELEBS:
+		var b: Button = ui.button(c[1], func():
+			Game.settings.celeb = c[0]
+			Game.save_settings()
+			again.call(), cg)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tint(b, Color("#3d9bff"), str(Game.settings.get("celeb", "")) == c[0])
 
-	v = ui.card(ui.box)
-	ui.label(v, "تشكيلة نجوم الدوري", 24, ui.GOLD)
-	for e in stars():
-		ui.label(v, "%s  %s — %s (%d)" % [Game.POS_AR.get(e[0].pos, e[0].pos), e[0].name, e[1], int(e[0].rating)], 18)
+	v = section(ui, "تشكيلة نجوم الدوري", "stadium", Color("#7ee06a"))
+	var colours := {}
+	for cl in Game.league().clubs:
+		colours[cl.name] = cl.color
+	var eleven := stars().map(func(e): return [e[0], e[1], colours[e[1]]])
+	v.add_child(Art.make("pitch", eleven, Vector2(700, 520)))
 
-	v = ui.card(ui.box)
-	ui.label(v, "نسختك %s" % ProjectSettings.get_setting("application/config/version"), 20)
+	v = section(ui, "التحديث — نسختك %s" % ProjectSettings.get_setting("application/config/version"), "gear", Color("#8f9bbd"))
 	var status: Label = ui.label(v, "", 20, ui.GOLD)
-	ui.button("دوّر على تحديث", func():
+	tint(ui.button("دوّر على تحديث", func():
 		status.text = "بدوّر..."
-		Update.check(ui, status), v)
+		Update.check(ui, status), v), Color("#8f9bbd"))
+
+static func _scroll(ui, at: int) -> void:
+	await ui.get_tree().process_frame
+	var sc = ui.box.get_meta("scroll")
+	if is_instance_valid(sc):
+		sc.scroll_vertical = at
